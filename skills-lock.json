@@ -8,6 +8,14 @@
       "source": "addyosmani/web-quality-skills",
       "sourceType": "github"
     },
+    "ai-sdk": {
+      "commit": "f4031785edb4aec4eb9f196369910742bd62098f",
+      "computedHash": "dc62304b7b4f4def3be201f2e9b066c1e5f47420b38cef82c2b06b14c267dd84",
+      "installMode": "copy",
+      "skillPath": "skills/ai-sdk/SKILL.md",
+      "source": "vercel/ai",
+      "sourceType": "github"
+    },
     "algorithmic-art": {
       "commit": "719bc4d770751e89b8937629f83a2f87bcdef070",
       "computedHash": "4a85abfeaa09f2dd2c4b76c85d57b65f61dc10d55c3cca245989cee8897c2be5",
@@ -184,6 +192,15 @@
       "source": "addyosmani/agent-skills",
       "sourceType": "github"
     },
+    "context-optimization": {
+      "commit": "0129d834c3f03effb7567ab54560ab67c5aa4048",
+      "computedHash": "1617c04c4e4290d0ecb1cf2faecfd1b805244390a187d7f201bff334479d2328",
+      "installMode": "copy",
+      "ref": "main",
+      "skillPath": "skills/context-optimization/SKILL.md",
+      "source": "muratcankoylan/Agent-Skills-for-Context-Engineering",
+      "sourceType": "github"
+    },
     "core-web-vitals": {
       "commit": "afa8da942115f2961fdbfa80807ea0b232ff6c00",
       "computedHash": "de50c203aa9dafa8dee9dd8c06782e3fc610704b83c1c408e4c5ee2337c4cd2a",
@@ -302,6 +319,14 @@
       "installMode": "copy",
       "skillPath": "skills/emil-design-eng/SKILL.md",
       "source": "emilkowalski/skills",
+      "sourceType": "github"
+    },
+    "error-discovery": {
+      "commit": "80d5f7b0127c7572ed9e9339937adbfd7240ffeb",
+      "computedHash": "4fc622aea4e3f4a366dc8626d0bf84b24b1b43f6bc3a422cfa5110f1628fcf40",
+      "installMode": "copy",
+      "skillPath": "skills/error-discovery/SKILL.md",
+      "source": "ai-evals-course/evals-skills",
       "sourceType": "github"
     },
     "error-handling-patterns": {
@@ -479,6 +504,14 @@
       "installMode": "copy",
       "skillPath": "skills/gsap-utils/SKILL.md",
       "source": "greensock/gsap-skills",
+      "sourceType": "github"
+    },
+    "humanizer": {
+      "commit": "897c4c2d4ba6af94e842382c0a1df9fea419e121",
+      "computedHash": "9ff4b24ec9cb57bfe76ac7d378a954de88d338a15a6cb6869ed9942f870c52f2",
+      "installMode": "copy",
+      "skillPath": "SKILL.md",
+      "source": "blader/humanizer",
       "sourceType": "github"
     },
     "idea-refine": {
@@ -1254,6 +1287,15 @@
       "source": "CloudAI-X/threejs-skills",
       "sourceType": "github"
     },
+    "tool-design": {
+      "commit": "0129d834c3f03effb7567ab54560ab67c5aa4048",
+      "computedHash": "e4ee2fc904c6f7f731dac787d74214418cd470fdecb86fcc3b8c1878a4ea9a5c",
+      "installMode": "copy",
+      "ref": "main",
+      "skillPath": "skills/tool-design/SKILL.md",
+      "source": "muratcankoylan/Agent-Skills-for-Context-Engineering",
+      "sourceType": "github"
+    },
     "typescript-magician": {
       "commit": "80b0da77af6efaed18e8741d9905cac5b95ead08",
       "computedHash": "61c5ae79e5591227fa87a34e7866d3ba9080414ca0f518054e7803b5914790b9",
@@ -1276,6 +1318,14 @@
       "installMode": "copy",
       "skillPath": "skills/using-git-worktrees/SKILL.md",
       "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "validate-evaluator": {
+      "commit": "80d5f7b0127c7572ed9e9339937adbfd7240ffeb",
+      "computedHash": "b91c80127ea44c6859e904ee6018f8af9ae2e49a23af21b8839d0ca3a5200dc3",
+      "installMode": "copy",
+      "skillPath": "skills/validate-evaluator/SKILL.md",
+      "source": "ai-evals-course/evals-skills",
       "sourceType": "github"
     },
     "vercel-composition-patterns": {
@@ -1324,6 +1374,14 @@
       "installMode": "copy",
       "skillPath": "skills/web-design-guidelines/SKILL.md",
       "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "write-judge-prompt": {
+      "commit": "80d5f7b0127c7572ed9e9339937adbfd7240ffeb",
+      "computedHash": "83cf85000586f333fae2e68511a2571ada06ee53c337e235f23dadfb6d1405b7",
+      "installMode": "copy",
+      "skillPath": "skills/write-judge-prompt/SKILL.md",
+      "source": "ai-evals-course/evals-skills",
       "sourceType": "github"
     },
     "writing-for-agents": {
