@@ -6,7 +6,7 @@ Claude: read this at the start of a session and update it after every finished s
 
 ## Next step
 
-The engine of Phase 3 is built and tested on this computer. To close it: the user types in a real week and says if the plan is sensible, then the two open rules of slice 3.10 and mutation testing. After that comes Phase 4, slice 4.1.
+The engine of Phase 3 is built and tested on this computer, and the Routine page (4.4) was built before the rest of Phase 4. To close Phase 3: the user types in their real days, classes and a real week and says if the plan is sensible, then the two open rules of slice 3.10 and mutation testing. After that comes Phase 4, slice 4.1.
 
 Still open and needs the user: the accounts and the phone, steps 1 to 8 in `docs/08-free-setup.md`, section 3. Then slices 1.10 to 1.14 and the exit gates of Phases 1 and 2.
 
@@ -16,6 +16,14 @@ Still open and needs the user: the accounts and the phone, steps 1 to 8 in `docs
 
 ## Log
 
+### Slice 4.4, Routine, built ahead of Phase 4 (29 December 2026)
+
+- `/routine`, reached from Settings and once from Today: weekdays and weekend, sleep, meals, own blocks. Drag on the day, Earlier and Later, or pull the cord at the window. Saving says first what moves.
+- Weekly things: "Every week" in Throw in, or the list on the Routine page. One entry can be on several days.
+- The day changes in the middle of the real sleep. "Out of the house" is time in which nothing has to be finished. A class over lunch is counted once.
+- Found and fixed on the way: putting back a copy of another version was refused, but then waited forever.
+- Decided on the way: the routine is one column on `users`, and weekly things are items with `weekdays`. No own tables and no RRULE, nothing needs them yet.
+
 ### Phase 3, slices 3.1 to 3.21 done, 3.10 partly (29 December 2026)
 
 - The planner is complete: exams with revision, tasks that may wait, goals, making room, longer days that are proved to be enough, parts that stay where the user put them, and a reason for everything. All 15 worked examples pass, none was changed.
@@ -23,7 +31,6 @@ Still open and needs the user: the accounts and the phone, steps 1 to 8 in `docs
 - To try it: "Something changed?" on Today, and the fields when a task is opened. Simple forms for now. The real pages come in Phase 4.
 - Found and fixed on the way: a reminder kept its old time when its part moved.
 - Not done: rules 6 and 10 of the property tests, mutation testing, the check by `planner-checker`. The user wants fast work with few tests, so ask before running long checks.
-- Until the Routine page (4.4) everybody has the same day, 7 AM to 11 PM. Classes can only be added one by one.
 
 ### Phase 2, slices 2.1 to 2.11 done (29 December 2026)
 

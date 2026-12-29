@@ -1,8 +1,8 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { and, auditLog, changeSets, dayChanges, type Db, desc, eq, inArray, items, ne, type PlanBefore, planEntries, sql, type Tx, users } from '@app/db';
-import { addDays, AppError, type Changed, changeWords, clock, daysBetween, dayWords, type InverseOp, mins, minuteOf, moment, names, type NewItem, type Op, type Plan, type Proposal, wall } from '@app/domain';
-import { dayOf, followTheDay, here, lock, type Now, picture, putBack, remind, replan, runtime, view } from './planning.ts';
+import { addDays, AppError, type Changed, changeWords, clock, daysBetween, dayWords, everyWeek, type InverseOp, mins, minuteOf, moment, names, type NewItem, type Op, type Plan, type Proposal, repeats, USUAL, usualProblem, wall } from '@app/domain';
+import { dayOf, followTheDay, here, lock, meets, type Now, picture, putBack, remind, replan, runtime, view } from './planning.ts';
 
 // The only place that changes what belongs to the user. Each change knows its exact opposite, and one line says what happened.
 
@@ -10,11 +10,17 @@ const FAR = 730, at = (d: Date, tz: string) => clock(wall(d, tz).minute);
 const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
 type ItemRow = typeof items.$inferSelect;
-const EMPTY = { kind: null, day: null, dueAt: null, startAt: null, endAt: null, effortMin: null, leftMin: null };
+const EMPTY = { kind: null, day: null, dueAt: null, startAt: null, endAt: null, weekdays: null, effortMin: null, leftMin: null };
 /** `was`: the same thing before it was corrected. An end that is over already may stay as it is. */
-function newRow(i: NewItem, n: Now, was?: ItemRow): typeof items.$inferInsert {
+function newRow(i: NewItem, n: Now, was?: ItemRow, weekly = false): typeof items.$inferInsert {
   const row = { ...EMPTY, id: was?.id ?? randomUUIDv7(), userId: n.userId, type: i.type, title: i.title, scene: i.scene, createdAt: was?.createdAt ?? n.at };
   if (i.type === 'goal') return row;
+  if (i.type === 'fixed' && i.weekdays) { // from today or later, on the first day it is on
+    const days = [...new Set(i.weekdays)].sort();
+    let first = i.day > n.today ? i.day : n.today;
+    while (!repeats(days, first)) first = addDays(first, 1);
+    return { ...newRow({ type: 'fixed', title: i.title, scene: i.scene, day: first, from: i.from, to: i.to }, n, was, true), weekdays: days };
+  }
   const when = (t: string) => moment(i.day, minuteOf(t), n.tz), same = !!was && i.day === (was.day ?? wall((was.dueAt ?? was.startAt)!, n.tz).day);
   if (i.day > addDays(n.today, FAR)) throw new AppError('VALIDATION_FAILED', 'That is more than two years away.');
   if (i.day < n.today && !same) throw new AppError('VALIDATION_FAILED', 'That day is already over.');
@@ -26,7 +32,7 @@ function newRow(i: NewItem, n: Now, was?: ItemRow): typeof items.$inferInsert {
   }
   if (i.from === i.to) throw new AppError('VALIDATION_FAILED', 'It starts and ends at the same time.');
   const endAt = i.to > i.from ? when(i.to) : moment(i.day, minuteOf(i.to) + 1440, n.tz); // until after midnight
-  if (endAt <= n.at && !same) throw new AppError('VALIDATION_FAILED', 'That time is already over.');
+  if (endAt <= n.at && !same && !weekly) throw new AppError('VALIDATION_FAILED', 'That time is already over.');
   return { ...row, startAt: when(i.from), endAt };
 }
 
@@ -41,7 +47,14 @@ const real = (row: Record<string, unknown>) => Object.fromEntries(Object.entries
 async function clashes(tx: Tx, n: Now, row: typeof items.$inferInsert) {
   if (row.type !== 'fixed' && row.type !== 'event') return [];
   const others = await tx.select().from(items).where(and(eq(items.status, 'open'), inArray(items.type, ['fixed', 'event']), ne(items.id, row.id))), mine = row as ItemRow;
-  return others.filter((o) => (o.type === 'fixed' && mine.type === 'fixed' ? o.startAt! < mine.endAt! && mine.startAt! < o.endAt! : o.type !== mine.type && dayOf(o, n) === dayOf(mine, n))).map((o) => o.title);
+  const day = (i: ItemRow) => wall(i.startAt!, n.tz).day, on = (i: ItemRow, days: string[]) => (i.weekdays ? days.flatMap((d) => meets(i, d, n.tz) ?? []) : [i]);
+  return others.filter((o) => {
+    if (o.type !== mine.type) { const [e, f] = o.type === 'event' ? [o, mine] : [mine, o]; return f.weekdays ? !!meets(f, e.day!, n.tz) : dayOf(e, n) === dayOf(f, n); }
+    if (o.type === 'event') return false;
+    // around the one that comes once, or one whole week of both
+    const once = [o, mine].find((i) => !i.weekdays), from = once ? day(once) : [day(o), day(mine)].sort()[1]!, days = Array.from({ length: once ? 3 : 9 }, (_, k) => addDays(from, k - 1));
+    return on(o, days).some((a) => on(mine, days).some((b) => a.startAt! < b.endAt! && b.startAt! < a.endAt!));
+  }).map((o) => o.title);
 }
 
 async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
@@ -73,7 +86,7 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
       const i = await itemOf(tx, op.id);
       if (i.status === 'archived') throw meanwhile();
       await tx.update(items).set({ status: 'archived' }).where(eq(items.id, i.id));
-      return { back: { op: 'item.restore', id: i.id, status: i.status }, words: `${i.title} is deleted.` };
+      return { back: { op: 'item.restore', id: i.id, status: i.status }, words: `${i.title} is deleted${i.weekdays ? ', for every week' : ''}.` };
     }
     case 'item.restore':
       await tx.update(items).set({ status: op.status }).where(eq(items.id, op.id));
@@ -120,6 +133,15 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
     case 'day.put':
       await tx.insert(dayChanges).values({ ...(op.row as Pick<typeof dayChanges.$inferInsert, 'change' | 'until'>), id: op.id, userId: n.userId });
       return { back: op };
+    case 'routine.set': {
+      const wrong = usualProblem(op.day), [u] = await tx.select({ routine: users.routine }).from(users), { wake, sleep } = op.day;
+      if (wrong) throw new AppError('VALIDATION_FAILED', wrong);
+      await tx.update(users).set({ routine: { ...(u!.routine ?? USUAL), [op.part]: op.day } });
+      return { back: { op: 'routine.put', routine: u!.routine }, words: `Your ${op.part === 'week' ? 'weekdays' : 'weekends'} go from ${clock(wake)} to ${clock(sleep)}.` };
+    }
+    case 'routine.put':
+      await tx.update(users).set({ routine: op.routine });
+      return { back: op };
     case 'settings.update': {
       await tx.update(users).set({ timezone: op.timezone });
       return { back: { op: 'settings.update', timezone: n.tz }, words: `Your days now follow ${new Intl.DateTimeFormat('en-GB', { timeZone: op.timezone, timeZoneName: 'longGeneric' }).formatToParts(n.at).find((x) => x.type === 'timeZoneName')!.value}.` };
@@ -132,7 +154,7 @@ function placed(p: Plan, id: string, n: Now) {
   const i = p.items.find((x) => x.id === id)!, parts = p.entries.filter((e) => e.itemId === id), first = parts[0], none = p.overflow.find((o) => o.itemId === id), on = (day: string) => dayWords(day, p.day);
   if (i.type === 'goal') return parts.length ? `${i.title} gets ${mins(parts[0]!.minutes)} on days with time left.` : `${i.title} waits for a day with time left.`;
   if (i.type === 'event') return `${i.title} is ${on(i.day)}.`;
-  if (i.type === 'fixed') return `${i.title} is ${on(i.day)}, ${at(new Date(i.at!), n.tz)} to ${at(new Date(i.end!), n.tz)}.`;
+  if (i.type === 'fixed') return `${i.title} is ${i.weekdays ? everyWeek(i.weekdays) : on(i.day)}, ${at(new Date(i.at!), n.tz)} to ${at(new Date(i.end!), n.tz)}.`;
   const late = none ? `${mins(none.minutes)} of ${i.title} found no room in time.` : '';
   if (!first) return late;
   const by = first.by ? `, by ${at(new Date(first.by), n.tz)}` : ', as soon as you can';
@@ -156,7 +178,7 @@ function effects(before: PlanBefore | null, p: Plan, full: string[], mine: Set<s
 }
 /** Thrown to take everything back: nothing may stay before the user said yes. */
 class Ask extends Error { proposal: Proposal; constructor(p: Proposal) { super('needs a yes'); this.proposal = p; } }
-const ALWAYS = new Set<Op['op']>(['item.archive', 'day.change', 'day.back']), SMALL = new Set<Op['op']>(['entry.done', 'item.progress', 'settings.update']);
+const ALWAYS = new Set<Op['op']>(['item.archive', 'day.change', 'day.back', 'routine.set']), SMALL = new Set<Op['op']>(['entry.done', 'item.progress', 'settings.update']);
 
 export function createChanges({ db, now }: { db: Db; now: () => Date }) {
   const locked = <T>(userId: string, work: (tx: Tx, n: Now) => Promise<T>) => db.asUser(userId, async (tx) => {
@@ -181,7 +203,7 @@ export function createChanges({ db, now }: { db: Db; now: () => Date }) {
       const plans = ops.some((o) => o.op !== 'entry.done'), then = await here(tx, userId, n.at), r = plans ? await replan(tx, then) : await runtime(tx);
       await remind(tx, then);
       const p = await view(tx, then), also = effects(planBefore, p, r!.report.full, new Set(did.flatMap((d) => d.id ?? []))), clash = did.flatMap((d) => d.clash ?? []);
-      const summary = [...did.map((d) => d.words ?? placed(p, d.id!, then)), ...(clash.length ? [`That is at the same time as ${names(clash)}.`] : []), ...also.say].join(' ');
+      const summary = [...did.map((d) => d.words ?? placed(p, d.id!, then)), ...(clash.length ? [`That is at the same time as ${names(clash)}.`] : []), ...also.say, ...(!also.say.length && p.entries.length && ops.some((o) => o.op === 'routine.set') ? ['Everything stays on its day.'] : [])].join(' ');
       if (yes !== seq && (ops.some((o) => ALWAYS.has(o.op)) || clash.length || (also.big && !ops.every((o) => SMALL.has(o.op))))) throw new Ask({ ask: summary, seq });
 
       await tx.update(changeSets).set({ planBefore: null }).where(sql`${changeSets.planBefore} is not null`);

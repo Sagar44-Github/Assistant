@@ -28,9 +28,15 @@ export type Day = {
   offline: boolean;
   sick: boolean;
 };
+/** A usual day, in minutes from 4 AM (240) to 4 AM (1680). */
+export type SillDay = { wake: number; sleep: number; blocks: { at: number; len: number; kind: 'breakfast' | 'meal' | 'sport' | 'away' | 'own' }[] };
+/** The own window from outside: a weekday (0) on the left, a day of the weekend (1) on the right. `quick`: jump to the minute. */
+export type Sill = { days: [SillDay, SillDay]; side: 0 | 1; minute: number; quick?: boolean };
 export type Building = {
   /** The day changed. On the first call the building is put up, floor by floor. */
   show(day: Day): Promise<void>;
+  /** One window with its blinds instead of the building, or null for the building. */
+  window(sill: Sill | null): Promise<void>;
   /** The free place on the screen, in pixels. The words lie around it on the dark part. */
   place(hole: { x: number; y: number; w: number; h: number }): void;
   /** Another page without this picture is open. */
@@ -39,4 +45,4 @@ export type Building = {
   stop(): void;
 };
 /** Throws when the device cannot draw 3D. Then the words are enough. */
-export function createBuilding(host: HTMLElement, options?: { effects?: 'full' | 'light'; onTap?(id: string): void; /** The first room can be seen. */ onReady?(): void; onLost?(): void }): Building;
+export function createBuilding(host: HTMLElement, options?: { effects?: 'full' | 'light'; onTap?(id: string): void; /** The first room can be seen. */ onReady?(): void; onLost?(): void; /** The cord of the blinds: how far it is pulled, in pixels. null: let go. */ onCord?(dy: number | null): void }): Building;

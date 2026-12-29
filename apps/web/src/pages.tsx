@@ -97,6 +97,8 @@ export function Settings({ me, effects, onEffects, onSignedOut, say, onHole }: C
       <ul className="list">
         {part('The building')}
         <Row name="Effects" note={EFFECTS.find((e) => e[0] === effects)![1]} onOpen={() => ask('effects')} />
+        {part('Your days')}
+        <Row name="Routine" note="When you sleep and eat, and what comes every week" onOpen={() => go('/routine')} />
         {part('When I may call you')}
         <Row name="Messages on this phone" note={state ? CALLS[state] : 'One moment'} on={state === 'on'} disabled={!state || turn.isPending} onOpen={() => turn.mutate()} />
         <Row name="Send me a test" note={words} {...(tone && { tone })} disabled={send.isPending || state !== 'on'} onOpen={() => send.mutate()} />

@@ -15,7 +15,7 @@ Before each screen: open it in `design-lab/05-complete`. That is how it must loo
 - [ ] 4.1 The bar, More, the way back, and the camera move between places
 - [ ] 4.2 Today with the tower: people at work, light goes off, banner, goals, fixed things, done group, all clear, swipe and long press (VEW-1)
 - [ ] 4.3 One task: edit in place, calendar, estimate to accept or change (EFF-2), type correction (UND-4), scene, parts (VEW-5, VEW-8)
-- [ ] 4.4 Routine with the blinds: sleep, meals, gym, own blocks, weekday and weekend, sleep after midnight (RTN-1, RTN-2, RTN-3)
+- [x] 4.4 Routine with the blinds: sleep, meals, gym, own blocks, weekday and weekend, sleep after midnight (RTN-1, RTN-2, RTN-3). *Built first, because the plan needs it. Classes and other weekly things can be typed in too (FIX-1 by hand). Later: skipping one single class, and a last day of the term.*
 - [ ] 4.5 Priorities on the letter board
 - [ ] 4.6 Week, with moving a task as a proposal. The moved task stays where you put it (VEW-2, C8).
 - [ ] 4.7 Proposal and undo message for every change made by hand

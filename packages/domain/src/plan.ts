@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { addDays, clock, dayWords, isTimeZone, mins, wall } from './time.ts';
+import { addDays, clock, dayWords, isTimeZone, mins } from './time.ts';
 
 /** What is seen in the window, see docs/design/design-system.md, section 3. */
 export const SCENES = {
@@ -18,7 +18,8 @@ export const NewItem = z.discriminatedUnion('type', [
   /** exam: study before it, with revision at the end. deadline: must be done by then. task: may wait a little when there is no room. */
   z.strictObject({ type: z.literal('work'), kind: z.enum(KINDS).optional(), title, scene, minutes: z.int().min(5).max(6000).multipleOf(5), day, time: time.optional() }),
   z.strictObject({ type: z.literal('event'), title, scene, day }),
-  z.strictObject({ type: z.literal('fixed'), title, scene, day, from: time, to: time }),
+  /** `weekdays`: every week on these days, 0 is Sunday. `day` is then the first day it can be on. */
+  z.strictObject({ type: z.literal('fixed'), title, scene, day, from: time, to: time, weekdays: z.array(z.int().min(0).max(6)).min(1).max(7).optional() }),
   z.strictObject({ type: z.literal('goal'), title, scene }),
 ]);
 
@@ -29,6 +30,39 @@ export const DayChange = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('longer'), day, minutes: z.int().min(30).max(90).multipleOf(30) }),
 ]);
 export type DayChange = z.infer<typeof DayChange>;
+
+// ---------- the usual day (RTN-1, RTN-2). In minutes after midnight, and it goes from 4 AM to 4 AM, so a night is one piece ----------
+export const DAWN = 240, NIGHT = DAWN + 1440;
+const quarter = z.int().min(DAWN).max(NIGHT).multipleOf(15);
+/** away: out of the house, nothing can be finished in that time. The others only take their time out of the day. */
+export const Block = z.strictObject({ id: z.string().min(1).max(40), name: z.string().trim().min(1).max(30), kind: z.enum(['meal', 'sport', 'away', 'own']), at: quarter, len: z.int().min(15).max(960).multipleOf(15) });
+export type Block = z.infer<typeof Block>;
+export const UsualDay = z.strictObject({ wake: quarter, sleep: quarter, blocks: z.array(Block).max(12) });
+export type UsualDay = z.infer<typeof UsualDay>;
+export const Routine = z.strictObject({ week: UsualDay, weekend: UsualDay });
+export type Routine = z.infer<typeof Routine>;
+const someday = (): UsualDay => ({ wake: 420, sleep: 1380, blocks: [{ id: 'breakfast', name: 'Breakfast', kind: 'meal', at: 450, len: 30 }, { id: 'lunch', name: 'Lunch', kind: 'meal', at: 750, len: 45 }, { id: 'dinner', name: 'Dinner', kind: 'meal', at: 1170, len: 45 }] });
+/** Until the user says how their days are. */
+export const USUAL: Routine = { week: someday(), weekend: someday() };
+const weekday = (day: string) => new Date(day).getUTCDay();
+export const usual = (r: Routine, day: string) => r[weekday(day) % 6 ? 'week' : 'weekend'];
+/** Why this cannot be at that time, or nothing when it can. `id`: wake, sleep, or a block. */
+export function clash(s: UsualDay, id: string, at: number, len = 0) {
+  const others = s.blocks.filter((b) => b.id !== id).sort((a, b) => a.at - b.at), first = others[0], last = others.at(-1);
+  if (id === 'wake') return at < DAWN ? 'A day starts at 4 AM here.' : first && at > first.at ? `${first.name} is at ${clock(first.at)}. Move that first.` : at > s.sleep - 240 ? `You go to sleep at ${clock(s.sleep)}.` : '';
+  if (id === 'sleep') return at > NIGHT ? 'A day ends at 4 AM here.' : last && at < last.at + last.len ? `${last.name} ends at ${clock(last.at + last.len)}. Move that first.` : at < s.wake + 240 ? `You wake up at ${clock(s.wake)}.` : '';
+  if (at < s.wake) return `You wake up at ${clock(s.wake)}.`;
+  if (at + len > s.sleep) return `You go to sleep at ${clock(s.sleep)}.`;
+  const there = others.find((b) => at < b.at + b.len && b.at < at + len);
+  return there ? `${there.name} is there already.` : '';
+}
+export const usualProblem = (s: UsualDay) => (new Set(s.blocks.map((b) => b.id)).size < s.blocks.length ? 'Something is in there twice.' : [{ id: 'wake', at: s.wake, len: 0 }, { id: 'sleep', at: s.sleep, len: 0 }, ...s.blocks].map((b) => clash(s, b.id, b.at, b.len)).find(Boolean) ?? '');
+
+/** What comes every week: is it on this day? */
+export const repeats = (days: number[], day: string) => days.includes(weekday(day));
+const NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** every Monday and Thursday */
+export const everyWeek = (days: number[]) => { const l = [1, 2, 3, 4, 5, 6, 0].filter((d) => days.includes(d)); return l.length === 7 ? 'every day' : l.join() === '1,2,3,4,5' ? 'Monday to Friday' : `every ${names(l.map((d) => NAMES[d]!))}`; };
 export type NewItem = z.infer<typeof NewItem>;
 
 // ---------- changes. Nothing else may change what belongs to the user. ----------
@@ -42,18 +76,19 @@ export const Op = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('entry.move'), id: z.uuid(), day: day.nullable() }),
   z.strictObject({ op: z.literal('day.change'), change: DayChange }),
   z.strictObject({ op: z.literal('day.back'), id: z.uuid() }),
+  z.strictObject({ op: z.literal('routine.set'), part: z.enum(['week', 'weekend']), day: UsualDay }),
   z.strictObject({ op: z.literal('settings.update'), timezone: z.string().max(60).refine(isTimeZone) }),
 ]);
 export type Op = z.infer<typeof Op>;
 /** The way back. Made from what was there before, never sent by anybody. */
 export type InverseOp = Extract<Op, { op: 'item.archive' | 'entry.done' | 'day.back' | 'settings.update' }> | { op: 'item.restore'; id: string; status: 'open' | 'done' }
-  | { op: 'item.put' | 'entry.put' | 'day.put'; id: string; row: Record<string, unknown> };
+  | { op: 'item.put' | 'entry.put' | 'day.put'; id: string; row: Record<string, unknown> } | { op: 'routine.put'; routine: Routine | null };
 /** `yes` is the number of the plan the user saw when they agreed. It counts for no other plan. */
 export const NewChange = z.strictObject({ ops: z.array(Op).min(1).max(20), yes: z.int().optional() });
 
 // ---------- the plan as the app sees it ----------
 /** `day` is the waking day it belongs to. */
-export const Item = z.object({ id: z.uuid(), type: z.enum(['work', 'event', 'fixed', 'goal']), kind: z.enum(KINDS).nullable(), /** 0 fine, 1 one day left, 2 tight, 3 does not fit */ risk: z.int(), title: z.string(), scene, day, at: when.nullable(), end: when.nullable(), minutes: z.int().nullable(), left: z.int().nullable() });
+export const Item = z.object({ id: z.uuid(), type: z.enum(['work', 'event', 'fixed', 'goal']), kind: z.enum(KINDS).nullable(), /** 0 fine, 1 one day left, 2 tight, 3 does not fit */ risk: z.int(), title: z.string(), scene, day, at: when.nullable(), end: when.nullable(), /** It comes every week on these days. `day`, `at` and `end` are the next time. */ weekdays: z.array(z.int()).nullable(), minutes: z.int().nullable(), left: z.int().nullable() });
 export type Item = z.infer<typeof Item>;
 /** `by` is empty when it should be done as soon as possible. */
 export const Entry = z.object({ id: z.uuid(), itemId: z.uuid(), day, minutes: z.int(), by: when.nullable(), done: z.boolean(), part: z.int(), parts: z.int(), kind: z.enum(['work', 'revision', 'goal']), pinned: z.boolean(), reason: z.string() });
@@ -64,6 +99,7 @@ export const Plan = z.object({
   notToday: z.array(z.object({ itemId: z.uuid(), code: z.string(), day: day.nullable(), by: z.array(z.uuid()) })),
   /** Too much: longer days that would help, and if they are enough. `choose`: only things with a hard end are left. */
   overload: z.object({ days: z.array(z.object({ day, minutes: z.int() })), enough: z.boolean(), choose: z.boolean() }).nullable(),
+  /** Empty until the user said how their days are. Then USUAL counts. */ routine: Routine.nullable(),
   changes: z.array(z.object({ id: z.uuid(), change: DayChange })), /** Not done on the days before, and planned again */ missed: z.array(z.uuid()), /** Everything is done early: this part could come today */ offer: z.uuid().nullable(),
 });
 export type Plan = z.infer<typeof Plan>;
@@ -94,4 +130,3 @@ export function changeWords(c: DayChange, today: string) {
   const days = c.from === c.to ? on(c.from) : `${on(c.from)} until ${on(c.to)}`, then = c.ease ? ` After that it gets more again, slowly, until ${on(addDays(c.to, c.ease + 1))}.` : '';
   return `${c.percent ? `I plan only ${c.percent}% of your time ${days}` : `I plan nothing ${days}`}.${then}`;
 }
-export const clockIn = (iso: string, tz: string) => clock(wall(new Date(iso), tz).minute);

@@ -80,6 +80,38 @@ main:focus-visible { outline: 0; }
 .picks :focus-visible + span { outline: 2px solid var(--lamp); outline-offset: 3px; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+.picks.week { flex-wrap: nowrap; gap: 4px; }
+.picks.week label { flex: 1 1 0; min-width: 0; }
+.picks.week span { padding: 8px 0; }
+
+/* ---------- Routine: a day from 4 AM to 4 AM ---------- */
+.tabs, .tabs > div { display: flex; gap: 22px; }
+.tabs { justify-content: space-between; }
+.tabs [aria-pressed] { min-height: var(--touch); color: var(--soft); border-bottom: 2px solid transparent; }
+.tabs [aria-pressed=true] { color: var(--ink); border-color: var(--lamp); }
+.strip { position: relative; height: 48px; margin-top: 8px; touch-action: none; cursor: pointer; background: linear-gradient(90deg, #0d1420, #101a2a 12%, #55483f 18%, #5d6c78 24%, #6d7a83 37%, #5d6c78 49%, #6a4a38 55%, #131a29 60%, #0d1420); }
+.strip i { position: absolute; top: 0; bottom: 0; pointer-events: none; }
+.strip .night { background: repeating-linear-gradient(#24282e 0 3px, #0c0e11 3px 5px); }
+.strip .meal { background: var(--lamp); }
+.strip .sport { background: #c08a4a; }
+.strip .own { background: #a99a7b; }
+.strip .away { background: var(--night); outline: 1px solid var(--quiet); outline-offset: -1px; }
+.strip i:not(.night, .on) { opacity: .72; }
+.grip { position: absolute; top: -7px; bottom: -7px; width: 2px; margin-left: -1px; background: var(--ink); outline-offset: 6px; }
+.grip::before { content: ''; position: absolute; left: -6px; top: -5px; width: 14px; height: 14px; border-radius: 50%; background: var(--ink); }
+.grip.no, .grip.no::before { background: var(--alarm); }
+.hours { position: relative; height: 22px; font: var(--text-note); color: var(--quiet); }
+.hours span { position: absolute; top: 6px; transform: translateX(-50%); white-space: nowrap; }
+.which { display: flex; gap: 20px; overflow-x: auto; scrollbar-width: none; scroll-padding-inline: var(--pad); margin-inline: calc(var(--pad) * -1); padding: 0 var(--pad); }
+.which button { flex: none; min-height: 52px; display: grid; align-content: center; color: var(--soft); white-space: nowrap; }
+.which b { font-weight: var(--weight-normal); }
+.which span { font: var(--text-small); }
+.which [aria-pressed=true] { color: var(--ink); }
+.which [aria-pressed=true] span { color: var(--lamp); }
+.turn { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; border-block: 1px solid var(--line); }
+.turn p { text-align: center; }
+.actions.tall { min-height: 56px; }
+
 /* The tick is a light switch: up is lit, down is done */
 .switch { width: var(--touch); height: var(--task-row); display: grid; align-items: center; }
 .switch:active { opacity: 1; }

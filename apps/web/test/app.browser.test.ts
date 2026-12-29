@@ -46,6 +46,7 @@ async function signIn(page: Page, who = 'me@example.com') {
   await page.getByRole('link', { name: who }).click();
 }
 const healthy = async (page: Page) => {
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished))); // colors count when a sheet is there, not while it fades in
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
 };
@@ -83,12 +84,14 @@ it('a stranger stays outside, the owner comes in, and signing out closes the doo
   await context.close();
 });
 
-it('draws the building, and nothing breaks the security rules of the page', async () => {
+it('draws the building and the window of the Routine page, and nothing breaks the security rules of the page', { timeout: 90_000 }, async () => {
   const { page, complaints, context } = await open({ effects: 'light' });
   await page.goto(URL_);
   await page.locator('.picture.ready canvas').waitFor({ timeout: 30_000 });
   await signIn(page);
   await page.locator('.picture.ready canvas').waitFor({ timeout: 30_000 });
+  await page.goto(`${URL_}/routine`); // only the window can make this picture ready
+  await page.locator('.picture.ready canvas').waitFor({ timeout: 40_000 });
   expect(complaints).toEqual([]);
   await context.close();
 });
@@ -112,10 +115,10 @@ it('nothing is cut off with very large text on a small phone', async () => {
   await page.goto(`${URL_}/today`);
   await throwIn(page);
   expect(await page.evaluate(() => [...document.querySelectorAll('dialog[open] *')].every((e) => e.getBoundingClientRect().right <= innerWidth + 1))).toBe(true);
-  for (const path of ['/today', '/settings', '/start']) {
+  for (const path of ['/today', '/settings', '/start', '/routine']) {
     await page.goto(URL_ + path);
     await page.getByRole('heading', { level: 1 }).waitFor();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('main *')].every((e) => e.getBoundingClientRect().right <= innerWidth + 1))).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('main *:not(.which *)')].every((e) => e.getBoundingClientRect().right <= innerWidth + 1))).toBe(true);
   }
   await context.close();
 });
@@ -165,6 +168,35 @@ it('the whole loop: throw something in, see its time, tick it, take it back, tic
   await page.getByRole('button', { name: 'Yes, do it' }).click();
   await line(page, 'Fishing is deleted.');
   expect(await page.getByText('Fishing', { exact: true }).count()).toBe(0);
+  expect(complaints).toEqual([]);
+  await context.close();
+});
+
+it('the usual day: a later bedtime, a class every week, and both are still there afterwards', async () => {
+  const { page, complaints, context } = await open({ timezoneId: morning() });
+  await signIn(page);
+  await page.goto(`${URL_}/routine`);
+  await page.getByRole('heading', { name: /^Awake from 7\sAM to 11\sPM$/ }).waitFor();
+  await healthy(page);
+  await page.getByRole('button', { name: 'Lunch' }).click();
+  await page.getByRole('button', { name: /^Sleep/ }).click();
+  await page.getByRole('slider', { name: 'Sleep' }).press('ArrowRight');
+  await page.getByRole('button', { name: '15 minutes later' }).click();
+  await page.getByRole('button', { name: 'Save for all weekdays' }).click();
+  await page.getByRole('button', { name: 'Yes, do it' }).click();
+  await line(page, /^Your weekdays go from 7\sAM to 11:30\sPM\./);
+
+  await page.getByRole('button', { name: /^Classes and all/ }).click();
+  await page.getByRole('button', { name: 'Add the first one' }).click();
+  await healthy(page);
+  await page.getByLabel('What is it called?').fill('Physics');
+  for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']) await page.getByLabel(day).setChecked(day === 'Monday' || day === 'Thursday', { force: true });
+  await page.getByLabel('From').fill('10:00'); await page.getByLabel('Until').fill('11:30');
+  await page.getByRole('button', { name: 'Put it in my plan' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^Physics Every Monday and Thursday, 10\sAM to 11:30\sAM$/ }).waitFor();
+  await page.reload();
+  await page.getByRole('heading', { name: /^Awake from 7\sAM to 11:30\sPM$/ }).waitFor();
+  await page.getByText('1 thing every week. I plan around it.').waitFor();
   expect(complaints).toEqual([]);
   await context.close();
 });

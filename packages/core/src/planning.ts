@@ -1,6 +1,6 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { and, asc, dayChanges, eq, gte, inArray, items, lt, max, ne, or, type PlanBefore, planEntries, type Report, sql, type Tx, userRuntime, users } from '@app/db';
-import { addDays, daysBetween, type Entry, type Item, minuteOf, moment, type Plan, wall } from '@app/domain';
+import { addDays, daysBetween, type Entry, type Item, minuteOf, moment, type Plan, repeats, type Routine, USUAL, usual, wall } from '@app/domain';
 import { CONFIG, type ItemInput, type Placed, plan } from '@app/planner';
 import { rebuildReminders } from './notifications.ts';
 
@@ -8,29 +8,40 @@ import { rebuildReminders } from './notifications.ts';
 
 type ItemRow = typeof items.$inferSelect;
 /** Everything is worked out for one moment: where the user is in the day, and when the day began. */
-export type Now = { userId: string; at: Date; tz: string; today: string; minute: number };
+export type Now = { userId: string; at: Date; tz: string; routine: Routine; today: string; minute: number };
 
-// shortcut: everybody lives by the same day, until the Routine page exists (slice 4.4)
-const ROUTINE = { wake: 420, sleep: 1380, blocks: [[450, 480], [750, 795], [1170, 1215]] } as const, ALL_DAY = 360;
-/** The day changes in the middle of the sleep. So at 1 AM it is still the day the user is in. */
-const TURN = (ROUTINE.sleep + ROUTINE.wake + 1440) / 2 - 1440;
+const ALL_DAY = 360;
+/** The day changes in the middle of the sleep before it. So at 1 AM it is still the day the user is in. */
+const turn = (r: Routine, day: string) => Math.max(0, Math.round((usual(r, addDays(day, -1)).sleep - 1440 + usual(r, day).wake) / 2));
 
-const wakingDay = (at: Date, tz: string) => { const w = wall(at, tz); return w.minute < TURN ? { day: addDays(w.day, -1), minute: w.minute + 1440 } : w; };
+type Life = Pick<Now, 'tz' | 'routine'>;
+const wakingDay = (at: Date, { tz, routine }: Life) => { const w = wall(at, tz); return w.minute < turn(routine, w.day) ? { day: addDays(w.day, -1), minute: w.minute + 1440 } : w; };
 export async function here(tx: Tx, userId: string, at: Date): Promise<Now> {
-  const [u] = await tx.select({ tz: users.timezone }).from(users), { day, minute } = wakingDay(at, u!.tz);
-  return { userId, at, tz: u!.tz, today: day, minute };
+  const [u] = await tx.select({ tz: users.timezone, routine: users.routine }).from(users), life = { tz: u!.tz, routine: u!.routine ?? USUAL }, { day, minute } = wakingDay(at, life);
+  return { userId, at, ...life, today: day, minute };
 }
 /** One change after the other for each user. The lock ends with the transaction. */
 export const lock = (tx: Tx, userId: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`);
 export const runtime = async (tx: Tx) => (await tx.select().from(userRuntime))[0];
 
+/** When something that comes every week is on this day of the calendar. It keeps its time on the wall, also when the clocks change.
+ *  shortcut: on a journey into another time zone it moves with the clock at home. Keep the zone with it when that matters. */
+export function meets(i: ItemRow, day: string, tz: string) {
+  const s = wall(i.startAt!, tz);
+  return day < s.day || !repeats(i.weekdays!, day) ? null : { startAt: moment(day, s.minute, tz), endAt: moment(day, s.minute + (i.endAt!.getTime() - i.startAt!.getTime()) / 60_000, tz) };
+}
+/** Start and end. Of what comes every week: today's, or the next one. */
+function times(i: ItemRow, n: Pick<Now, 'tz' | 'today' | 'routine'>) {
+  if (!i.weekdays) return i;
+  for (let day = [n.today, wall(i.startAt!, n.tz).day].sort()[1]!; ; day = addDays(day, 1)) { const m = meets(i, day, n.tz); if (m && wakingDay(m.startAt, n).day >= n.today) return m; }
+}
 /** The waking day a thing belongs to. A goal belongs to every day. */
-export const dayOf = (i: ItemRow, n: Pick<Now, 'tz' | 'today'>) => (i.type === 'goal' ? n.today : i.day ?? wakingDay((i.dueAt ?? i.startAt)!, n.tz).day);
+export const dayOf = (i: ItemRow, n: Pick<Now, 'tz' | 'today' | 'routine'>) => (i.type === 'goal' ? n.today : i.day ?? wakingDay((i.dueAt ?? times(i, n).startAt)!, n).day);
 const kept = inArray(planEntries.status, ['done', 'missed']), overlap = (from: number, to: number, a: number, b: number) => Math.max(0, Math.min(to, b) - Math.max(from, a));
 
 /** Makes the plan new from now on. What is done stays, what was missed is planned again. */
 export async function replan(tx: Tx, n: Now) {
-  const { userId, tz, today } = n, { wake, sleep, blocks } = ROUTINE;
+  const { userId, tz, today } = n, life = (d: number) => usual(n.routine, addDays(today, d));
   const slipped = await tx.update(planEntries).set({ status: 'missed' }).where(and(lt(planEntries.planDate, today), eq(planEntries.status, 'planned'))).returning({ id: planEntries.itemId, kind: planEntries.kind });
   const before = await runtime(tx), missed = before?.planDay === today ? before.report.missed : [...new Set(slipped.filter((e) => e.kind !== 'goal').map((e) => e.id))];
   const old = await tx.select().from(planEntries).where(eq(planEntries.status, 'planned')).orderBy(asc(planEntries.planDate), asc(planEntries.sliceIdx));
@@ -42,13 +53,13 @@ export async function replan(tx: Tx, n: Now) {
   }).from(planEntries).where(kept).groupBy(planEntries.itemId)).map((r) => [r.id, r]));
 
   // Minute 0 of today is now. The time before is gone, together with the work that was done in it.
-  const start = (d: number) => (d === 0 ? Math.min(sleep, Math.max(wake, Math.ceil(n.minute / 5) * 5)) : wake);
+  const start = (d: number) => { const { wake, sleep } = life(d); return d === 0 ? Math.min(sleep, Math.max(wake, Math.ceil(n.minute / 5) * 5)) : wake; };
   const minuteIn = (at: Date, d: number) => { const w = wall(at, tz); return daysBetween(addDays(today, d), w.day) * 1440 + w.minute - start(d); };
   const work: ItemInput[] = open.filter((i) => i.type === 'work').map((i) => {
     const deadlineDay = daysBetween(today, dayOf(i, n)), p = past.get(i.id);
     return {
       id: i.id, kind: i.kind!, remaining: Math.ceil(i.leftMin! / 5) * 5, deadlineDay, ...(i.dueAt && { deadlineMin: Math.max(0, minuteIn(i.dueAt, deadlineDay)) }),
-      categoryRank: 1, categoriesTotal: 1, daysSinceProgress: Math.max(0, daysBetween(p?.doneOn ?? wakingDay(i.createdAt, tz).day, today)), missedMin7d: p?.missed ?? 0,
+      categoryRank: 1, categoriesTotal: 1, daysSinceProgress: Math.max(0, daysBetween(p?.doneOn ?? wakingDay(i.createdAt, n).day, today)), missedMin7d: p?.missed ?? 0,
       ...(p?.doneOn === today && { notBefore: 1 }), // its part of today is done. More of it is offered, never forced (EAR-1).
     };
   });
@@ -70,17 +81,23 @@ export async function replan(tx: Tx, n: Now) {
     return after > c.ease ? f : (f * (c.percent + ((100 - c.percent) * after) / (c.ease + 1))) / 100;
   }, 1);
   const away = changes.flatMap((c) => (c.kind === 'away' ? [{ startAt: moment(c.day, minuteOf(c.from), tz), endAt: moment(c.day, minuteOf(c.to) + (c.to > c.from ? 0 : 1440), tz) }] : []));
-  const busy = [...things.filter((t) => t.i.type === 'fixed').map((t) => ({ startAt: t.i.startAt!, endAt: t.i.endAt! })), ...away].sort((a, b) => a.startAt.getTime() - b.startAt.getTime());
+  const busy = [...things.filter((t) => t.i.type === 'fixed' && !t.i.weekdays).map((t) => ({ startAt: t.i.startAt!, endAt: t.i.endAt! })), ...away];
+  const weekly = things.filter((t) => t.i.weekdays).map(({ i }) => ({ days: i.weekdays!, first: wall(i.startAt!, tz), len: (i.endAt!.getTime() - i.startAt!.getTime()) / 60_000 }));
   // one week more than the last end, because a task that can wait may slip that far
   const days = Array.from({ length: Math.max(0, ...work.map((w) => w.deadlineDay), ...frozen.map((f) => f.day)) + 1 + CONFIG.maxSlipDays }, (_, day) => {
-    const from = start(day), wakeLen = sleep - from, fixed: { start: number; end: number }[] = [];
+    const from = start(day), { sleep, blocks } = life(day), wakeLen = sleep - from, fixed: { start: number; end: number }[] = [];
     // a fixed thing that passes midnight may reach into the next day, and two at the same time count once
-    for (const b of busy) {
-      const s = Math.max(0, minuteIn(b.startAt, day)), e = Math.min(wakeLen, minuteIn(b.endAt, day)), last = fixed.at(-1);
+    const taken = [
+      ...busy.map((b) => [minuteIn(b.startAt, day), minuteIn(b.endAt, day)] as const),
+      ...weekly.flatMap((w) => [-1, 0, 1].flatMap((k) => { const on = addDays(today, day + k), s = w.first.minute + k * 1440 - from; return on >= w.first.day && repeats(w.days, on) ? [[s, s + w.len] as const] : []; })),
+      ...blocks.filter((b) => b.kind === 'away').map((b) => [b.at - from, b.at + b.len - from] as const),
+    ].sort((a, b) => a[0] - b[0]);
+    for (const [a, b] of taken) {
+      const s = Math.max(0, a), e = Math.min(wakeLen, b), last = fixed.at(-1);
       if (e <= s) continue;
       if (last && s <= last.end) last.end = Math.max(last.end, e); else fixed.push({ start: s, end: e });
     }
-    return { day, wakeLen, fixed, blocks: blocks.reduce((sum, [a, b]) => sum + overlap(from, sleep, a, b), 0), events: things.filter((t) => t.i.type === 'event' && t.d === day).map((t) => ({ id: t.i.id, penalty: ALL_DAY })), exceptionFactor: factor(addDays(today, day)), stretch: Math.min(CONFIG.stretchMax, changes.reduce((s, c) => s + (c.kind === 'longer' && c.day === addDays(today, day) ? c.minutes : 0), 0)) };
+    return { day, wakeLen, fixed, blocks: blocks.filter((b) => b.kind !== 'away').reduce((sum, b) => { const a = b.at - from, z = a + b.len; return sum + overlap(0, wakeLen, a, z) - fixed.reduce((s, f) => s + overlap(a, z, f.start, f.end), 0); }, 0), events: things.filter((t) => t.i.type === 'event' && t.d === day).map((t) => ({ id: t.i.id, penalty: ALL_DAY })), exceptionFactor: factor(addDays(today, day)), stretch: Math.min(CONFIG.stretchMax, changes.reduce((s, c) => s + (c.kind === 'longer' && c.day === addDays(today, day) ? c.minutes : 0), 0)) };
   });
   const result = plan({ days, items: [...work, ...goals], config: CONFIG, frozen, previous: old.filter((e) => e.kind !== 'goal').map(known) });
   const entries = result.entries.filter((e) => e.kind !== 'event' && !(e.kind === 'goal' && e.day === 0 && past.get(e.itemId)?.doneOn === today));
@@ -99,7 +116,7 @@ export async function replan(tx: Tx, n: Now) {
     notToday: result.notToday.filter((x) => past.get(x.itemId)?.doneOn !== today).map((x) => ({ itemId: x.itemId, code: x.code, day: x.nextDay === null ? null : date(x.nextDay), by: x.blockedBy })),
     overload: result.overload && { days: result.overload.stretchPlan.map((s) => ({ day: date(s.day), minutes: s.extra })), enough: result.overload.stretchSufficient, choose: result.overload.allDeadlines },
   };
-  const row = { report, planDay: today, capacityMin: done!.min + result.loads[0]!.loadCap, overflow: result.overflow.map(({ itemId, minutes }) => ({ itemId, minutes })), nextRolloverAt: moment(addDays(today, 1), TURN, tz) };
+  const row = { report, planDay: today, capacityMin: done!.min + result.loads[0]!.loadCap, overflow: result.overflow.map(({ itemId, minutes }) => ({ itemId, minutes })), nextRolloverAt: moment(addDays(today, 1), turn(n.routine, addDays(today, 1)), tz) };
   const [r] = await tx.insert(userRuntime).values({ userId, planSeq: 1, ...row }).onConflictDoUpdate({ target: userRuntime.userId, set: { ...row, planSeq: sql`${userRuntime.planSeq} + 1` } }).returning();
   return r!;
 }
@@ -130,20 +147,21 @@ export async function putBack(tx: Tx, n: Now, before: PlanBefore) {
 // ---------- what the app sees ----------
 export async function view(tx: Tx, n: Now): Promise<Plan> {
   const r = await runtime(tx), doneToday = tx.select({ id: planEntries.itemId }).from(planEntries).where(and(eq(planEntries.status, 'done'), gte(planEntries.planDate, n.today)));
+  const [said] = await tx.select({ routine: users.routine }).from(users);
   const rows = (await tx.select().from(items).where(or(eq(items.status, 'open'), and(eq(items.status, 'done'), inArray(items.id, doneToday)))).orderBy(asc(items.id)))
-    .map((i) => ({ i, day: dayOf(i, n) })).filter(({ i, day }) => i.type === 'work' || i.type === 'goal' || day >= n.today);
+    .map((i) => ({ i, day: dayOf(i, n), t: i.type === 'fixed' ? times(i, n) : i })).filter(({ i, day }) => i.type === 'work' || i.type === 'goal' || day >= n.today);
   const ids = rows.map((x) => x.i.id), parts = new Map<string, number>(), iso = (d: Date | null) => d?.toISOString() ?? null;
   const all = ids.length ? await tx.select().from(planEntries).where(and(inArray(planEntries.itemId, ids), ne(planEntries.status, 'missed'))).orderBy(asc(planEntries.planDate), asc(planEntries.sliceIdx), asc(planEntries.id)) : [];
   const counted = all.map((e) => { const part = (parts.get(e.itemId) ?? 0) + 1; parts.set(e.itemId, part); return { e, part }; });
   const report = r?.report, today = all.filter((e) => e.planDate === n.today), changes = await tx.select().from(dayChanges).where(gte(dayChanges.until, n.today)).orderBy(asc(dayChanges.id));
   // Everything is done early? Then the next part that fits is offered. Nothing happens without a yes (EAR-1, EAR-2).
-  const room = Math.min((r?.capacityMin ?? 0) - today.reduce((s, e) => s + e.plannedMin, 0), ROUTINE.sleep - CONFIG.windDown - n.minute), early = today.some((e) => e.kind !== 'goal') && today.every((e) => e.status === 'done' || e.kind === 'goal');
+  const room = Math.min((r?.capacityMin ?? 0) - today.reduce((s, e) => s + e.plannedMin, 0), usual(n.routine, n.today).sleep - CONFIG.windDown - n.minute), early = today.some((e) => e.kind !== 'goal') && today.every((e) => e.status === 'done' || e.kind === 'goal');
   const offer = early ? all.filter((e) => e.status === 'planned' && e.kind !== 'goal' && e.planDate > n.today).sort((a, b) => a.planDate.localeCompare(b.planDate) || (a.finishBy?.getTime() ?? 0) - (b.finishBy?.getTime() ?? 0)).find((e) => e.plannedMin <= room) : undefined;
   return {
     seq: r?.planSeq ?? 0, notToday: report?.notToday.filter((x) => ids.includes(x.itemId)) ?? [], overload: report?.overload ?? null, changes: changes.map((c) => ({ id: c.id, change: c.change })), offer: offer?.id ?? null,
     missed: rows.filter((x) => x.i.status === 'open' && report?.missed.includes(x.i.id)).map((x) => x.i.id),
-    day: n.today, capacity: r?.capacityMin ?? 0, overflow: r?.overflow ?? [],
-    items: rows.map(({ i, day }): Item => ({ id: i.id, type: i.type, kind: i.kind, risk: report?.risks[i.id] ?? 0, title: i.title, scene: i.scene as Item['scene'], day, at: iso(i.dueAt ?? i.startAt), end: iso(i.endAt), minutes: i.effortMin, left: i.leftMin })),
+    day: n.today, routine: said!.routine, capacity: r?.capacityMin ?? 0, overflow: r?.overflow ?? [],
+    items: rows.map(({ i, day, t }): Item => ({ id: i.id, type: i.type, kind: i.kind, risk: report?.risks[i.id] ?? 0, title: i.title, scene: i.scene as Item['scene'], day, at: iso(i.dueAt ?? t.startAt), end: iso(t.endAt), weekdays: i.weekdays, minutes: i.effortMin, left: i.leftMin })),
     entries: counted.filter(({ e }) => e.planDate >= n.today).map(({ e, part }): Entry => ({ id: e.id, itemId: e.itemId, day: e.planDate, minutes: e.plannedMin, by: iso(e.finishBy), done: e.status === 'done', kind: e.kind, pinned: e.pinned, reason: e.reason, ...(e.kind === 'goal' ? { part: 1, parts: 1 } : { part, parts: parts.get(e.itemId)! }) })),
   };
 }

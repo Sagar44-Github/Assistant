@@ -129,6 +129,8 @@ describe('taking back', () => {
     ['moving a part', (p) => [{ op: 'entry.move', id: p.entries.find((e) => e.itemId === id(p, 'Report') && !e.done)!.id, day: '2027-01-04' }]],
     ['a sick day', () => [{ op: 'day.change', change: { kind: 'less', from: '2026-12-29', to: '2026-12-30', percent: 0, ease: 2 } }]],
     ['going out', () => [{ op: 'day.change', change: { kind: 'away', day: '2026-12-29', from: '12:00', to: '23:00' } }]],
+    ['another usual day', () => [{ op: 'routine.set', part: 'week', day: { wake: 600, sleep: 1560, blocks: [{ id: 'job', name: 'Job', kind: 'away', at: 720, len: 240 }] } }]],
+    ['a class every week', () => [{ op: 'item.create', item: { type: 'fixed', title: 'Class', scene: 'board', day: '2026-12-29', from: '09:00', to: '11:00', weekdays: [1, 2, 3] } }]],
     ['a goal', () => [{ op: 'item.create', item: { type: 'goal', title: 'Guitar', scene: 'music' } }]],
   ])('%s leaves everything exactly as before', async (_name, ops) => {
     const u = await busy(), before = await u.all(), c = await u.send(...ops(before.plan));
@@ -188,6 +190,56 @@ describe('the day', () => {
   it('late in the evening nothing more is put into today', async () => {
     const u = await person({ start: '2026-12-29T23:30:00Z' }), r = await u.add(work('Report', '2027-01-04', 60));
     expect(r.plan).toMatchObject({ day: '2026-12-29', capacity: 0, entries: [{ day: '2026-12-30' }] });
+  });
+});
+
+describe('the usual day', () => {
+  const day = (wake: number, sleep: number, blocks: Extract<Op, { op: 'routine.set' }>['day']['blocks'] = []) => ({ wake, sleep, blocks });
+  it('asks first, and then the plan lives by it', async () => {
+    const u = await person(), p = (await u.add(work('Essay', '2026-12-29', 60))).plan, ops: Op[] = [{ op: 'routine.set', part: 'week', day: day(600, 1620) }];
+    expect(plain((await u.ask(ops) as Proposal).ask)).toBe('Your weekdays go from 10 AM to 3 AM. Everything stays on its day.');
+    expect((await u.plan()).routine).toBeNull();
+    const c = await u.send(...ops);
+    expect(c.plan.entries[0]!.by! > p.entries[0]!.by!).toBe(true); // awake until 3 AM, so there is time after midnight (RTN-3)
+    u.clock.add({ hours: 18 }); // 2 AM, still Tuesday for somebody who is awake
+    expect((await u.plan()).day).toBe('2026-12-29');
+    u.clock.add({ hours: 5 });
+    expect((await u.plan()).day).toBe('2026-12-30');
+  });
+  it('the weekend is its own day', async () => {
+    const u = await person({ start: '2027-01-02T08:00:00Z' }), free = (await u.plan()).capacity || (await u.add(work('A', '2027-01-02', 30))).plan.capacity; // a Saturday
+    expect((await u.send({ op: 'routine.set', part: 'week', day: day(600, 900) })).plan.capacity).toBe(free);
+    expect((await u.send({ op: 'routine.set', part: 'weekend', day: day(600, 900) })).plan.capacity).toBeLessThan(free);
+  });
+  it('refuses a day that cannot be', async () => {
+    const u = await person(), lunch = { id: 'a', name: 'Lunch', kind: 'meal' as const, at: 720, len: 60 };
+    for (const d of [day(600, 660), day(780, 1380, [lunch]), day(420, 1380, [lunch, { ...lunch, id: 'b', at: 765 }]), day(420, 1380, [lunch, { ...lunch, at: 900 }])]) await expect(u.ask([{ op: 'routine.set', part: 'week', day: d }])).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+  it('something every week is there on its days only, takes its room, and counts once with lunch', async () => {
+    const u = await person(), free = (await u.add(work('Report', '2027-01-08', 600))).plan.capacity, weekly = (weekdays: number[], from: string, to: string): NewItem => ({ type: 'fixed', title: 'Class', scene: 'board', day: '2026-12-29', from, to, weekdays });
+    const c = await u.add(weekly([4, 1], '10:00', '12:00'));
+    expect(plain(c.summary)).toMatch(/^Class is every Monday and Thursday, 10 AM to 12 noon\./);
+    expect(c.plan.items.find((i) => i.title === 'Class')).toMatchObject({ day: '2026-12-31', at: '2026-12-31T10:00:00.000Z', weekdays: [1, 4] });
+    expect(c.plan.capacity).toBe(free);
+    u.clock.add({ hours: 48 });
+    const thursday = await u.plan();
+    expect(thursday.items.find((i) => i.title === 'Class')!.day).toBe(thursday.day);
+    expect(thursday.capacity).toBeLessThan(free);
+    u.clock.add({ hours: 24 });
+    expect((await u.plan()).items.find((i) => i.title === 'Class')!.day).toBe('2027-01-04');
+    // a class over the whole lunch takes no more than its own time
+    const v = await person(), w = await person();
+    await v.add(work('A', '2026-12-29', 30)); await w.add(work('A', '2026-12-29', 30));
+    expect((await v.add(weekly([2], '12:30', '14:00'))).plan.capacity).toBeGreaterThan((await w.add(weekly([2], '14:00', '15:30'))).plan.capacity);
+  });
+  it('asks when something is at the same time as a class, in any week', async () => {
+    const u = await person(); await u.add({ type: 'fixed', title: 'Class', scene: 'board', day: '2026-12-29', from: '10:00', to: '12:00', weekdays: [4] });
+    const fixed = (day: string, from: string, to: string, weekdays?: number[]): Op[] => [{ op: 'item.create', item: { type: 'fixed', title: 'Other', scene: 'quiet', day, from, to, ...(weekdays && { weekdays }) } }], asks = { ask: expect.stringContaining('at the same time as Class') as string };
+    expect(await u.ask(fixed('2027-02-11', '11:00', '13:00'))).toMatchObject(asks);
+    expect(await u.ask(fixed('2026-12-29', '11:00', '13:00', [1, 4]))).toMatchObject(asks);
+    expect(await u.ask([{ op: 'item.create', item: { type: 'event', title: 'Trip', scene: 'travel', day: '2027-02-11' } }])).toMatchObject(asks);
+    expect(await u.ask(fixed('2027-02-12', '11:00', '13:00'))).not.toHaveProperty('ask');
+    expect(await u.ask(fixed('2026-12-29', '12:00', '13:00', [4]))).not.toHaveProperty('ask');
   });
 });
 

@@ -1,4 +1,4 @@
-import type { DayChange, InverseOp, Op } from '@app/domain';
+import type { DayChange, InverseOp, Op, Routine } from '@app/domain';
 import { sql } from 'drizzle-orm';
 import { type AnyPgColumn, boolean, check, customType, date, index, integer, jsonb, pgPolicy, pgRole, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
@@ -22,6 +22,7 @@ export const users = pgTable('users', {
   displayName: text('display_name').notNull(),
   timezone: text().notNull().default('UTC'),
   locale: text().notNull().default('en'),
+  routine: jsonb().$type<Routine>(), // the usual weekday and weekend. Empty: not said yet.
   createdAt: created(),
   updatedAt: updated(),
   deletedAt: time('deleted_at'),
@@ -102,6 +103,7 @@ export const items = pgTable('items', {
   dueAt: time('due_at'), // work with a clock time
   startAt: time('start_at'),
   endAt: time('end_at'),
+  weekdays: smallint().array(), // fixed: comes every week on these days, 0 is Sunday. start_at is then the first time.
   effortMin: integer('effort_min'),
   leftMin: integer('left_min'), // whole minutes, so nothing is lost by rounding
   status: text({ enum: ['open', 'done', 'archived'] }).notNull().default('open'),

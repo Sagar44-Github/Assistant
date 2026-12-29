@@ -189,8 +189,7 @@ The application connects as a role without the right to bypass RLS. A separate m
 
 | Table | Columns | Constraints and indexes |
 | --- | --- | --- |
-| routine\_blocks | id, user\_id, day\_type, kind (sleep, meal, gym, commute, other), label, start\_time, end\_time, movable, active | Sleep may cross midnight. Other kinds require start before end. |
-| day\_type\_rules | user\_id, dow (0 to 6), day\_type | pk(user\_id, dow) |
+| users.routine | JSON: `week` and `weekend`, each with wake, sleep (up to 4 AM = 1680) and blocks (name, kind meal, sport, away or own, start, length) | Built in slice 4.4. Empty until the user said it, then the default counts. More kinds of days (V1.5) fit into the same column. |
 | day\_changes | id, user\_id, change (JSON: `less` with days, percent and ease-in days, `away` with a day and two times, `longer` with a day and minutes), until | When life changes. One table for exceptions and stretch, built in Phase 3. The reason is never stored. |
 
 **Context**
@@ -455,6 +454,8 @@ Replans are triggered by change sets, the rollover job, the inbox commit, and th
 | file.attach, file.update | areaId, kind, label | file.detach, file.update with the old values | A detached file is really deleted after 7 days, so undo works |
 | decision.overload.resolve | choice, details | none | Records how an overload was resolved, for audit |
 | settings.update | patch | the old values |  |
+
+`routine.blocks.set` is `routine.set` in the code, for the weekdays or for the weekend. Something that comes every week is an item of type fixed with `weekdays` (0 is Sunday) instead of an `rrule`.
 
 In the code, `routine.exception.add` and `routine.stretch.add` are one operation, `day.change`, and its opposite is `day.back`. A change that needs a yes is tried out and taken back completely. The answer is a proposal with the number of the plan. The same request with that number as `yes` really does it, so no proposal is ever stored.
 
