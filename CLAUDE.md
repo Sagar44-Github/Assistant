@@ -37,8 +37,8 @@ If two documents disagree, use the order in the decisions file, section 3. If it
 TypeScript (strict), one pnpm monorepo, Node, PostgreSQL with Drizzle, Zod everywhere data comes in.
 
 ```
-apps/server        one process: src/http (Fastify, serves the web app) and src/jobs (pg-boss, tick)
-apps/web           React + Vite PWA: TanStack Query, Zustand, Radix, Tiptap, dnd-kit, cmdk
+apps/server        one process: src/http (Fastify, serves the web app) and src/jobs (tick, pg-boss from Phase 2)
+apps/web           React + Vite PWA: TanStack Query. Later when needed: Tiptap, dnd-kit, cmdk, Radix, Zustand (D40)
 packages/planner   the planning engine, pure functions only
 packages/domain    shared types, Zod schemas, change-set operations, reason codes
 packages/db        schema, migrations, row-level security, the user transaction helper
@@ -50,7 +50,7 @@ packages/testkit   fake clock, builders, fixture loader
 packages/ui        tokens, components, icons, stage/ (the one 3D canvas)
 ```
 
-Commands (made in Phase 1, look in `package.json` first): `pnpm dev`, `pnpm check` (lint, types, tests), `pnpm test`, `pnpm db:migrate`.
+Commands: `node tools/dev.ts` (the whole app, <http://localhost:5173>, no account needed; `--built` for offline and push on port 3000), `node tools/check.ts` (lint, types, tests), `pnpm storybook`, `pnpm db:generate`, `pnpm db:restore FILE`. pnpm is not installed: use `corepack pnpm` with `COREPACK_HOME` set to `.cache/corepack` in this folder.
 
 ## Rules that are never broken
 

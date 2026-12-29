@@ -18,6 +18,6 @@ No bought, downloaded or AI-generated models, pictures, movements or sounds.
 
 ## What changes for the app
 
-- **Own copies** of the font and three.js. The sketch still loads both from the internet.
+- **Own copies** of the font and three.js are in the app (from npm, pinned). Only the sketch still loads both from the internet.
 - The people files get a hash in their name, are compressed, and are loaded when a scene needs them. All of them together must fit into the 40 MB of the whole app (`docs/08-free-setup.md`, section 2). Compressed they do: 21 MB, plus less than 1 MB of code.
 - When a body changes, bake only that part again: `node tools/bake-people.mjs NAME`. Every changed file is downloaded again by the phone.

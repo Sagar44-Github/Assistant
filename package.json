@@ -13,7 +13,7 @@
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -p tsconfig.json && tsc -p packages/ui && tsc -p apps/web && tsc -p apps/web/tsconfig.sw.json",
     "test": "vitest run",
-    "build": "pnpm --filter @app/web build",
+    "build": "cd apps/web && node --run build",
     "start": "node --env-file-if-exists=.env apps/server/src/main.ts",
     "db:generate": "drizzle-kit generate --config packages/db/drizzle.config.ts",
     "db:migrate": "node --env-file-if-exists=.env packages/db/src/cli.ts migrate",

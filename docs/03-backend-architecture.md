@@ -89,7 +89,7 @@ repo/
     testkit/      fixtures, fake clock, scenario builders
     ui/           design tokens, 3D parts, icons, components
   prompts/        versioned prompt files, one folder per task
-  infra/          compose file for local Postgres, Render config, cron SQL, backup workflow
+  infra/          the timer for Supabase, the certificate of the database (Render config is `render.yaml`, workflows are in `.github`)
   docs/           PRD, TRD, this document, runbooks
 ```
 
@@ -99,7 +99,7 @@ repo/
 
 | Environment | Purpose | Composition |
 | --- | --- | --- |
-| Local | Development and all testing, including on the phone | Postgres in Docker, a local file folder instead of Storage, the server, a fake push sink. A temporary HTTPS tunnel lets the phone open it. |
+| Local | Development and all testing, including on the phone | Postgres from npm inside the project (`pnpm dev`, D40), a stand-in for Google, a local file folder instead of Storage, the server, a fake push sink. A temporary HTTPS tunnel lets the phone open it. |
 | Production | The real app | One Render service, one Supabase project |
 
 There is no always-on staging copy. Render's free hours cover only one service that runs all month (`08-free-setup.md`), so a second one would switch the real app off before the month ends.
@@ -115,7 +115,7 @@ There is no always-on staging copy. Render's free hours cover only one service t
 | Web app | Served by the same Fastify server | One origin, so cookies stay simple and no CORS is needed |
 | Secrets | Render environment variables | Never in the repository |
 | TLS and address | Render's free `onrender.com` address with HTTPS | No domain to buy |
-| CI and backup | GitHub Actions | Checks on every push, one encrypted `pg_dump` a day |
+| CI and backup | GitHub Actions | Checks on every push, one encrypted copy a day (`packages/db/src/backup.ts`) |
 
 ### 4.3 Process behavior
 
@@ -178,10 +178,10 @@ The application connects as a role without the right to bypass RLS. A separate m
 
 | Table | Columns | Constraints and indexes |
 | --- | --- | --- |
-| users | id, email (citext), display\_name, timezone, locale, status, deleted\_at | unique(email) |
+| users | id, email (citext), display\_name, timezone, locale, deleted\_at | unique(email) |
 | auth\_identities | id, user\_id, provider, subject | unique(provider, subject) |
-| sessions | id, user\_id, token\_hash (bytea), user\_agent, ip\_hash, last\_seen\_at, expires\_at, revoked\_at | unique(token\_hash), index(user\_id) |
-| devices | id, user\_id, label, push\_endpoint, push\_p256dh, push\_auth, user\_agent, last\_success\_at, failed\_count, revoked\_at | unique(push\_endpoint) |
+| sessions | id, user\_id, token\_hash (bytea), user\_agent, last\_seen\_at, expires\_at, revoked\_at | unique(token\_hash), index(user\_id) |
+| devices | id, user\_id, label, push\_endpoint, push\_keys (bytea, encrypted), last\_success\_at, failed\_count, revoked\_at | unique(user\_id, push\_endpoint) |
 | user\_settings | user\_id (pk), event\_reminders (default true), hold\_pings\_during\_sleep (default true), density, sound (default false), haptics (default false), tone (gentle, normal, firm, default normal), notify\_kinds (jsonb, all on), fixed\_lead\_min (default 30), keep\_all\_files (default false), wind\_down\_minutes, stretch\_max\_min (default 90), briefing\_offset\_min (default 30), checkin\_before\_sleep\_min (default 120), planner\_config (jsonb) |  |
 | user\_runtime | user\_id (pk), plan\_seq (bigint), next\_rollover\_at, last\_rollover\_at, behind\_debt\_min | index(next\_rollover\_at) |
 
@@ -222,26 +222,26 @@ The application connects as a role without the right to bypass RLS. A separate m
 | --- | --- | --- |
 | inbox\_sources | id, user\_id, kind (text, pdf, image, share), status, text\_payload, file\_id, sha256, extracted (jsonb), error | index(user\_id, status) |
 | messages | id, user\_id, role (user, assistant, system\_event), content (jsonb), change\_set\_id, llm\_call\_id | index(user\_id, created\_at) |
-| notifications | id, user\_id, device\_id, kind, level, item\_id, entry\_id, dedupe\_key, scheduled\_for, ttl\_s, payload (jsonb), status (pending, sending, sent, suppressed, failed, cancelled), attempts, sent\_at, read\_at, error | unique(user\_id, dedupe\_key) where status in (pending, sending), index(scheduled\_for) where status = pending |
+| notifications | id, user\_id, device\_id, kind, level, item\_id, entry\_id, dedupe\_key, scheduled\_for, ttl\_s, payload (jsonb), status (pending, sending, sent, suppressed, failed, cancelled), attempts, claimed\_at, sent\_at, read\_at, error. Phase 1 has no device\_id, item\_id and entry\_id yet. | unique(user\_id, dedupe\_key) where status in (pending, sending), index(scheduled\_for) where status = pending |
 
 **Operations**
 
 | Table | Columns | Notes |
 | --- | --- | --- |
 | llm\_calls | id, user\_id, task, prompt\_version, model, input\_tokens, output\_tokens, cache\_read\_tokens, latency\_ms, status, error\_code | No raw prompt text by default |
-| audit\_log | id, user\_id, actor, action, entity, entity\_id, meta (jsonb) | Append only |
+| audit\_log | id, user\_id, action, meta (jsonb) | Append only |
 | idempotency\_keys | user\_id, key, request\_hash, response (jsonb), status, expires\_at | 24 hour life |
 | feature\_flags | key, enabled, user\_id (nullable) | Per-user overrides |
 | heartbeats | name (pk), at | Last tick, last backup. Read by the health page in Settings. |
 
 **V1.5 tables:** calendar\_connections (user\_id, provider, account\_email, access\_token\_enc, refresh\_token\_enc, scopes, sync\_token, status, last\_sync\_at, error), calendar\_sources (connection\_id, external\_calendar\_id, include), effort\_factors (user\_id, scope\_type, scope\_id, factor, samples), habit\_observations (user\_id, day\_type, metric, value, observed\_on).
 
-The job queue (pg-boss) keeps its own tables in a separate schema.
+The job queue (pg-boss, from Phase 2) keeps its own tables in a separate schema. The schema `system` holds the few functions that must look something up before the user is known. They give back ids only.
 
 ### 6.4 Migrations, retention and search
 
 - **Migrations** are forward-only, reviewed, and use expand-then-contract so a deploy never breaks the running version. They run as a separate step before the new containers start.
-- **Retention.** Last 50 plan snapshots per user, diffs 30 days. Messages kept until the user deletes them. Notifications and idempotency keys purged after 14 days and 24 hours. Raw uploaded files are deleted after extraction, except those in a folder or when `keep_all_files` is on. Before an upload is stored, the used space is checked against 1 GB.
+- **Retention.** Last 50 plan snapshots per user, diffs 30 days. Messages kept until the user deletes them. Notifications and idempotency keys purged after 14 days and 24 hours, sessions 7 days after their end, the audit log after 1 year. Raw uploaded files are deleted after extraction, except those in a folder or when `keep_all_files` is on. Before an upload is stored, the used space is checked against 1 GB.
 - **Search.** V1 uses Postgres full-text search for area notes and items. Embeddings (pgvector) are considered only if retrieval quality proves poor (V1.5).
 
 ## 7. API specification
@@ -266,6 +266,8 @@ The job queue (pg-boss) keeps its own tables in a separate schema.
 | RATE\_LIMITED | 429 | Slow down, `Retry-After` is set |
 | LLM\_UNAVAILABLE | 503 | The AI layer is down or over budget. Non-AI endpoints still work. |
 | EXTRACTION\_FAILED | 422 | The upload could not be read |
+| NOT\_ALLOWED, SIGN\_IN\_FAILED | shown on /start | The account is not on the list, or Google refused |
+| REQUEST\_REFUSED, TOO\_LARGE, NOT\_READY, INTERNAL | 403, 413, 503, 500 | Missing CSRF header, body too big, database away, anything else |
 
 ### 7.2 Endpoint catalog
 

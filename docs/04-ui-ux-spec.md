@@ -470,13 +470,13 @@ Every write sends an `Idempotency-Key`, so retries are safe.
 | Layer | Choice | Why |
 | --- | --- | --- |
 | Framework | React with TypeScript on Vite, as a single-page PWA | The whole app is behind sign-in, so server rendering adds nothing. This replaces the TRD's Next.js frontend choice now that the API is standalone. |
-| Styling | Tailwind CSS driven by the design tokens | Fast, consistent, themeable |
-| Primitives | Radix UI (menus, dialogs, popovers, tooltips) | Accessible by default |
+| Styling | Plain CSS, the design tokens as variables (D40) | Like the approved sketch |
+| Primitives | Native `<dialog>` and buttons. Radix only when a part needs it (D40). | Accessible by default, nothing to load |
 | Block editor | Tiptap on ProseMirror | Slash menus, drag handles and custom blocks are supported (**verify** current extensions) |
 | Command palette | cmdk | Small and accessible |
 | Drag and drop | dnd-kit | Touch and keyboard support |
 | Server state | TanStack Query with persistence to IndexedDB | Caching, retries, offline reads |
-| UI state | Zustand | Small and simple |
+| UI state | React state. Zustand only when a slice needs it (D40). | Small and simple |
 | 3D | Plain three.js 0.188.0 with its own glow and picture steps. The places are classes in `packages/ui/stage`, taken from the approved sketch. No React Three Fiber, no drei. | They exist, are measured and approved (D34) |
 | Motion | CSS for the interface, the one drawing loop for the scenes. No Motion library, no GSAP until a slice needs one. | The sketch needed neither (D34) |
 | Dates | A date library with time zone support | Everything runs in the user's zone |

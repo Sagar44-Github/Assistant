@@ -6,13 +6,20 @@ Claude: read this at the start of a session and update it after every finished s
 
 ## Next step
 
-Phase 1, slice by slice (`docs/phases/phase-1-foundations.md`).
+Phase 1 is built and tested on this computer. What is left needs the user: the accounts and the phone, steps 1 to 8 in `docs/08-free-setup.md`, section 3. Then slices 1.10 to 1.14 and the exit gate.
 
 ## Open questions for the user
 
 - Name of the app, and which phone it is tested on
 
 ## Log
+
+### Phase 1, slices 1.1 to 1.9 done, 1.10 to 1.13 prepared (29 December 2026)
+
+- The app runs: `node tools/dev.ts`, <http://localhost:5173>. Sign-in with a stand-in for Google, Today (empty), Getting started, Settings, the building behind it. `node tools/check.ts` passes, with a test of the finished app in a real browser.
+- Backup, restore, timer, deploy and checks are written. Copy and restore were done for real with the local database.
+- Not proved: anything on GitHub, Render, Supabase, real Google, and push on a real phone.
+- New decision D40 (smaller tools). Nothing is pushed.
 
 ### Phase 0 closed (29 December 2026)
 

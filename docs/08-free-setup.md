@@ -36,18 +36,19 @@ The app must cost nothing (D21). This file says which free services it uses, the
 
 Claude Code cannot create accounts or type passwords. **You** do the steps marked "You". Claude does the rest and tells you where each value goes. Keys go only into Render's environment settings, GitHub's secrets and the local `.env`, never into the chat or the code.
 
+Do them in this order. Everything Claude has to prepare is ready.
+
 | # | Who | Step |
 | --- | --- | --- |
-| 1 | You | Create a private GitHub repository called `assistant` |
-| 2 | You | Create a Supabase project on the free plan. Region: **Southeast Asia (Singapore)**, because Render offers Singapore too, and the server and the database should be neighbors. If you live far from Asia, pick another region that **both** offer: Frankfurt, Virginia, Ohio or Oregon. |
-| 3 | You | In Supabase, open the Data API settings and **turn "Enable Data API" off**. The app does not use it, and it would be a second door to your data. |
-| 4 | Claude | Create the `app` role (no superuser, no RLS bypass), the migrations and the security tests |
-| 5 | You | Create a Render web service from the GitHub repository: free instance, same region, no card |
-| 6 | Claude | Prepare `render.yaml` and the list of environment variables. The database address is Supabase's **shared pooler in session mode**, because Render needs IPv4 and the direct address is IPv6. Use TLS and at most 5 connections. |
-| 7 | You | Create the Google OAuth client. Claude gives you the exact redirect address. |
-| 8 | You | Create a Groq account and an API key. Then open **Data Controls** and switch on **Zero Data Retention**. Do this before any real personal data goes in. |
-| 9 | Claude | Create the timer job (below), then prove that the app stays awake for an hour without anyone using it |
-| 10 | Claude | Create the backup workflow. **You** choose the backup password and store it in a safe place outside the project. Without it the backups are useless. |
+| 1 | You | GitHub: create an empty **private** repository called `assistant`. Then Claude pushes, after your yes. |
+| 2 | You | Supabase: new project, free plan, region **Southeast Asia (Singapore)**. In the Data API settings turn **Enable Data API off**. In Database settings download the **certificate** and save it as `infra/database-ca.crt` in this folder. |
+| 3 | You | Run `node tools/secrets.ts` in your own terminal. It shows four random values for step 4 and 6. Think of a backup password (12 characters or more) and keep it in a safe place outside the project. Without it the backups are useless. |
+| 4 | You | GitHub, Settings, Secrets and variables, Actions, add: `MAINTENANCE_DATABASE_URL` (Supabase, Connect, session pooler, user `postgres.PROJECT`), `DATABASE_URL` (the same address with user `app.PROJECT` and a new password you invent, letters and numbers only), `BACKUP_PASSWORD`. Then Actions, Deploy, Run workflow, tick **The very first time**. |
+| 5 | You | Google Cloud: OAuth client, type Web application. Redirect address: the Render address + `/v1/auth/google/callback`. |
+| 6 | You | Render: New, Blueprint, choose the repository. It reads `render.yaml` and asks for the values (explained in `.env.example`). No card. Copy the **Deploy Hook** into GitHub as the secret `RENDER_DEPLOY_HOOK`. |
+| 7 | You | Supabase, SQL editor: run `infra/supabase-timer.sql` with your two values. |
+| 8 | You | Phone: open the address in Chrome, sign in, add it to the home screen, switch messages on, send a test, close the app, screen off. |
+| 9 | You, in Phase 5 | Groq account and key, **Data Controls**, **Zero Data Retention** on, before any real data goes in. |
 
 ### The timer
 

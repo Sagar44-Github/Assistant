@@ -57,6 +57,7 @@ Version 1.2 · updated 29 December 2026
 | **D37** | **Own switch for effects** | Full, light or off, kept on each device. If the device asks for less movement, the app asks once at the first start and suggests "light", instead of deciding silently. Why: the user's own Windows had animations switched off and hid the design without anybody noticing. | Active, changes the reduced-motion rule |
 | **D38** | **What the tower measures** | One window is five minutes, one floor is twelve windows, so one hour. In Week, one window is ten minutes. The next task is the lowest room. Goals get rooms of their own. The brass line is the comfortable limit of the day. | Active |
 | **D39** | **Scenes instead of icons for items** | Every item has a scene from a fixed list of 27 names (`docs/design/design-system.md`, section 3). The AI only picks a name, unsure means "desk", one tap changes it. Medical and private things always get "quiet". The icon for each item is dropped. | Active |
+| **D40** | **Smaller tools at the start** | Local Postgres comes from npm and lives in `.cache/pg`, no Docker. Plain CSS with the tokens as variables, no Tailwind. Native `<dialog>` instead of Radix, no Zustand, a tiny own router. pg-boss, OpenAPI, idempotency keys, `user_settings` and `user_runtime` start in Phase 2, Sentry when it is needed. Why: the approved sketch needs none of it, and each can be added when a slice needs it. | Active, replaces those rows in 02, 03 and 04 |
 
 ## 3. Which document wins
 

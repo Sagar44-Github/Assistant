@@ -10,19 +10,19 @@
 
 ## Slices
 
-- [ ] 1.1 Git repository, the monorepo layout, strict TypeScript, linting, Vitest, and `pnpm check` and `pnpm dev` working on Windows
-- [ ] 1.2 Typed settings that stop the start with a clear message when a value is missing, and `.env.example`
-- [ ] 1.3 GitHub Actions: checks, secret scan and dependency audit on every push
-- [ ] 1.4 Local Postgres in Docker, Drizzle migrations, the `app` role, and `packages/db` with one helper that sets `app.user_id` inside the transaction
-- [ ] 1.5 Security test: every table with a `user_id` has row-level security, reading another user's row returns nothing, and a new table without a policy makes the test fail
-- [ ] 1.6 `apps/server` serves the web app and `/v1` from one address, with health pages and one error format
-- [ ] 1.7 Google sign-in with allow-list, server-side sessions, CSRF protection and sign-out
-- [ ] 1.8 `packages/ui`: tokens from `tokens.json`, first components (light switch, row, button, sheet, toast, bar), icons, and the 3D stage moved over from `design-lab/05-complete` with its own copies of three.js and the font, effects levels and fallback, Storybook
-- [ ] 1.9 Installable PWA with a cached app shell, an offline page and an "update ready" message
-- [ ] 1.10 Accounts created and the first deploy to Render and Supabase
-- [ ] 1.11 `/internal/tick` with its secret, the Supabase timer, and the heartbeat row
-- [ ] 1.12 Web Push: ask permission after a tap, store the device, send a test reminder (NTF-1). On the same phone: open the sketch and the app, measure speed and heat, read it in sunlight (0.8)
-- [ ] 1.13 Daily encrypted backup, and one restore done into the local database
+- [x] 1.1 Git repository, the monorepo layout, strict TypeScript, linting, Vitest, and `pnpm check` and `pnpm dev` working on Windows
+- [x] 1.2 Typed settings that stop the start with a clear message when a value is missing, and `.env.example`
+- [ ] 1.3 GitHub Actions: checks, secret scan and dependency audit on every push *(written, runs with the first push)*
+- [x] 1.4 Local Postgres inside the project (no Docker, D40), Drizzle migrations, the `app` role, and `packages/db` with one helper that sets `app.user_id` inside the transaction
+- [x] 1.5 Security test: every table with a `user_id` has row-level security, reading another user's row returns nothing, and a new table without a policy makes the test fail
+- [x] 1.6 `apps/server` serves the web app and `/v1` from one address, with health pages and one error format
+- [x] 1.7 Google sign-in with allow-list, server-side sessions, CSRF protection and sign-out *(proved with a stand-in for Google)*
+- [x] 1.8 `packages/ui`: tokens, first components, icons, the tower as the first place in the 3D stage, effects levels and fallback, Storybook. The other places and dragging a sheet closed come with their screens in Phase 4.
+- [x] 1.9 Installable PWA that opens without a connection, and an "update ready" message
+- [ ] 1.10 Accounts created and the first deploy to Render and Supabase *(files ready, needs your accounts)*
+- [ ] 1.11 `/internal/tick` with its secret, the Supabase timer, and the heartbeat row *(works here, `infra/supabase-timer.sql` needs your account)*
+- [ ] 1.12 Web Push: ask permission after a tap, store the device, send a test reminder (NTF-1) *(written)*. On the phone: open the app, measure speed and heat, read it in sunlight (0.8)
+- [ ] 1.13 Daily encrypted backup, and one restore done into the local database *(copy and restore proved here, the nightly run needs GitHub)*
 - [ ] 1.14 The five open proofs in `docs/08-free-setup.md`, section 6
 
 ## Exit gate
