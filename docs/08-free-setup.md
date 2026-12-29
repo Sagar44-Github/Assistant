@@ -44,11 +44,11 @@ Do them in this order. Everything Claude has to prepare is ready.
 | 2 | You | Supabase: new project, free plan, region **Southeast Asia (Singapore)**. In the Data API settings turn **Enable Data API off**. In Database settings download the **certificate** and save it as `infra/database-ca.crt` in this folder. |
 | 3 | You | Run `node tools/secrets.ts` in your own terminal. It shows four random values for step 4 and 6. Think of a backup password (12 characters or more) and keep it in a safe place outside the project. Without it the backups are useless. |
 | 4 | You | GitHub, Settings, Secrets and variables, Actions, add: `MAINTENANCE_DATABASE_URL` (Supabase, Connect, session pooler, user `postgres.PROJECT`), `DATABASE_URL` (the same address with user `app.PROJECT` and a new password you invent, letters and numbers only), `BACKUP_PASSWORD`. Then Actions, Deploy, Run workflow, tick **The very first time**. |
-| 5 | You | Google Cloud: OAuth client, type Web application. Redirect address: the Render address + `/v1/auth/google/callback`. |
+| 5 | You | Google Cloud: OAuth client, type Web application. Redirect address: the Render address + `/v1/auth/google/callback`. If Render gives the app another name in step 6, correct it here. |
 | 6 | You | Render: New, Blueprint, choose the repository. It reads `render.yaml` and asks for the values (explained in `.env.example`). No card. Copy the **Deploy Hook** into GitHub as the secret `RENDER_DEPLOY_HOOK`. |
 | 7 | You | Supabase, SQL editor: run `infra/supabase-timer.sql` with your two values. |
 | 8 | You | Phone: open the address in Chrome, sign in, add it to the home screen, switch messages on, send a test, close the app, screen off. |
-| 9 | You, in Phase 5 | Groq account and key, **Data Controls**, **Zero Data Retention** on, before any real data goes in. |
+| 9 | You, in Phase 6 | Groq account and key, **Data Controls**, **Zero Data Retention** on, before any real data goes in. |
 
 ### The timer
 
