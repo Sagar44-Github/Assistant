@@ -1,6 +1,6 @@
 import { type Block, clash, clock, DAWN, everyWeek, mins, NIGHT, type Plan, type Routine as Week, USUAL, type UsualDay } from '@app/domain';
 import { Button, Field, Page, Picks, Row, Sheet } from '@app/ui';
-import type { Sill, SillDay } from '@app/ui/stage';
+import type { Sill, SillDay, Visit } from '@app/ui/stage';
 import { type FormEvent, type KeyboardEvent, type PointerEvent, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import type { Send } from './changes.ts';
 import { type Common, Offline, said } from './pages.tsx';
@@ -11,7 +11,7 @@ const pc = (m: number) => `${((m - DAWN) / (NIGHT - DAWN)) * 100}%`, near = (m: 
 const DAYS = [['week', 'Weekdays'], ['weekend', 'Weekend']] as const, KINDS = [['away', 'Out of the house'], ['meal', 'A meal'], ['sport', 'Sport'], ['own', 'Something else']] as const;
 const seen = (d: UsualDay): SillDay => ({ ...d, blocks: d.blocks.map((b) => ({ at: b.at, len: b.len, kind: b.kind === 'meal' && b.at < 660 ? 'breakfast' : b.kind })) });
 
-type Props = Common & { plan: Plan; tz: string; send: Send; /** Only words: nothing to pull */ words: boolean; cordRef: RefObject<((dy: number | null) => void) | null>; onWindow(s: Sill | null): void; onOpen(id: string): void; onWeekly(): void };
+type Props = Common & { plan: Plan; tz: string; send: Send; /** Only words: nothing to pull */ words: boolean; cordRef: RefObject<((dy: number | null) => void) | null>; onWindow(s: Visit | null): void; onOpen(id: string): void; onWeekly(): void };
 export function Routine({ plan, tz, send, words, cordRef, onHole, onWindow, onOpen, onWeekly, say }: Props) {
   const saved = plan.routine ?? USUAL, [draft, setDraft] = useState<Week | null>(null), [part, setPart] = useState<keyof Week>('week'), [chosen, choose] = useState('sleep'), [bad, tell] = useState('');
   const [aim, setAim] = useState<number | null>(null), [peek, look] = useState<number | null>(null), [busy, wait] = useState(false), [sheet, open] = useState<'add' | 'weekly' | null>(null);
@@ -22,7 +22,7 @@ export function Routine({ plan, tz, send, words, cordRef, onHole, onWindow, onOp
   // ---------- the window: it shows the moment that is being changed ----------
   const minute = peek ?? (me.id === 'sleep' ? me.at - 6 : me.id === 'wake' ? me.at + 6 : me.at + me.len / 2), quick = peek !== null, side = part === 'week' ? 0 : 1;
   const sill = useMemo<Sill>(() => ({ days: [seen(all.week), seen(all.weekend)], side, minute, quick }), [all, side, minute, quick]);
-  useEffect(() => { onWindow(sill); }, [sill, onWindow]);
+  useEffect(() => { onWindow({ at: 'routine', ...sill }); }, [sill, onWindow]);
   useEffect(() => () => onWindow(null), [onWindow]);
 
   const which = useRef<HTMLDivElement>(null); // what is chosen is always in sight

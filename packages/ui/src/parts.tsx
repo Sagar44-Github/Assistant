@@ -81,7 +81,7 @@ export function Picks<T extends string>({ name, list, chosen, onChoose }: { name
 
 export type Hole = { x: number; y: number; w: number; h: number };
 /** Words above, the free place for the picture, and below what you can do. `words`: a page without a picture. `scene`: the picture gets more than the list. */
-export function Page({ head, children, look = '', onHole }: { head: ReactNode; children?: ReactNode; look?: 'bare' | 'words' | 'scene' | ''; onHole?(hole: Hole): void }) {
+export function Page({ head, below, children, look = '', onHole }: { head: ReactNode; /** Right under the picture */ below?: ReactNode; children?: ReactNode; look?: 'bare' | 'words' | 'scene' | ''; onHole?(hole: Hole): void }) {
   const hole = useRef<HTMLDivElement>(null), foot = useRef<HTMLDivElement>(null), tell = useRef(onHole);
   useEffect(() => { tell.current = onHole; });
   useEffect(() => {
@@ -94,5 +94,5 @@ export function Page({ head, children, look = '', onHole }: { head: ReactNode; c
     watch.observe(hole.current!); watch.observe(foot.current!); addEventListener('resize', measure);
     return () => { watch.disconnect(); removeEventListener('resize', measure); };
   }, [look]);
-  return <main className={`page ${look}`} tabIndex={-1}><div className="head">{head}</div><div className="hole" ref={hole} /><div className="foot" ref={foot}>{children}</div></main>;
+  return <main className={`page ${look}`} tabIndex={-1}><div className="head">{head}</div><div className="hole" ref={hole} />{below && <div className="below">{below}</div>}<div className="foot" ref={foot}>{children}</div></main>;
 }

@@ -87,14 +87,17 @@ it('a stranger stays outside, the owner comes in, and signing out closes the doo
   await context.close();
 });
 
-it('draws the building and the window of the Routine page, and nothing breaks the security rules of the page', { timeout: 90_000 }, async () => {
+it('draws the building, the window of the Routine page and the street of the week, and nothing breaks the security rules of the page', { timeout: 90_000 }, async () => {
   const { page, complaints, context } = await open({ effects: 'light' });
   await page.goto(URL_);
   await page.locator('.picture.ready canvas').waitFor({ timeout: 30_000 });
   await signIn(page);
   await page.locator('.picture.ready canvas').waitFor({ timeout: 30_000 });
-  await page.goto(`${URL_}/routine`); // only the window can make this picture ready
-  await page.locator('.picture.ready canvas').waitFor({ timeout: 40_000 });
+  for (const path of ['/routine', '/week']) { // only the place itself can make this picture ready
+    await page.goto(URL_ + path);
+    await page.locator('.picture.ready canvas').waitFor({ timeout: 40_000 });
+  }
+  await page.locator('.street[data-at]').waitFor(); // the days lie under their buildings
   expect(complaints).toEqual([]);
   await context.close();
 });
@@ -118,7 +121,7 @@ it('nothing is cut off with very large text on a small phone', async () => {
   await page.goto(`${URL_}/today`);
   await throwIn(page);
   expect(await page.evaluate(() => [...document.querySelectorAll('dialog[open] *')].every((e) => e.getBoundingClientRect().right <= innerWidth + 1))).toBe(true);
-  for (const path of ['/today', '/settings', '/start', '/routine']) {
+  for (const path of ['/today', '/week', '/settings', '/start', '/routine']) {
     await page.goto(URL_ + path);
     await page.getByRole('heading', { level: 1 }).waitFor();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('main *:not(.which *)')].every((e) => e.getBoundingClientRect().right <= innerWidth + 1))).toBe(true);
@@ -253,6 +256,40 @@ it('One task: every fact is changed right on its page', async () => {
   await fact(/^Notes Two pages/).waitFor(); // nothing else was lost on the way
   await page.getByRole('button', { name: '50 %' }).click();
   await fact(/^Takes 1\sh 30\smin to go/).waitFor();
+  expect(complaints).toEqual([]);
+  await context.close();
+});
+
+it('Week: a task goes to another day by a tap or by its handle, and says before what that costs', async () => {
+  const { page, complaints, context } = await open({ timezoneId: morning() });
+  await signIn(page);
+  await throwIn(page);
+  await page.getByLabel('What is it called?').fill('Paint the fence');
+  await page.getByLabel('How firm is the day?').selectOption('It may wait a few days');
+  await page.getByRole('button', { name: 'Put it in my plan' }).click();
+  await line(page, /^Paint the fence is today/);
+  await page.getByRole('navigation').getByRole('link', { name: 'Week' }).click();
+  const day = (k: number) => page.locator('.street button').nth(k), handle = page.getByRole('button', { name: 'Move Paint the fence' });
+  await handle.click();
+  await day(3).click();
+  await page.getByText(/ then has .* That is later than you wanted, but it may wait\.$/).waitFor();
+  await healthy(page);
+  await page.getByRole('button', { name: 'Move it' }).click();
+  await line(page, /^Paint the fence is .* now, and stays there\./);
+  await page.locator('.street [aria-pressed=true]').and(day(3)).waitFor(); // the page goes with it
+  await page.getByText(/You put it here$/).waitFor();
+  const from = (await handle.boundingBox())!, to = (await day(5).boundingBox())!;
+  await page.mouse.move(from.x + from.width - 10, from.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + 10, { steps: 6 });
+  expect(await page.locator('.ghost').textContent()).toBe('Paint the fence');
+  await page.mouse.up();
+  await page.getByRole('button', { name: 'Move it' }).click();
+  await page.locator('.street [aria-pressed=true]').and(day(5)).waitFor();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await line(page, /^Taken back: “Paint the fence is/);
+  await day(3).click();
+  await handle.waitFor();
   expect(complaints).toEqual([]);
   await context.close();
 });

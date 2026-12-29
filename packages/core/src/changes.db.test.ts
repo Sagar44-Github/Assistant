@@ -144,7 +144,8 @@ describe('taking back', () => {
     const u = await person(), essay = { ...work('Essay', '2026-12-30', 60), guessed: true } as NewItem, { plan } = await u.add(essay), one = plan.items[0]!.id, edit = async (more: object) => { const r = await u.send({ op: 'item.update', id: one, item: { ...essay, ...more } as NewItem }); return [plain(r.summary), r.plan.items[0]!] as const; };
     expect(plan.items[0]).toMatchObject({ guessed: true, notes: null });
     expect(plan.caps[0]).toBe(plan.capacity);
-    expect(plan.caps.length).toBeGreaterThan(1);
+    expect(plan.caps).toHaveLength(14); // two weeks for the Week page, although the plan ends earlier
+    expect(Math.min(...plan.caps)).toBeGreaterThan(0);
     expect((await edit({ notes: 'Two pages' }))[0]).toBe('The note on Essay is saved.');
     expect((await edit({ guessed: false }))).toMatchObject(['Essay takes 1 h.', { guessed: false, notes: 'Two pages' }]);
     expect((await edit({ guessed: false, scene: 'write' }))[0]).toBe('In the window of Essay: Writing.');
@@ -283,7 +284,12 @@ describe('when life changes', () => {
     expect(moved.plan.entries.find((e) => e.id === part.id)).toMatchObject({ day: '2027-01-06', pinned: true });
     const r = await u.add(work('Report', '2027-01-06', 900));
     expect(r.plan.entries.find((e) => e.id === part.id)).toMatchObject({ day: '2027-01-06', minutes: part.minutes });
-    await expect(u.send({ op: 'entry.move', id: part.id, day: '2027-01-09' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    // after its end is possible, but never without a question
+    const late: Op = { op: 'entry.move', id: part.id, day: '2027-01-09' }, asked = await u.ask([late]);
+    expect('ask' in asked && plain(asked.ask)).toMatch(/and stays there\. That is too late: it is due /);
+    const after = await u.send(late);
+    expect(after.plan.entries.find((e) => e.id === part.id)).toMatchObject({ day: '2027-01-09', pinned: true });
+    expect(after.plan.items.find((i) => i.title === 'Essay')!.risk).toBe(2); // at risk, 07 section 3.9
   });
   it('a part of the work done means only the rest is planned', async () => {
     const u = await person(), { plan } = await u.add(work('Chemistry', '2027-01-08', 300)), r = await u.send({ op: 'item.progress', id: plan.items[0]!.id, percent: 40 });

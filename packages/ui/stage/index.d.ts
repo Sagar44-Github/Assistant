@@ -32,11 +32,15 @@ export type Day = {
 export type SillDay = { wake: number; sleep: number; blocks: { at: number; len: number; kind: 'breakfast' | 'meal' | 'sport' | 'away' | 'own' }[] };
 /** The own window from outside: a weekday (0) on the left, a day of the weekend (1) on the right. `quick`: jump to the minute. */
 export type Sill = { days: [SillDay, SillDay]; side: 0 | 1; minute: number; quick?: boolean };
+/** Seven days as seven buildings along the street. A new `from` switches all lights on again. */
+export type Street = { from: string; /** The chosen one, 0 to 6 */ sel: number; days: { /** The brass line, in minutes */ cap: number; event: boolean; tasks: { id: string; min: number; scene: string }[] }[] };
+/** A place that is not the building itself. */
+export type Visit = ({ at: 'routine' } & Sill) | ({ at: 'week' } & Street);
 export type Building = {
   /** The day changed. On the first call the building is put up, floor by floor. */
   show(day: Day): Promise<void>;
-  /** One window with its blinds instead of the building, or null for the building. */
-  window(sill: Sill | null): Promise<void>;
+  /** Another place instead of the building, or null for the building. */
+  visit(to: Visit | null): Promise<void>;
   /** The free place on the screen, in pixels. The words lie around it on the dark part. */
   place(hole: { x: number; y: number; w: number; h: number }): void;
   /** One thing: the camera flies across the street to its window. `task`: work, which has a dark room when it is not planned for today. null: back to the whole building. */
@@ -47,4 +51,4 @@ export type Building = {
   stop(): void;
 };
 /** Throws when the device cannot draw 3D. Then the words are enough. */
-export function createBuilding(host: HTMLElement, options?: { effects?: 'full' | 'light'; onTap?(id: string): void; /** The first room can be seen. */ onReady?(): void; onLost?(): void; /** The cord of the blinds: how far it is pulled, in pixels. null: let go. */ onCord?(dy: number | null): void; /** Where the brass line lies now, in pixels from above. null: it cannot be seen. */ onLine?(y: number | null): void }): Building;
+export function createBuilding(host: HTMLElement, options?: { effects?: 'full' | 'light'; onTap?(id: string): void /** `@day/3` is the fourth building of the week */; /** The first room can be seen. */ onReady?(): void; onLost?(): void; /** The cord of the blinds: how far it is pulled, in pixels. null: let go. */ onCord?(dy: number | null): void; /** Where the brass line lies now, in pixels from above. null: it cannot be seen. */ onLine?(y: number | null): void; /** Where the first building of the week begins and how far it is to the next, in pixels. */ onStreet?(x: number, step: number): void }): Building;

@@ -13,11 +13,11 @@
 Before each screen: open it in `design-lab/05-complete`. That is how it must look and feel.
 
 - [x] 4.1 The bar, More, the way back, and the camera move between places. *A place gets its sign in the bar or in More when it is built, so no sign leads nowhere.*
-- [x] 4.2 Today with the tower: people at work, light goes off, banner, goals, fixed things, done group, all clear, swipe and long press (VEW-1). *"See options" comes with 4.8, "Why these?" with 4.14, the briefing and the check-in with their phase. Until the Week is there, other days are folded together at the end of the list.*
+- [x] 4.2 Today with the tower: people at work, light goes off, banner, goals, fixed things, done group, all clear, swipe and long press (VEW-1). *"See options" comes with 4.8, "Why these?" with 4.14, the briefing and the check-in with their phase. Other days are folded together at the end of the list.*
 - [x] 4.3 One task: edit in place, calendar, estimate to accept or change (EFF-2), type correction (UND-4), scene, parts, notes (VEW-5, VEW-8). *The folder comes with the folders, category and importance with 4.5. "I do not know yet" guesses 1 h for everything until the AI reads what it is about.*
 - [x] 4.4 Routine with the blinds: sleep, meals, gym, own blocks, weekday and weekend, sleep after midnight (RTN-1, RTN-2, RTN-3). *Built first, because the plan needs it. Classes and other weekly things can be typed in too (FIX-1 by hand). Later: skipping one single class, and a last day of the term.*
 - [ ] 4.5 Priorities on the letter board
-- [ ] 4.6 Week, with moving a task as a proposal. The moved task stays where you put it (VEW-2, C8).
+- [x] 4.6 Week, with moving a task as a proposal. The moved task stays where you put it (VEW-2, C8). *One window is 20 minutes and one floor an hour, so a long day still fits on the screen. Later: changing the week by a push sideways.*
 - [ ] 4.7 Proposal and undo message for every change made by hand
 - [ ] 4.8 Too full: stretch, move, or choose what to protect (OVL-1)
 - [ ] 4.9 No date yet, with "Give it a time" (VEW-3)

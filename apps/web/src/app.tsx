@@ -1,6 +1,6 @@
 import { Me } from '@app/domain';
 import { Button, Bar, type Hole, type Message, type Place, Sheet, Toast } from '@app/ui';
-import type { Day, Sill } from '@app/ui/stage';
+import type { Day, Visit } from '@app/ui/stage';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { registerSW } from 'virtual:pwa-register';
@@ -13,10 +13,11 @@ import { type Eye, Picture } from './picture.tsx';
 import { Routine } from './routine.tsx';
 import { One } from './one.tsx';
 import { building, type Slip, ThrowIn, Today } from './today.tsx';
+import { Week } from './week.tsx';
 
 // A place gets its sign when it is built, so nothing leads nowhere
-const PLACES: Place[] = [{ href: '/today', name: 'Today', icon: 'today' }], MORE: Place[] = [{ href: '/routine', name: 'Routine', icon: 'routine' }, { href: '/settings', name: 'Settings', icon: 'set' }], FIRST: Place = { href: '/start', name: 'Getting started', icon: 'start' };
-const NAMES: Record<string, string> = { '/today': 'Today', '/settings': 'Settings', '/start': 'Getting started', '/routine': 'Routine' };
+const PLACES: Place[] = [{ href: '/today', name: 'Today', icon: 'today' }, { href: '/week', name: 'Week', icon: 'week' }], MORE: Place[] = [{ href: '/routine', name: 'Routine', icon: 'routine' }, { href: '/settings', name: 'Settings', icon: 'set' }], FIRST: Place = { href: '/start', name: 'Getting started', icon: 'start' };
+const NAMES: Record<string, string> = { '/today': 'Today', '/week': 'Week', '/settings': 'Settings', '/start': 'Getting started', '/routine': 'Routine' };
 const ROOMS: Record<Step, string> = { sign: 'desk', push: 'call', home: 'read' };
 const known = Me.safeParse(lastUser.read());
 
@@ -35,7 +36,7 @@ export function App() {
   const was = useRef(path);
   useEffect(() => { if (was.current !== path) document.querySelector('main')?.focus({ preventScroll: true }); was.current = path; }, [path]);
 
-  const plan = usePlan(!!me), { send, question } = useChange(say), thing = path.startsWith('/items/') ? path.slice(7) : null, look = (id: string) => go(`/items/${id}`), limit = useRef<HTMLButtonElement>(null), [slip, throwIn] = useState<Slip | null>(null), [sill, show] = useState<Sill | null>(null), cord = useRef<(dy: number | null) => void>(null), [life, change] = useState(false), tz = me?.timezone ?? 'UTC';
+  const plan = usePlan(!!me), { send, question } = useChange(say), thing = path.startsWith('/items/') ? path.slice(7) : null, look = (id: string) => go(`/items/${id}`), limit = useRef<HTMLButtonElement>(null), [slip, throwIn] = useState<Slip | null>(null), [visit, show] = useState<Visit | null>(null), street = useRef<HTMLDivElement>(null), house = useRef<(k: number) => void>(null), cord = useRef<(dy: number | null) => void>(null), [life, change] = useState(false), tz = me?.timezone ?? 'UTC';
   // The days follow the time of this phone, also on a journey
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone, moved = !!me && user.isFetchedAfterMount && me.timezone !== zone, asked = useRef(false);
   useEffect(() => { if (moved && !asked.current) { asked.current = true; void send({ op: 'settings.update', timezone: zone }).catch(() => {}); } }, [moved, zone, send]);
@@ -63,14 +64,18 @@ export function App() {
   // the words on the brass line go where the line goes
   const onLine = useCallback((y: number | null) => { const e = limit.current; if (!e) return; e.hidden = y === null; if (y !== null) e.style.transform = `translateY(${Math.round(y)}px)`; }, []);
 
+  // the days of the week lie under their buildings
+  const onStreet = useCallback((x: number, step: number) => { const e = street.current, key = `${Math.round(x)} ${Math.round(step * 7)}`; if (!e || e.dataset['at'] === key) return; e.dataset['at'] = key; e.style.left = `${Math.round(x - e.parentElement!.getBoundingClientRect().left)}px`; e.style.width = `${Math.round(step * 7)}px`; }, []);
+
   const common = { onHole: setHole, say };
   const page = !me ? (refused ? <SignIn now={now} problem={problem} onHole={setHole} /> : <Nobody onHole={setHole} {...(user.isError && { onAgain: () => void user.refetch() })} />)
     : path === '/start' ? <Start {...common} me={me} steps={steps} />
     : path === '/settings' ? <Settings {...common} me={me} effects={effects} onEffects={(v) => { setFlat(false); choose(v); }} onSignedOut={() => { forget(); q.clear(); location.assign('/start'); }} />
     : path === '/routine' && plan.data ? <Routine {...common} plan={plan.data} tz={tz} send={send} cordRef={cord} words={level === 'off'} onWindow={show} onOpen={look} onWeekly={() => throwIn('weekly')} />
+    : path === '/week' && plan.data ? <Week {...common} plan={plan.data} tz={tz} send={send} rowRef={street} tapRef={house} onVisit={show} onOpen={look} />
     : thing && plan.data ? <One {...common} plan={plan.data} id={thing} tz={tz} send={send} onChange={throwIn} />
     : <Today {...common} plan={plan.data} tz={tz} now={now} steps={steps} send={send} limitRef={limit} onOpen={look} onThrow={() => throwIn('new')} onLife={() => change(true)} {...(plan.isError && { onAgain: () => void plan.refetch() })} />;
-  const tap = (id: string) => { if (!me || thing) return; if (id === '@desk') go('/settings'); else if (path === '/start') go('/today'); else if (id !== '@event') look(id.split('/')[0]!); else if (day.event) look(day.event.id); };
+  const tap = (id: string) => { if (!me || thing) return; if (id.startsWith('@day/')) house.current?.(+id.slice(5)); else if (id === '@desk') go('/settings'); else if (path === '/start') go('/today'); else if (id !== '@event') look(id.split('/')[0]!); else if (day.event) look(day.event.id); };
 
   // links inside the app change the page without loading it again
   const follow = (e: MouseEvent) => {
@@ -80,7 +85,7 @@ export function App() {
   };
   return (
     <div onClick={follow}>
-      {level !== 'off' && <Picture day={day} sill={sill} eye={eye} onLine={onLine} onCord={(dy) => cord.current?.(dy)} hole={hole} effects={level} hidden={!!me && path === '/settings'} onTap={tap} onImpossible={() => setFlat(true)} />}
+      {level !== 'off' && <Picture day={day} visit={visit} eye={eye} onLine={onLine} onStreet={onStreet} onCord={(dy) => cord.current?.(dy)} hole={hole} effects={level} hidden={!!me && path === '/settings'} onTap={tap} onImpossible={() => setFlat(true)} />}
       <div key={me ? path : 'door'}>{page}</div>
       {me && path !== '/start' && <Bar places={PLACES} more={steps.length < 3 ? [...MORE, FIRST] : MORE} current={thing ? '/today' : path} onThrow={() => throwIn('new')} />}
       {plan.data && <><ThrowIn slip={slip} day={plan.data.day} tz={tz} send={send} onClose={() => throwIn(null)} /><Life open={life} plan={plan.data} send={send} onClose={() => change(false)} /></>}

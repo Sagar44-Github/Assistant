@@ -65,7 +65,7 @@ export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
       }}><div className="fields"><Field name="From"><input name="from" type="time" data-first="" defaultValue={at} /></Field><Field name="Until"><input name="to" type="time" defaultValue={i.end ? hhmm(wall(new Date(i.end), tz).minute) : ''} /></Field></div></Write></Sheet>
       {next && <Sheet title={mine.length > 1 ? 'Do the next part on which day?' : 'Do it on which day?'} open={what === 'move'} onClose={() => ask(null)}>
         <p className="small">It is {due(i, day, tz)}.</p>
-        <Dated plan={plan} me={i} day={next.day} last={i.kind === 'task' ? addDays(day, 730) : [i.day, day].sort()[1]!} yes="Move it" onLeave={() => ask(null)} onSave={(d) => (d === next.day ? ask(null) : change({ op: 'entry.move', id: next.id, day: d }))} />
+        <Dated plan={plan} me={i} day={next.day} last={addDays(day, 730)} yes="Move it" onLeave={() => ask(null)} onSave={(d) => (d === next.day ? ask(null) : change({ op: 'entry.move', id: next.id, day: d }))} />
         {next.pinned && <Button onClick={() => change({ op: 'entry.move', id: next.id, day: null })}>Choose the day for me</Button>}
       </Sheet>}
     </>

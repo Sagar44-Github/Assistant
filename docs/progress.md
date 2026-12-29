@@ -6,7 +6,7 @@ Claude: read this at the start of a session and update it after every finished s
 
 ## Next step
 
-Phase 4: the next open slice in the phase file, 4.5 (Priorities) or 4.6 (Week).
+Phase 4: the next open slice in the phase file, 4.5 (Priorities) or 4.8 (Too full). Folders have no slice yet, ask the user where they belong.
 
 Still open and needs the user: the accounts and the phone, steps 1 to 8 in `docs/08-free-setup.md`, section 3. Then slices 1.10 to 1.14 and the exit gates of Phases 1 and 2. Phase 3 closes when the user has typed in their real days, classes and a real week and says that the plan is sensible.
 
@@ -15,6 +15,14 @@ Still open and needs the user: the accounts and the phone, steps 1 to 8 in `docs
 - Name of the app, and which phone it is tested on
 
 ## Log
+
+### Slice 4.6, Week (30 December 2026)
+
+- `/week` in the bar: seven buildings, the brass line is the limit of each day, this week and next week. A tap on a building shows its list. A task moves with "Move" and a tap, or by pulling "Move" onto a building. The page says what it costs before anything changes.
+- A day after a firm end is possible now, but only after a question (`PINNED_LATE`). Before, it was refused. The calendar of one task allows it too.
+- `plan.caps` always covers at least 14 days. A plan from before is made once more by itself.
+- The stage has one way for all other places now: `visit({ at: 'routine' | 'week', … })`. A new place is one line in `MAKE` and `SHOW` in `packages/ui/stage/index.js`.
+- Not proved: dragging on a real phone.
 
 ### Slice 4.3, One task (30 December 2026)
 

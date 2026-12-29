@@ -1,7 +1,7 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { and, asc, dayChanges, eq, gte, inArray, items, lt, max, ne, or, type PlanBefore, planEntries, type Report, sql, type Tx, userRuntime, users } from '@app/db';
 import { addDays, daysBetween, type Entry, type Item, minuteOf, moment, type Plan, repeats, type Routine, USUAL, usual, wall } from '@app/domain';
-import { CONFIG, type ItemInput, type Placed, plan } from '@app/planner';
+import { caps, CONFIG, type ItemInput, type Placed, plan } from '@app/planner';
 import { rebuildReminders } from './notifications.ts';
 
 // The planner knows no clock and no calendar. This part turns the user's life into its numbers and back (03, section 9.2).
@@ -10,7 +10,7 @@ type ItemRow = typeof items.$inferSelect;
 /** Everything is worked out for one moment: where the user is in the day, and when the day began. */
 export type Now = { userId: string; at: Date; tz: string; routine: Routine; today: string; minute: number };
 
-const ALL_DAY = 360;
+const ALL_DAY = 360, WEEKS = 14; // the Week page shows two of them, also when the plan ends earlier
 /** The day changes in the middle of the sleep before it. So at 1 AM it is still the day the user is in. */
 const turn = (r: Routine, day: string) => Math.max(0, Math.round((usual(r, addDays(day, -1)).sleep - 1440 + usual(r, day).wake) / 2));
 
@@ -63,12 +63,12 @@ export async function replan(tx: Tx, n: Now) {
       ...(p?.doneOn === today && { notBefore: 1 }), // its part of today is done. More of it is offered, never forced (EAR-1).
     };
   });
-  // What the user put on a day stays there, but never more than is left to do and never after the end
+  // What the user put on a day stays there, but never more than is left to do. After the end only when the user said yes to that (PINNED_LATE), not when the end came earlier later on.
   const base = (id: string) => (past.get(id)?.slice ?? -1) + 1, on = (e: { planDate: string }) => daysBetween(today, e.planDate), byId = new Map(work.map((w) => [w.id, w])), left = new Map(work.map((w) => [w.id, w.remaining]));
   const known = (e: (typeof old)[number]): Placed => ({ itemId: e.itemId, day: on(e), kind: e.kind, ordinal: e.sliceIdx - base(e.itemId), minutes: e.plannedMin, reason: e.reason });
   const frozen = old.filter((e) => e.pinned).flatMap((e) => {
     const w = byId.get(e.itemId), minutes = Math.min(e.plannedMin, left.get(e.itemId) ?? 0);
-    if (!w || !minutes || (w.kind !== 'task' && on(e) > Math.max(0, w.deadlineDay))) return [];
+    if (!w || !minutes || (w.kind !== 'task' && e.reason !== 'PINNED_LATE' && on(e) > Math.max(0, w.deadlineDay))) return [];
     left.set(e.itemId, left.get(e.itemId)! - minutes);
     return [{ ...known(e), minutes }];
   });
@@ -84,7 +84,7 @@ export async function replan(tx: Tx, n: Now) {
   const busy = [...things.filter((t) => t.i.type === 'fixed' && !t.i.weekdays).map((t) => ({ startAt: t.i.startAt!, endAt: t.i.endAt! })), ...away];
   const weekly = things.filter((t) => t.i.weekdays).map(({ i }) => ({ days: i.weekdays!, first: wall(i.startAt!, tz), len: (i.endAt!.getTime() - i.startAt!.getTime()) / 60_000 }));
   // one week more than the last end, because a task that can wait may slip that far
-  const days = Array.from({ length: Math.max(0, ...work.map((w) => w.deadlineDay), ...frozen.map((f) => f.day)) + 1 + CONFIG.maxSlipDays }, (_, day) => {
+  const far = Math.max(0, ...work.map((w) => w.deadlineDay), ...frozen.map((f) => f.day)) + 1 + CONFIG.maxSlipDays, all = Array.from({ length: Math.max(far, WEEKS) }, (_, day) => {
     const from = start(day), { sleep, blocks } = life(day), wakeLen = sleep - from, fixed: { start: number; end: number }[] = [];
     // a fixed thing that passes midnight may reach into the next day, and two at the same time count once
     const taken = [
@@ -99,7 +99,7 @@ export async function replan(tx: Tx, n: Now) {
     }
     return { day, wakeLen, fixed, blocks: blocks.filter((b) => b.kind !== 'away').reduce((sum, b) => { const a = b.at - from, z = a + b.len; return sum + overlap(0, wakeLen, a, z) - fixed.reduce((s, f) => s + overlap(a, z, f.start, f.end), 0); }, 0), events: things.filter((t) => t.i.type === 'event' && t.d === day).map((t) => ({ id: t.i.id, penalty: ALL_DAY })), exceptionFactor: factor(addDays(today, day)), stretch: Math.min(CONFIG.stretchMax, changes.reduce((s, c) => s + (c.kind === 'longer' && c.day === addDays(today, day) ? c.minutes : 0), 0)) };
   });
-  const result = plan({ days, items: [...work, ...goals], config: CONFIG, frozen, previous: old.filter((e) => e.kind !== 'goal').map(known) });
+  const days = all.slice(0, far), result = plan({ days, items: [...work, ...goals], config: CONFIG, frozen, previous: old.filter((e) => e.kind !== 'goal').map(known) });
   const entries = result.entries.filter((e) => e.kind !== 'event' && !(e.kind === 'goal' && e.day === 0 && past.get(e.itemId)?.doneOn === today));
 
   await tx.delete(planEntries).where(eq(planEntries.status, 'planned'));
@@ -112,7 +112,7 @@ export async function replan(tx: Tx, n: Now) {
   }));
   const [done] = await tx.select({ min: sql<number>`coalesce(sum(${planEntries.plannedMin}), 0)::int` }).from(planEntries).where(and(eq(planEntries.planDate, today), eq(planEntries.status, 'done')));
   const date = (d: number) => addDays(today, d), report: Report = {
-    caps: result.loads.slice(0, 62).map((l) => l.loadCap + (l.day ? 0 : done!.min)),
+    caps: all.slice(0, 62).map((d) => (result.loads[d.day] ?? caps(d, CONFIG)).loadCap + (d.day ? 0 : done!.min)),
     risks: result.risks, missed, full: result.loads.filter((l) => l.used > l.hardCap && l.used > 0).map((l) => date(l.day)),
     notToday: result.notToday.filter((x) => past.get(x.itemId)?.doneOn !== today).map((x) => ({ itemId: x.itemId, code: x.code, day: x.nextDay === null ? null : date(x.nextDay), by: x.blockedBy })),
     overload: result.overload && { days: result.overload.stretchPlan.map((s) => ({ day: date(s.day), minutes: s.extra })), enough: result.overload.stretchSufficient, choose: result.overload.allDeadlines },
@@ -125,7 +125,7 @@ export async function replan(tx: Tx, n: Now) {
 /** A new day has begun: the plan has to follow. Does nothing when it already did. */
 export async function followTheDay(tx: Tx, n: Now) {
   const r = await runtime(tx);
-  if (!r || r.nextRolloverAt > n.at) return r;
+  if (!r || (r.nextRolloverAt > n.at && (r.report.caps?.length ?? 0) >= WEEKS)) return r; // a plan from before the limits were kept is made once more
   const next = await replan(tx, n);
   await remind(tx, n);
   return next;

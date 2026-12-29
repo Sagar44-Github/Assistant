@@ -262,7 +262,7 @@ Answers one question: what do I need to finish today, and by when?
 
 ### 7.3 Week and month \[V1\]
 
-- **Week.** Seven buildings, 1 window is 10 minutes. The brass line shows the limit of each day, so a day that is too full is visible from far away. Sideways or "Next week" changes the week.
+- **Week.** Seven buildings, 1 window is 20 minutes, 1 floor is an hour. The brass line shows the limit of each day, so a day that is too full is visible from far away. Sideways or "Next week" changes the week.
 - A tap on a day shows its list: fixed things first, then tasks with "Move".
 - **Move** by dragging a room to another building or with the calendar. Before anything happens, the proposal says what it costs ("Then Thursday has 6 h of 5 h"). A day after the deadline is possible, with a clear warning.
 - **Month.** One window for each day. Light means something is on that day, a tap shows what. The same way to move things.

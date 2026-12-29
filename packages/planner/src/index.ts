@@ -36,7 +36,7 @@ const thousandths = (n: number, factor: number) => (n * Math.round(factor * 1000
 const keyOf = (e: Placed) => `${e.itemId} ${e.kind} ${e.ordinal}`;
 
 /** 3.1 */
-function caps(d: DayInput, c: Config) {
+export function caps(d: DayInput, c: Config) {
   const base = Math.max(0, d.wakeLen - d.blocks - sum(d.fixed.map((f) => f.end - f.start)) - sum(d.events.map((e) => e.penalty ?? c.defaultEventPenalty)));
   const free = Math.floor(thousandths(base, d.exceptionFactor));
   return { loadCap: floor5(thousandths(free, c.loadFactor)) + d.stretch, hardCap: floor5(free) + d.stretch };

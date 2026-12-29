@@ -49,7 +49,7 @@ function smallWords(was: ItemRow, row: typeof items.$inferInsert, tz: string) {
 const itemOf = async (tx: Tx, id: string) => { const [i] = await tx.select().from(items).where(eq(items.id, id)); if (!i) throw new AppError('NOT_FOUND'); return i; };
 const meanwhile = () => new AppError('CHANGED_MEANWHILE', 'This changed in the meantime. Look again.');
 /** What it was about, so the summary can speak of it after the plan is made. */
-type Did = { back: InverseOp; id?: string; words?: string | undefined; /** It stands at the same time as these */ clash?: string[] };
+type Did = { back: InverseOp; id?: string; words?: string | undefined; /** It stands at the same time as these */ clash?: string[]; /** After its end */ late?: boolean };
 /** A row that was kept as text gets its real dates back. */
 const real = (row: Record<string, unknown>) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, k.endsWith('At') && typeof v === 'string' ? new Date(v) : v]));
 
@@ -119,9 +119,10 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
       const back: InverseOp = { op: 'entry.put', id: e.id, row: { planDate: e.planDate, pinned: e.pinned, reason: e.reason } }, to = op.day;
       if (to === null) { await tx.update(planEntries).set({ pinned: false }).where(eq(planEntries.id, e.id)); return { back, words: `I choose the day for ${i.title} again.` }; }
       if (to < n.today) throw new AppError('VALIDATION_FAILED', 'That day is already over.');
-      if (to > (i.kind === 'task' ? addDays(n.today, FAR) : [dayOf(i, n), n.today].sort()[1]!)) throw new AppError('VALIDATION_FAILED', i.kind === 'task' ? 'That is more than two years away.' : 'That is after it has to be finished.');
-      await tx.update(planEntries).set({ planDate: to, pinned: true, reason: to === n.today && e.planDate > to ? 'PULLED_FORWARD' : 'PINNED' }).where(eq(planEntries.id, e.id));
-      return { back, words: `${i.title} is ${dayWords(to, n.today)} now, and stays there.` };
+      if (to > addDays(n.today, FAR)) throw new AppError('VALIDATION_FAILED', 'That is more than two years away.');
+      const end = dayOf(i, n), late = i.kind !== 'task' && to > end;
+      await tx.update(planEntries).set({ planDate: to, pinned: true, reason: late ? 'PINNED_LATE' : to === n.today && e.planDate > to ? 'PULLED_FORWARD' : 'PINNED' }).where(eq(planEntries.id, e.id));
+      return { back, words: `${i.title} is ${dayWords(to, n.today)} now, and stays there.${late ? ` That is too late: it is due ${dayWords(end, n.today)}.` : ''}`, late };
     }
     case 'entry.put': // when the plan was made new since then, the part may be gone. Then there is nothing to put back.
       await tx.update(planEntries).set(op.row).where(and(eq(planEntries.id, op.id), eq(planEntries.status, 'planned')));
@@ -214,7 +215,7 @@ export function createChanges({ db, now }: { db: Db; now: () => Date }) {
       await remind(tx, then);
       const p = await view(tx, then), also = effects(planBefore, p, r!.report.full, new Set(did.flatMap((d) => d.id ?? []))), clash = did.flatMap((d) => d.clash ?? []);
       const summary = [...did.map((d) => d.words ?? placed(p, d.id!, then)), ...(clash.length ? [`That is at the same time as ${names(clash)}.`] : []), ...also.say, ...(!also.say.length && p.entries.length && ops.some((o) => o.op === 'routine.set') ? ['Everything stays on its day.'] : [])].join(' ');
-      if (yes !== seq && (ops.some((o) => ALWAYS.has(o.op)) || clash.length || (also.big && !ops.every((o) => SMALL.has(o.op))))) throw new Ask({ ask: summary, seq });
+      if (yes !== seq && (ops.some((o) => ALWAYS.has(o.op)) || clash.length || did.some((d) => d.late) || (also.big && !ops.every((o) => SMALL.has(o.op))))) throw new Ask({ ask: summary, seq });
 
       await tx.update(changeSets).set({ planBefore: null }).where(sql`${changeSets.planBefore} is not null`);
       const id = randomUUIDv7();
