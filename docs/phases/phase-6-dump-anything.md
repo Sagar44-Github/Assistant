@@ -15,9 +15,9 @@
 - [ ] 6.3 The evaluation set and its runner, which can pause at the daily limit and continue *Built with 25 made-up cases (`node tools/ai-eval.ts`). Open: a first run with the key, and the real examples of the user.*
 - [ ] 6.4 Prompt and schema for text: type, date, importance, effort, folder, scene, parts (UND-1, UND-2, EFF-1, FLD-5, VEW-8) *Built. Open: the scores. Parts go into the notes, the folder is the line on the letter board until there are folders.*
 - [x] 6.5 Date rules: "Friday", "the 12th", "next week", missing years, both date orders, always checked by code *`packages/domain/src/when.ts`.*
-- [ ] 6.6 Dump box with paste, camera and files, from any screen (CAP-1, CAP-2)
-- [ ] 6.7 PDFs read in the browser, scanned pages and photos through the vision model
-- [ ] 6.8 Review cards: edit, remove, confirm, and a source line for uncertain ones (CAP-4)
+- [x] 6.6 Dump box with paste, camera and files, from any screen (CAP-1, CAP-2) *`apps/web/src/dump.tsx`. `N` opens it too. Open: camera and paste on a real phone.*
+- [ ] 6.7 PDFs read in the browser, scanned pages and photos through the vision model *Built: `apps/web/src/files.ts`, `prompts/look`. Open: a first real photo and a real scan, needs the key.*
+- [x] 6.8 Review cards: edit, remove, confirm, and a source line for uncertain ones (CAP-4) *`/inbox`, `/inbox/:id`, `apps/web/src/inbox.tsx`.*
 - [ ] 6.9 One short question when something is really unclear (UND-3)
 - [ ] 6.10 Timetable as a weekly grid to check, then repeating every week (FIX-1)
 - [ ] 6.11 Sharing from other Android apps, also when offline or signed out (CAP-3)

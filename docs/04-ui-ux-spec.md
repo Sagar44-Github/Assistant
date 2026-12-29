@@ -302,7 +302,7 @@ Follows the PRD ladder, and is reached from the banner on Today or Week.
 
 ### 7.8 Throw in \[V1\]
 
-A sheet over any page, opened with the center of the bar or `N`: one large text field, take a photo, choose a photo, PDF or file, paste. A short text that is clear becomes a proposal right away. Everything else becomes a letter in the Inbox, and the user can go on.
+A sheet over any page, opened with the center of the bar or `N`: one large text field, take a photo, choose a photo, PDF or file, paste. Everything becomes a letter in the Inbox, also a short text: the table opens, and the letter opens by itself when it is read. The user can go on, then one line says what was found. "Fill it in by hand" opens the form, without any AI.
 
 ### 7.9 Inbox \[V1\]
 
@@ -558,7 +558,7 @@ The app may be heavy (D24). It may not feel slow. These numbers keep the two apa
 | Why today | `GET /v1/plan/explain?date=`, `POST /v1/changesets` |
 | One task | `GET and PATCH /v1/items/:id`, `POST /v1/items/:id/estimate/confirm` |
 | Chat | `POST /v1/chat`, `GET /v1/messages`, change set apply and reject, `POST /v1/undo` |
-| Inbox | `POST /v1/inbox`, `POST /v1/inbox/share`, `GET /v1/inbox/:id`, `POST /v1/inbox/:id/commit` |
+| Inbox | `GET` and `POST /v1/inbox`, `POST /v1/inbox/share`, `GET /v1/inbox/:id`, `POST /v1/inbox/:id/read`, `POST /v1/changesets` |
 | No date yet | `GET /v1/vague`, `PATCH /v1/items/:id` |
 | Folders | `GET, POST, PATCH /v1/areas`, `POST /v1/areas/:id/files`, `POST /v1/areas/:id/links`, `PATCH, DELETE /v1/files/:id`, `GET /v1/storage` |
 | Search | `GET /v1/search` |

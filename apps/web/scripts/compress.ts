@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { brotliCompress, constants } from 'node:zlib';
 
 const dist = fileURLToPath(new URL('../dist', import.meta.url)), squeeze = promisify(brotliCompress);
-const files = readdirSync(dist, { recursive: true, encoding: 'utf8' }).filter((f) => /\.(js|css|html|svg|webmanifest|bin)$/.test(f)).map((f) => join(dist, f));
+const files = readdirSync(dist, { recursive: true, encoding: 'utf8' }).filter((f) => /\.(m?js|css|html|svg|webmanifest|bin)$/.test(f)).map((f) => join(dist, f));
 const [before, after] = (await Promise.all(files.map(async (f) => {
   const raw = readFileSync(f), small = await squeeze(raw, { params: { [constants.BROTLI_PARAM_QUALITY]: f.endsWith('.bin') ? 9 : 11, [constants.BROTLI_PARAM_SIZE_HINT]: raw.length } });
   writeFileSync(`${f}.br`, small);

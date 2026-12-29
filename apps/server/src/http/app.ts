@@ -1,9 +1,9 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { type Config, isLocal } from '@app/config';
-import type { Changes, Google, Identity, Notifications } from '@app/core';
+import type { Changes, Google, Identity, Inbox, Notifications } from '@app/core';
 import type { Db } from '@app/db';
-import { AppError, type Health, type Me, NewChange, NewDevice, NewTestReminder } from '@app/domain';
+import { AppError, type Health, type Me, NewChange, NewDevice, NewLetter, NewTestReminder } from '@app/domain';
 import cookies from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
@@ -14,13 +14,13 @@ import { auth, me } from './auth.ts';
 import { problems, read, sendProblem } from './problem.ts';
 
 export type Deps = {
-  config: Config; db: Db; identity: Identity; google: Google; changes: Changes; notifications: Notifications;
+  config: Config; db: Db; identity: Identity; google: Google; changes: Changes; notifications: Notifications; inbox: Inbox;
   /** Starts the work that is due and comes back at once. */
   tick: () => void;
   startedAt: Date; webRoot: string; logger: NonNullable<FastifyServerOptions['logger']>;
 };
 
-export async function buildApp({ config, db, identity, google, changes, notifications, tick, startedAt, webRoot, logger }: Deps) {
+export async function buildApp({ config, db, identity, google, changes, notifications, inbox, tick, startedAt, webRoot, logger }: Deps) {
   const secure = !isLocal(config);
   // One proxy (Render) stands in front. Its word about the caller counts, what the caller claims does not.
   const app = fastify({ logger, logController: new LogController({ disableRequestLogging: true }), trustProxy: secure ? (_address, hop) => hop === 0 : false, bodyLimit: 64 * 1024, genReqId: () => randomUUID(), forceCloseConnections: 'idle' });
@@ -86,6 +86,11 @@ export async function buildApp({ config, db, identity, google, changes, notifica
     v1.get('/plan', (req) => changes.plan(me(req).userId));
     v1.post('/changesets', async (req) => { const { ops, yes, dry } = read(NewChange, req.body); return changes.apply(me(req).userId, read(z.uuid(), req.headers['idempotency-key']), ops, yes, dry); });
     v1.post('/undo', async (req) => changes.undo(me(req).userId, read(id, req.body).id));
+    // ---------- the letters. What is found in them gets into the plan only through a change, like everything else ----------
+    v1.get('/inbox', (req) => inbox.list(me(req).userId, !!read(z.strictObject({ wait: z.literal('1').optional() }), req.query).wait));
+    v1.post('/inbox', { ...few, bodyLimit: 16 * 1024 * 1024 }, async (req, reply) => reply.code(201).send(await inbox.submit(me(req).userId, read(NewLetter, req.body))));
+    v1.get('/inbox/:id', (req) => inbox.text(me(req).userId, read(id, req.params).id));
+    v1.post('/inbox/:id/read', few, async (req, reply) => { await inbox.again(me(req).userId, read(id, req.params).id); return reply.code(204).send(); });
     v1.get('/devices', (req) => notifications.devices(me(req).userId));
     v1.post('/devices', few, async (req, reply) => reply.code(201).send(await notifications.addDevice(me(req).userId, read(NewDevice, req.body))));
     v1.delete('/devices/:id', async (req, reply) => { await notifications.removeDevice(me(req).userId, read(id, req.params).id); return reply.code(204).send(); });

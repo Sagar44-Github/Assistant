@@ -9,6 +9,7 @@
     "@app/core": "workspace:*",
     "@app/db": "workspace:*",
     "@app/domain": "workspace:*",
+    "@app/llm": "workspace:*",
     "@app/notify": "workspace:*",
     "@fastify/cookie": "11.1.6",
     "@fastify/helmet": "13.2.1",

@@ -14,8 +14,8 @@ export default defineConfig({
         start_url: '/today', scope: '/', display: 'standalone', background_color: '#07090d', theme_color: '#07090d', categories: ['productivity'],
         icons: [192, 512].flatMap((n) => (['any', 'maskable'] as const).map((purpose) => ({ src: `/icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose }))),
       },
-      // The shell is there without a connection. The people (39 MB) come when a scene needs them, see sw.ts.
-      injectManifest: { globPatterns: ['**/*.{js,css,html,svg,png}', '**/barlow-latin-{300,400,500}-*.woff2'], maximumFileSizeToCacheInBytes: 3_000_000 },
+      // The shell is there without a connection. The PDF reader only comes with the first PDF. The people (39 MB) come when a scene needs them, see sw.ts.
+      injectManifest: { globPatterns: ['**/*.{js,css,html,svg,png}', '**/barlow-latin-{300,400,500}-*.woff2'], globIgnores: ['pdf/**', '**/pdf-*.js'], maximumFileSizeToCacheInBytes: 3_000_000 },
     }),
   ],
   build: { target: 'es2023', assetsInlineLimit: 0, chunkSizeWarningLimit: 1200 },

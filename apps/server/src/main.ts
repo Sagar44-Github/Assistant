@@ -1,7 +1,8 @@
 import { fileURLToPath } from 'node:url';
 import { ConfigError, loadConfig } from '@app/config';
-import { createChanges, createGoogle, createIdentity, createNotifications } from '@app/core';
+import { createChanges, createGoogle, createIdentity, createInbox, createNotifications } from '@app/core';
 import { createDb } from '@app/db';
+import { createLlm } from '@app/llm';
 import { createPusher } from '@app/notify';
 import { buildApp } from './http/app.ts';
 import { createTick } from './jobs/tick.ts';
@@ -22,9 +23,11 @@ if (await db.system.seesEverything()) {
 const push = createPusher({ subject: config.PUBLIC_URL.startsWith('https:') ? config.PUBLIC_URL : 'https://example.com', publicKey: config.VAPID_PUBLIC_KEY, privateKey: config.VAPID_PRIVATE_KEY });
 const notifications = createNotifications({ db, now, push, dataKey: config.DATA_KEY });
 const changes = createChanges({ db, now });
-const tick = createTick({ db, changes, notifications, now, onError: (job, e) => app.log.error({ job, kind: e instanceof Error ? e.name : 'unknown', code: (e as { cause?: { code?: string } }).cause?.code }, 'job failed') });
+const failed = (job: string, e: unknown) => app.log.error({ job, kind: e instanceof Error ? e.name : 'unknown', code: (e as { cause?: { code?: string } }).cause?.code }, 'job failed');
+const inbox = createInbox({ db, now, onError: (e) => failed('letter', e), llm: createLlm({ key: config.AI_KEY, url: config.AI_URL, models: { main: config.AI_MAIN, light: config.AI_LIGHT, vision: config.AI_VISION } }) });
+const tick = createTick({ db, changes, notifications, inbox, now, onError: failed });
 const app = await buildApp({
-  config, db, changes, notifications, startedAt: now(), tick: () => void tick.minute(),
+  config, db, changes, notifications, inbox, startedAt: now(), tick: () => void tick.minute(),
   identity: createIdentity({ db, now, allowed: config.ALLOWED_EMAILS }),
   google: createGoogle({ issuer: config.OIDC_ISSUER, clientId: config.GOOGLE_CLIENT_ID, clientSecret: config.GOOGLE_CLIENT_SECRET, redirectUri: `${config.PUBLIC_URL}/v1/auth/google/callback` }),
   webRoot: fileURLToPath(new URL('../../web/dist', import.meta.url)), logger: { level: 'info' },

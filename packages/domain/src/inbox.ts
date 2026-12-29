@@ -1,0 +1,26 @@
+import { z } from 'zod';
+import { Candidate } from './plan.ts';
+
+// What the user throws in (CAP-1, CAP-2). Everything that came in together is one letter. A file never leaves the phone: only its words do, or pictures of pages that have no words.
+
+/** The most in one letter. A picture costs a whole question to the AI, and there are about 95 of those a day. */
+export const MOST = { pages: 50, pictures: 10, letters: 100_000, megabytes: 20, side: 1600 };
+const words = z.string().max(MOST.letters);
+const NewPage = z.union([z.strictObject({ text: words }), z.strictObject({ /** Always a JPEG that the app drew itself, so where a photo was taken is gone */ picture: z.string().max(1_500_000).regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/) })]);
+export type NewPage = z.infer<typeof NewPage>;
+/** `hard`: the picture could not be read well */
+export type LetterPage = NewPage | { text: string; hard: true };
+
+export const LETTERS = { text: 'A text', photo: 'A photo', pdf: 'A PDF', file: 'A text file' } as const;
+const kind = z.enum(Object.keys(LETTERS) as [keyof typeof LETTERS, ...(keyof typeof LETTERS)[]]);
+export const NewLetter = z.strictObject({ kind, name: z.string().trim().min(1).max(120), pages: z.array(NewPage).min(1).max(MOST.pages + 1) })
+  .refine((l) => l.pages.filter((p) => 'picture' in p).length <= MOST.pictures && l.pages.reduce((n, p) => n + ('text' in p ? p.text.length : 0), 0) <= MOST.letters, { path: ['pages'] });
+export type NewLetter = z.infer<typeof NewLetter>;
+
+/** One thing that was found. It is only a suggestion until the user keeps it (CAP-4). */
+export const Find = Candidate.extend({ state: z.enum(['open', 'kept', 'gone']) });
+export type Find = z.infer<typeof Find>;
+/** waiting without a `why`: it is being read right now. With one: it is safe, and read again later. */
+export const Letter = z.object({ id: z.uuid(), kind, name: z.string(), status: z.enum(['waiting', 'found', 'failed']), why: z.enum(['off', 'full', 'down', 'unclear']).nullable(), finds: z.array(Find), createdAt: z.iso.datetime() });
+export type Letter = z.infer<typeof Letter>;
+export const isReading = (l: Letter) => l.status === 'waiting' && !l.why;

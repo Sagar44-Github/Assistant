@@ -138,7 +138,7 @@ One user does not need scaling. If a limit is ever hit, move that one part using
 | routine | Routine blocks, day types, exceptions, capacity calculation | routine\_blocks, day\_type\_rules, routine\_exceptions | `getCapacity(user, dateRange)`, `addException` | identity |
 | taxonomy | Categories, areas, area notes, files | categories, areas, files | `proposeRanking`, `attachFile`, `searchAreaNotes` | identity |
 | items | The single store of everything the user dumps | items, effort\_corrections | `createItem`, `updateItem`, `listOpen`, `recordProgress` | taxonomy |
-| inbox | Dump intake, extraction state machine, review | inbox\_sources | `submit`, `getCandidates`, `commit` | items, llm, taxonomy |
+| inbox | Dump intake, extraction state machine, review | inbox\_sources | `submit`, `list`, `text`, `again`, `readWaiting` | llm |
 | planning | Runs the planner, stores plan versions, produces diffs and load reports | plan\_entries, plan\_versions | `replan(user, cause)`, `getPlan(range)`, `restoreVersion` | planner, items, routine |
 | changesets | The only path for mutations: validate, policy, apply, undo | change\_sets | `propose`, `apply`, `reject`, `undo` | items, routine, planning, audit |
 | chat | Conversation orchestration, tools, context building | messages | `handleMessage` (streaming) | llm, changesets, planning |
@@ -226,7 +226,7 @@ As built in Phase 2 (migration 0003), columns are added when a slice needs them:
 
 | Table | Columns | Constraints and indexes |
 | --- | --- | --- |
-| inbox\_sources | id, user\_id, kind (text, pdf, image, share), status, text\_payload, file\_id, sha256, extracted (jsonb), error | index(user\_id, status) |
+| inbox\_sources | id, user\_id, kind (text, photo, pdf, file), name, hash, pages (jsonb), status, why, again, found (jsonb), done\_at | Deleted one day after `done_at` |
 | messages | id, user\_id, role (user, assistant, system\_event), content (jsonb), change\_set\_id, llm\_call\_id | index(user\_id, created\_at) |
 | notifications | id, user\_id, device\_id, kind, level, item\_id, entry\_id, dedupe\_key, scheduled\_for, ttl\_s, payload (jsonb), status (pending, sending, sent, suppressed, failed, cancelled), attempts, delivered\_to, claimed\_at, sent\_at, read\_at, error. Phase 1 has no device\_id, item\_id and entry\_id yet. | unique(user\_id, dedupe\_key) where status in (pending, sending), index(scheduled\_for) where status = pending |
 
@@ -294,10 +294,11 @@ The job queue (pg-boss, from Phase 2) keeps its own tables in a separate schema.
 | POST /v1/items/:id/progress | Done or partial progress (`{done}` or `{pct}`) | V1 |
 | POST /v1/items/:id/estimate/confirm | Accept or change an effort estimate | V1 |
 | GET /v1/vague | Items without a usable date | V1 |
-| POST /v1/inbox | Submit text or file (multipart) | V1 |
+| GET /v1/inbox | The open letters with what was found. `?wait=1` answers when one was read | V1 |
+| POST /v1/inbox | Submit a letter: pages of text or JPEG as JSON, at most 16 MB | V1 |
 | POST /v1/inbox/share | Android share target receiver | V1 |
-| GET /v1/inbox/:id | Status and extracted candidates | V1 |
-| POST /v1/inbox/:id/commit | Confirm, edit or discard candidates | V1 |
+| GET /v1/inbox/:id | The words of one letter | V1 |
+| POST /v1/inbox/:id/read | Try again now | V1 |
 | GET /v1/plan?from&to | Plan entries, load report, overflow, risk flags | V1 |
 | GET /v1/plan/explain?entryId, GET /v1/plan/explain?date | Reasons for one entry, or for a whole day including what is **not** on it | V1 |
 | POST /v1/chat | Streaming conversation (section 7.3) | V1 |
@@ -454,6 +455,7 @@ Replans are triggered by change sets, the rollover job, the inbox commit, and th
 | file.attach, file.update | areaId, kind, label | file.detach, file.update with the old values | A detached file is really deleted after 7 days, so undo works |
 | decision.overload.resolve | choice, details | none | Records how an overload was resolved, for audit |
 | settings.update | patch | the old values |  |
+| letter.sort | letter, what was kept, what is thrown away | letter.put | Sent together with the `item.create` of what was kept, so there is no own commit endpoint |
 
 `routine.blocks.set` is `routine.set` in the code, for the weekdays or for the weekend. Something that comes every week is an item of type fixed with `weekdays` (0 is Sunday) instead of an `rrule`.
 
@@ -630,7 +632,7 @@ A labeled set of realistic inputs covers dumps, chat messages and timetable file
 - **PDF reading happens in the browser** with pdf.js: text pages are sent as text, and scanned pages as images of at most 1,600 px. The small free server never renders PDFs, and the original file does not need to leave the phone unless the user chooses to keep it.
 - Allowed types: PDF, PNG, JPEG, WebP, plain text. The type is detected from the file's first bytes, not its extension.
 - A file with the same hash for the same user is detected as a duplicate and the earlier result is offered instead.
-- Image location metadata is stripped before storage.
+- Pictures are drawn again on the device, so the place and other hidden facts never leave it. The server reads them one at a time (prompt `look`, 10 at most in one letter), keeps only the words and forgets the picture.
 - Optional malware scanning of uploads is a \[LATER\] addition.
 
 ### 12.3 Extraction output

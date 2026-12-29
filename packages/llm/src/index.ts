@@ -19,7 +19,7 @@ const IMAGE = 2048, MINUTE = 60_000, TRIES = 3;
 export const tokens = (text: string) => Math.ceil(text.length / 3.2);
 
 // Which version of each question is in use. Going back is changing one number here.
-const ACTIVE = { read: 1 };
+const ACTIVE = { read: 1, look: 1 };
 export type Prompt = { id: string; slot: Slot; out: number; text: string };
 /** prompts/read/v1.md: a head with the model and the longest answer, then the words. */
 export function promptOf(task: keyof typeof ACTIVE, version = ACTIVE[task]): Prompt {

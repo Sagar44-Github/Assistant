@@ -1,4 +1,4 @@
-import type { Calls, DayChange, InverseOp, Limits, Op, Routine } from '@app/domain';
+import type { Calls, DayChange, Find, InverseOp, Letter, LetterPage, Limits, Op, Routine } from '@app/domain';
 import { sql } from 'drizzle-orm';
 import { type AnyPgColumn, boolean, check, customType, date, index, integer, jsonb, pgPolicy, pgRole, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
@@ -206,6 +206,22 @@ export const llmCalls = pgTable('llm_calls', {
   ms: integer().notNull(),
   createdAt: created(),
 }, (t) => [owner(t.userId), index('llm_calls_user').on(t.userId, t.createdAt), index('llm_calls_model').on(t.model, t.createdAt)]);
+
+/** The letters in the Inbox: what the user threw in, and what was found in it. When all of it is decided, the row goes a day later. */
+export const inboxSources = pgTable('inbox_sources', {
+  id: uuid().primaryKey(),
+  userId: user(),
+  kind: text().$type<Letter['kind']>().notNull(),
+  name: text().notNull(),
+  hash: text().notNull(), // the same thing twice is one letter
+  pages: jsonb().$type<LetterPage[]>().notNull(), // a picture is replaced by its words as soon as it was read
+  status: text().$type<Letter['status']>().notNull().default('waiting'),
+  why: text().$type<NonNullable<Letter['why']>>(), // why it still waits, or could not be read
+  again: time('again'), // not before
+  found: jsonb().$type<Find[]>().notNull().default([]),
+  doneAt: time('done_at'),
+  createdAt: created(),
+}, (t) => [owner(t.userId), index('inbox_sources_user').on(t.userId, t.createdAt)]);
 
 export const auditLog = pgTable('audit_log', {
   id: uuid().primaryKey(),

@@ -1,4 +1,4 @@
-import { CallList, Changed, Device, Health, Me, type NewDevice, type Op, Plan, Proposal, Problem, TestReminder } from '@app/domain';
+import { CallList, Changed, Device, Health, Letter, Me, type NewDevice, type NewLetter, type Op, Plan, Proposal, Problem, TestReminder } from '@app/domain';
 import { z } from 'zod';
 
 /** `code` is one of the codes in @app/domain, or OFFLINE when nobody answered. */
@@ -9,10 +9,10 @@ export class ApiError extends Error {
   constructor(code: string, detail?: string) { super(code); this.code = code; this.detail = detail; }
 }
 
-async function call(method: string, path: string, body?: unknown, headers?: Record<string, string>) {
+async function call(method: string, path: string, body?: unknown, headers?: Record<string, string>, patience = 20_000) {
   let r: Response;
   try {
-    r = await fetch(`/v1${path}`, { method, headers: { ...headers, 'x-requested-with': 'assistant', ...(body !== undefined && { 'content-type': 'application/json' }) }, ...(body !== undefined && { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000) });
+    r = await fetch(`/v1${path}`, { method, headers: { ...headers, 'x-requested-with': 'assistant', ...(body !== undefined && { 'content-type': 'application/json' }) }, ...(body !== undefined && { body: JSON.stringify(body) }), signal: AbortSignal.timeout(patience) });
   } catch { throw new ApiError('OFFLINE'); }
   if (r.ok) return r.status === 204 ? null : r.json();
   const problem = Problem.safeParse(await r.json().catch(() => null));
@@ -27,6 +27,12 @@ export const api = {
   /** Only what it would do. Nothing changes. */
   dry: async (ops: Op[]) => Proposal.parse(await call('POST', '/changesets', { ops, dry: true }, { 'idempotency-key': crypto.randomUUID() })),
   undo: async (id: string) => Changed.parse(await call('POST', '/undo', { id })),
+  /** Everything that lies on the table. `wait`: the answer comes when something was read. */
+  inbox: async (wait: boolean) => z.array(Letter).parse(await call('GET', `/inbox${wait ? '?wait=1' : ''}`)),
+  letter: async (id: string) => z.object({ text: z.string() }).parse(await call('GET', `/inbox/${id}`)),
+  /** Photos take a while on a slow connection */
+  throwIn: async (l: NewLetter) => z.object({ id: z.uuid() }).parse(await call('POST', '/inbox', l, undefined, 120_000)),
+  readAgain: (id: string) => call('POST', `/inbox/${id}/read`, {}),
   health: async () => Health.parse(await call('GET', '/health')),
   devices: async () => z.array(Device).parse(await call('GET', '/devices')),
   addDevice: async (d: NewDevice) => Device.parse(await call('POST', '/devices', d)),

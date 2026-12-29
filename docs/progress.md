@@ -6,7 +6,7 @@ Claude: read this at the start of a session and update it after every finished s
 
 ## Next step
 
-Phase 6 has begun: 6.1, 6.2 and 6.5 are done, 6.3 and 6.4 are built and wait for the Groq key (`AI_KEY` in `.env.local`, then `node tools/ai-eval.ts`, fix the prompt, `--keep`). Next is 6.6. Phases 4 and 5 are built, their exit gates need several real days with a real phone.
+Phase 6 goes on: 6.1, 6.2, 6.5, 6.6 and 6.8 are done. 6.3, 6.4 and 6.7 are built and wait for the Groq key (`AI_KEY` in `.env.local`, then `node tools/ai-eval.ts`, fix the prompt, `--keep`, and one real photo through the app). Next is 6.9. Phases 4 and 5 are built, their exit gates need several real days with a real phone.
 
 **Build slices in the order of their numbers** (the user complained about jumping around). **Few tests, no repeated rounds** (the user complained about that several times). Folders have no slice yet, ask the user where they belong.
 
@@ -18,12 +18,20 @@ Still open and needs the user: the accounts and the phone, steps 1 to 8 in `docs
 
 ## Log
 
+### Phase 6, throwing in and looking through: 6.6 to 6.8 (30 December 2026)
+
+- "Throw in" opens one box for text, photos, PDFs and text files (`dump.tsx`), on every page. "Fill it in by hand" is the old form. What is in the box together is one letter.
+- Files become pages on the device (`files.ts`): PDF words as text, scans and photos as pictures of at most 1,600 px. At most 50 pages and 10 pictures.
+- `packages/core/src/inbox.ts` reads letters one after the other, in the background and again from the tick. A picture is replaced by its words at once. A sorted letter is deleted a day later. Table `inbox_sources`, migration 0010.
+- `/inbox` is the sorting table, `/inbox/:id` one letter with the marker on the words (`packages/ui/stage/mail.js`). Keeping is one change set, `item.create` with `letter.sort`, so one undo takes back both. "Keep all" stops at the first uncertain one.
+- Not proved: a real answer of the AI (no key), real scans, camera and paste on a real phone.
+
 ### Phase 6, the reading part: 6.1 to 6.5 (30 December 2026)
 
 - `packages/llm` is the only way to the AI: it counts (`llm_calls`, migration 0009), waits, stops before the free limit, takes the small model when the big one is used up, and never throws.
 - `packages/core/src/read.ts` reads a text. The AI only copies words, `when.ts` turns them into days and times. What is not certain says why (`Candidate.check`). Nothing is saved.
 - Cases are in `prompts/read/cases.json`. Answers are kept in `prompts/read/recorded`, so a run can stop at the limit and go on later.
-- Not proved: not one real answer of the AI has been seen yet, because there is no key. Not connected with the app before 6.6.
+- Not proved: not one real answer of the AI has been seen yet, because there is no key.
 
 ### Rest of Phase 4: 4.5, 4.7, 4.9 to 4.13, 4.15, built, not closed (30 December 2026)
 

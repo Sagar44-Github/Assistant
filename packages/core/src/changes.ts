@@ -1,6 +1,6 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { and, auditLog, changeSets, dayChanges, type Db, desc, eq, inArray, items, ne, type PlanBefore, planEntries, sql, type Tx, users } from '@app/db';
+import { and, auditLog, changeSets, dayChanges, type Db, desc, eq, inArray, inboxSources, items, ne, type PlanBefore, planEntries, sql, type Tx, users } from '@app/db';
 import { addDays, AppError, areaWords, callWords, type Changed, changeWords, clock, daysBetween, dayWords, everyWeek, type InverseOp, limitWords, mins, minuteOf, moment, names, type NewItem, nextDay, type Op, type Plan, type Proposal, repeats, SCENES, type Scene, USUAL, usualProblem, wall } from '@app/domain';
 import { dayOf, followTheDay, here, laterEnds, lock, meets, type Now, picture, putBack, replan, runtime, view } from './planning.ts';
 import { remind } from './reminders.ts';
@@ -183,6 +183,18 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
       await tx.update(users).set({ areas: op.areas });
       for (const { id, area } of op.items) await tx.update(items).set({ area }).where(eq(items.id, id));
       return { back: op };
+    case 'letter.sort': {
+      const [l] = await tx.select().from(inboxSources).where(eq(inboxSources.id, op.id)), states = l?.found.map((f) => f.state) ?? [], gone = op.gone === 'all' ? states.flatMap((s, k) => (s === 'open' ? [k] : [])) : op.gone;
+      if (!l || l.doneAt || [...op.kept, ...gone].some((k) => states[k] !== 'open')) throw meanwhile(); // so nothing gets into the plan twice
+      const found = l.found.map((f, k) => ({ ...f, state: op.kept.includes(k) ? 'kept' as const : gone.includes(k) ? 'gone' as const : f.state }));
+      await tx.update(inboxSources).set({ found, doneAt: op.gone === 'all' || found.every((f) => f.state !== 'open') ? n.at : null }).where(eq(inboxSources.id, l.id));
+      return { back: { op: 'letter.put', id: l.id, states }, words: op.kept.length ? '' : op.gone === 'all' ? `“${l.name}” is thrown away.` : `${names(gone.map((k) => l.found[k]!.item.title))} ${gone.length > 1 ? 'are' : 'is'} thrown away.` };
+    }
+    case 'letter.put': {
+      const [l] = await tx.select().from(inboxSources).where(eq(inboxSources.id, op.id));
+      if (l) await tx.update(inboxSources).set({ found: l.found.map((f, k) => ({ ...f, state: op.states[k] ?? f.state })), doneAt: null }).where(eq(inboxSources.id, l.id));
+      return { back: op };
+    }
     case 'settings.update': {
       await tx.update(users).set({ timezone: op.timezone });
       return { back: { op: 'settings.update', timezone: n.tz }, words: `Your days now follow ${new Intl.DateTimeFormat('en-GB', { timeZone: op.timezone, timeZoneName: 'longGeneric' }).formatToParts(n.at).find((x) => x.type === 'timeZoneName')!.value}.` };
@@ -221,9 +233,9 @@ function effects(before: PlanBefore | null, p: Plan, full: string[], mine: Set<s
 }
 /** Thrown to take everything back: nothing may stay before the user said yes. */
 class Ask extends Error { proposal: Proposal; constructor(p: Proposal) { super('needs a yes'); this.proposal = p; } }
-const ALWAYS = new Set<Op['op']>(['item.archive', 'day.change', 'day.back', 'routine.set', 'ends.later']), SMALL = new Set<Op['op']>(['entry.done', 'item.progress', 'settings.update', 'calls.set', 'areas.set']);
+const ALWAYS = new Set<Op['op']>(['item.archive', 'day.change', 'day.back', 'routine.set', 'ends.later']), SMALL = new Set<Op['op']>(['entry.done', 'item.progress', 'settings.update', 'calls.set', 'areas.set', 'letter.sort']);
 /** The plan stays as it is */
-const STILL = new Set<Op['op']>(['entry.done', 'calls.set', 'areas.set']);
+const STILL = new Set<Op['op']>(['entry.done', 'calls.set', 'areas.set', 'letter.sort']);
 
 export function createChanges({ db, now }: { db: Db; now: () => Date }) {
   const locked = <T>(userId: string, work: (tx: Tx, n: Now) => Promise<T>) => db.asUser(userId, async (tx) => {
@@ -250,7 +262,9 @@ export function createChanges({ db, now }: { db: Db; now: () => Date }) {
       const p = await view(tx, then);
       await remind(tx, then, p);
       const also = effects(planBefore, p, r.report.full, new Set(did.flatMap((d) => d.id ?? [])), new Set(did.flatMap((d) => d.part ?? []))), clash = did.flatMap((d) => d.clash ?? []);
-      const summary = [...did.map((d) => d.words ?? placed(p, d.id!, then)), ...(clash.length ? [`That is at the same time as ${names(clash)}.`] : []), ...also.say, ...(!also.say.length && p.entries.length && ops.some((o) => o.op === 'routine.set') ? ['Everything stays on its day.'] : []), ...(ops.some((o) => o.op === 'day.change' && o.change.kind === 'over') ? [nextDay(p, then.tz)] : [])].join(' ');
+      // many new things at once: how many, and which of them found too little room
+      const made = ops.flatMap((o, k) => (o.op === 'item.create' ? [did[k]!.id!] : [])), many = made.length > 3, short = names(p.overflow.filter((o) => made.includes(o.itemId)).map((o) => p.items.find((i) => i.id === o.itemId)!.title));
+      const summary = [...(many ? [`${made.length} things are in your plan now.${short && ` Too little room for ${short}.`}`] : []), ...did.filter((d) => !many || !made.includes(d.id ?? '')).map((d) => d.words ?? placed(p, d.id!, then)).filter(Boolean), ...(clash.length ? [`That is at the same time as ${names(clash)}.`] : []), ...also.say, ...(!also.say.length && p.entries.length && ops.some((o) => o.op === 'routine.set') ? ['Everything stays on its day.'] : []), ...(ops.some((o) => o.op === 'day.change' && o.change.kind === 'over') ? [nextDay(p, then.tz)] : [])].join(' ');
       if (dry || (yes !== seq && (ops.some((o) => ALWAYS.has(o.op)) || clash.length || did.some((d) => d.late) || (also.big && !ops.every((o) => SMALL.has(o.op)))))) throw new Ask({ ask: summary, seq, left: p.overflow.reduce((s, o) => s + o.minutes, 0) });
 
       await tx.update(changeSets).set({ planBefore: null }).where(sql`${changeSets.planBefore} is not null`);

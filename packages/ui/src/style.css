@@ -248,6 +248,20 @@ main:focus-visible { outline: 0; }
 .rank .told { margin-top: 46px; }
 /* the letters on the felt are the words now */
 .picture.ready[data-at=prio] + div .rank li :is(b, .no) { color: transparent; }
+.count { display: inline-block; min-width: 18px; margin-inline-start: 5px; padding: 0 5px; font: var(--text-note); line-height: 18px; text-align: center; color: var(--on-lamp); background: var(--lamp); border-radius: 9px; }
+.dump { width: 100%; min-height: 124px; max-height: 38dvh; field-sizing: content; padding: 12px; font: var(--text-body); color: var(--ink); background: var(--night); border: 1px solid var(--quiet); border-radius: var(--radius); resize: none; }
+.dump::placeholder { color: var(--soft); opacity: 1; }
+.parts li { grid-template-columns: minmax(0, 1fr) auto; gap: 0 14px; }
+.parts span { display: grid; overflow-wrap: anywhere; }
+.tight { font: var(--text-row); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.found { display: grid; gap: 4px; }
+.lines, .paper { white-space: pre-wrap; overflow-wrap: anywhere; }
+blockquote { margin: 4px 0 0; padding: 2px 0 2px 12px; border-inline-start: 3px solid var(--brass); font: var(--text-small); white-space: pre-wrap; overflow-wrap: anywhere; }
+.paper { max-height: 34dvh; overflow-y: auto; overscroll-behavior: contain; padding: 14px; font: var(--text-small); color: var(--soft); border: 1px solid var(--line); border-radius: var(--radius); }
+.paper mark { color: var(--ink); background: none; border-bottom: 2px solid var(--quiet); }
+.paper .on { border-color: var(--lamp); }
+/* the letter itself shows these words. They stay for the screen reader. */
+.picture.ready[data-at=inbox] + div .paper:not(:focus-visible) { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
 .flip { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 20px; }
 .head .flip .button { margin: 0; }
 .hole:has(> .wins) { position: relative; }

@@ -58,14 +58,14 @@ export function Toast({ message, onGone }: { message: Message | null; onGone(): 
   return <div className={`toast ${message ? 'up' : ''}`} role="status" onPointerEnter={() => hold(true)} onPointerLeave={() => hold(false)} onFocus={() => hold(true)} onBlur={() => hold(false)}><span>{words?.text}</span>{words?.action && <Button onClick={() => { hold(false); onGone(); words.action![1](); }}>{words.action[0]}</Button>}</div>;
 }
 
-export type Place = { href: string; name: string; icon: IconName };
+export type Place = { href: string; name: string; icon: IconName; /** So many wait there */ count?: number };
 /** The mail slot sits in the middle, because throwing something in is what happens most. `more`: the places behind the last sign. */
 export function Bar({ places, more, current, onThrow }: { places: Place[]; more: Place[]; current: string; onThrow(): void }) {
-  const box = useRef<HTMLDivElement>(null), id = useId(), link = (p: Place) => <a key={p.href} href={p.href} aria-current={p.href === current ? 'page' : undefined}><Icon name={p.icon} /><span>{p.name}</span></a>, middle = Math.ceil(places.length / 2);
+  const box = useRef<HTMLDivElement>(null), id = useId(), link = (p: Place) => <a key={p.href} href={p.href} aria-current={p.href === current ? 'page' : undefined}><Icon name={p.icon} /><span>{p.name}{!!p.count && <b className="count">{p.count}</b>}</span></a>, wait = more.reduce((n, p) => n + (p.count ?? 0), 0), middle = Math.ceil(places.length / 2);
   return (
     <nav className="bar" aria-label="Pages">
       {places.slice(0, middle).map(link)}<button type="button" className="slot" onClick={onThrow}><Icon name="slot" /><span>Throw in</span></button>{places.slice(middle).map(link)}
-      <button type="button" popoverTarget={id} aria-current={more.some((p) => p.href === current) || undefined}><Icon name="more" /><span>More</span></button>
+      <button type="button" popoverTarget={id} aria-current={more.some((p) => p.href === current) || undefined}><Icon name="more" /><span>More{wait > 0 && <b className="count"><span className="unseen">, waiting: </span>{wait}</b>}</span></button>
       <div ref={box} id={id} popover="auto" className="more" onClick={() => box.current?.hidePopover()}>{more.map(link)}</div>
     </nav>
   );

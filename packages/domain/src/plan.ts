@@ -98,13 +98,15 @@ export const Op = z.discriminatedUnion('op', [
   /** The whole board in its new order. `renamed`: this line has another name now. */
   z.strictObject({ op: z.literal('areas.set'), areas: Areas, renamed: z.tuple([area, area]).optional() }),
   z.strictObject({ op: z.literal('limits.set'), limits: Limits.nullable() }),
+  /** What was found in a letter is decided, by its number. What is kept comes as `item.create` in the same change. 'all': the letter goes away. */
+  z.strictObject({ op: z.literal('letter.sort'), id: z.uuid(), kept: z.array(z.int().min(0)).max(60), gone: z.union([z.array(z.int().min(0)).max(60), z.literal('all')]) }),
 ]);
 export type Op = z.infer<typeof Op>;
 /** The way back. Made from what was there before, never sent by anybody. */
 export type InverseOp = Extract<Op, { op: 'item.archive' | 'entry.done' | 'day.back' | 'settings.update' | 'calls.set' | 'limits.set' }> | { op: 'item.restore'; id: string; status: 'open' | 'done' }
-  | { op: 'item.put' | 'entry.put' | 'day.put'; id: string; row: Record<string, unknown> } | { op: 'routine.put'; routine: Routine | null } | { op: 'areas.put'; areas: string[]; items: { id: string; area: string | null }[] };
+  | { op: 'item.put' | 'entry.put' | 'day.put'; id: string; row: Record<string, unknown> } | { op: 'routine.put'; routine: Routine | null } | { op: 'areas.put'; areas: string[]; items: { id: string; area: string | null }[] } | { op: 'letter.put'; id: string; states: ('open' | 'kept' | 'gone')[] };
 /** `yes` is the number of the plan the user saw when they agreed. It counts for no other plan. */
-export const NewChange = z.strictObject({ ops: z.array(Op).min(1).max(20), yes: z.int().optional(), /** Only say what it would do. Nothing changes. */ dry: z.boolean().optional() });
+export const NewChange = z.strictObject({ ops: z.array(Op).min(1).max(61), yes: z.int().optional(), /** Only say what it would do. Nothing changes. */ dry: z.boolean().optional() });
 
 // ---------- the plan as the app sees it ----------
 /** `day` is the waking day it belongs to. */

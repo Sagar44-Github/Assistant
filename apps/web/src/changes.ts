@@ -1,4 +1,4 @@
-import { type Changed, type Op, Plan } from '@app/domain';
+import { type Changed, type Letter, type Op, Plan } from '@app/domain';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, api } from './api.ts';
@@ -20,7 +20,7 @@ export function useChange(say: Say) {
   const q = useQueryClient(), unsure = useRef<{ body: string; key: string }>(null), one = { mutationKey: KEY, scope: { id: 'plan' }, onError: () => void q.invalidateQueries({ queryKey: KEY }) };
   // while more is on its way, its answer would switch lights back on for a moment. The last answer knows everything.
   const take = (c: Changed) => { if (q.isMutating({ mutationKey: KEY }) === 1) q.setQueryData(KEY, c.plan); void q.invalidateQueries({ queryKey: ['me'] }); };
-  const back = useMutation({ ...one, mutationFn: api.undo, onSuccess: (c) => { sound('back'); take(c); say(c.summary); } });
+  const back = useMutation({ ...one, mutationFn: api.undo, onSuccess: (c) => { sound('back'); take(c); void q.invalidateQueries({ queryKey: ['inbox'] }); say(c.summary); } });
   const there = useMutation({
     ...one, mutationFn: ({ ops, key, yes }: { ops: Op[]; key: string; yes?: number }) => api.change(ops, key, yes),
     onMutate: ({ ops }) => { // a tick is seen at once
@@ -30,7 +30,12 @@ export function useChange(say: Say) {
       void q.cancelQueries({ queryKey: KEY });
       q.setQueryData<Plan>(KEY, (p) => p && { ...p, entries: p.entries.map((e) => ({ ...e, done: ticks.get(e.id) ?? e.done })) });
     },
-    onSuccess: (c) => { if ('ask' in c) return; take(c); say(c.summary, ['Undo', () => back.mutate(c.id, { onError: (e) => say(said(e)) })]); },
+    onSuccess: (c, { ops }) => {
+      if ('ask' in c) return;
+      take(c);
+      for (const o of ops) if (o.op === 'letter.sort') q.setQueryData<Letter[]>(['inbox'], (all) => all?.map((l) => (l.id === o.id ? { ...l, finds: l.finds.map((f, n) => ({ ...f, state: o.kept.includes(n) ? 'kept' as const : o.gone === 'all' || o.gone.includes(n) ? 'gone' as const : f.state })) } : l)).filter((l) => l.id !== o.id || (o.gone !== 'all' && l.finds.some((f) => f.state === 'open'))));
+      say(c.summary, ['Undo', () => back.mutate(c.id, { onError: (e) => say(said(e)) })]);
+    },
   });
   return {
     /** Something big waits for a yes. Nothing has changed yet. */

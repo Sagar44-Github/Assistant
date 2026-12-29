@@ -46,8 +46,10 @@ export type Luggage = { rows: { id: string; x: number; y: number; fix: number }[
 export type Fuses = { rows: { id: string; x: number; y: number; fix: 'dial' | 'switch' | 'gauge' | 'lamp' | 'push'; on: number; n?: number; bad?: boolean; red?: boolean }[]; box: Keys['box']; read(): number };
 /** One window for each day of a month, drawn onto the windows of the page. `pad`: empty places before the first. `load`: 1 is full. `ev`: 1 something is on that day, 2 an exam. */
 export type Month = { month: string; pad: number; days: { load: number; ev: number; past: boolean; over: boolean; seed: number }[]; read(): { x: number; y: number; w: number; h: number }[] };
+/** The sorting table. `days`: the names on the pigeonholes, one more is for later. `hole`: which one a found thing goes into. The open letter has its words, and `marks` where the things were found. */
+export type Table = { days: string[]; open: { id: string; /** The thing that is looked at */ n: number } | null; letters: { id: string; from: string; what: string; note: boolean; finds: { state: 'open' | 'kept' | 'gone'; hole: number }[]; text?: string; marks?: { at: number; to: number; n: number }[] }[] };
 /** A place that is not the building itself. */
-export type Visit = ({ at: 'routine' } & Sill) | ({ at: 'week' } & Street) | ({ at: 'why' } & Keys) | ({ at: 'calls' } & Bells) | ({ at: 'prio' } & Letters) | ({ at: 'later' } & Luggage) | ({ at: 'settings' } & Fuses) | ({ at: 'month' } & Month);
+export type Visit = ({ at: 'routine' } & Sill) | ({ at: 'week' } & Street) | ({ at: 'why' } & Keys) | ({ at: 'calls' } & Bells) | ({ at: 'prio' } & Letters) | ({ at: 'later' } & Luggage) | ({ at: 'settings' } & Fuses) | ({ at: 'month' } & Month) | ({ at: 'inbox' } & Table);
 export type Building = {
   /** The day changed. On the first call the building is put up, floor by floor. */
   show(day: Day): Promise<void>;
@@ -63,4 +65,4 @@ export type Building = {
   stop(): void;
 };
 /** Throws when the device cannot draw 3D. Then the words are enough. */
-export function createBuilding(host: HTMLElement, options?: { effects?: 'full' | 'light'; onTap?(id: string): void /** `@day/3` is the fourth building of the week */; /** The first room can be seen. */ onReady?(): void; onLost?(): void; /** The cord of the blinds: how far it is pulled, in pixels. null: let go. */ onCord?(dy: number | null): void; /** Where the brass line lies now, in pixels from above. null: it cannot be seen. */ onLine?(y: number | null): void; /** Where the first building of the week begins and how far it is to the next, in pixels. */ onStreet?(x: number, step: number): void }): Building;
+export function createBuilding(host: HTMLElement, options?: { effects?: 'full' | 'light'; onTap?(id: string): void /** `@day/3` is the fourth building of the week, `@letter/…` lies on the table, `@find/0` is the first thing in the open letter */; /** The first room can be seen. */ onReady?(): void; onLost?(): void; /** The cord of the blinds: how far it is pulled, in pixels. null: let go. */ onCord?(dy: number | null): void; /** Where the brass line lies now, in pixels from above. null: it cannot be seen. */ onLine?(y: number | null): void; /** Where the first building of the week begins and how far it is to the next, in pixels. */ onStreet?(x: number, step: number): void }): Building;

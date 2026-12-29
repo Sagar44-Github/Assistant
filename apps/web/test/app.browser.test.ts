@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { loadConfig } from '@app/config';
-import { createChanges, createGoogle, createIdentity, createNotifications } from '@app/core';
+import { createChanges, createGoogle, createIdentity, createInbox, createNotifications } from '@app/core';
 import { testDatabase } from '@app/testkit';
 import { startFakeGoogle } from '@app/testkit/google';
 import { type Browser, type BrowserContext, type Page, chromium } from 'playwright';
@@ -10,13 +10,21 @@ import { buildApp } from '../../server/src/http/app.ts';
 import { createTick } from '../../server/src/jobs/tick.ts';
 
 const PORT = 41_000 + (process.pid % 9000), URL_ = `http://localhost:${PORT}`, now = () => new Date();
+/** Stands in for the AI: it copies what the test put into the letter. */
+const seen: { text: string; images: number }[] = [], found = (more: object) => ({ title: '', kind: 'task', day_words: null, day_guess: null, from_words: null, to_words: null, minutes: 30, minutes_said: false, scene: 'desk', area: null, parts: [], quote: '', unclear: 'no', ...more });
+const reader = { on: true, complete: async ({ text, images = [] }: { text: string; images?: string[] }) => {
+  seen.push({ text, images: images.length });
+  return { ok: true, prompt: 'x', data: images.length ? { text: 'Pay for the bus by Friday', clear: false } : { things: [found({ title: 'Bring the kite', day_words: 'tomorrow', quote: 'Bring the kite tomorrow' }), found({ title: 'Museum trip', kind: 'event', day_guess: new Date(Date.now() + 9 * 86_400_000).toISOString().slice(0, 10), quote: 'The museum trip is soon' }), found({ title: 'Pay for the bus', kind: 'deadline', day_words: 'Friday', quote: 'Pay for the bus by Friday' })] } };
+} } as unknown as Parameters<typeof createInbox>[0]['llm'];
+/** Two pages: one with words, one without, like a scan. */
+const PDF = `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R 5 0 R]/Count 2>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R/Resources<</Font<</F 6 0 R>>>>>>endobj\n4 0 obj<</Length 57>>stream\nBT /F 14 Tf 20 100 Td (The museum trip is soon, it says) Tj ET\nendstream endobj\n5 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>>endobj\n6 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>`;
 let browser: Browser, end: () => Promise<void>, stopServer: () => Promise<void>, minute: () => Promise<void>;
 
 beforeAll(async () => {
   const [t, google] = await Promise.all([testDatabase(), startFakeGoogle([{ email: 'me@example.com', name: 'Me' }, { email: 'stranger@example.com', name: 'Stranger' }])]);
   const config = loadConfig({ PUBLIC_URL: URL_, DATABASE_URL: t.appUrl, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 's', OIDC_ISSUER: google.issuer, ALLOWED_EMAILS: 'me@example.com', TICK_SECRET: 't'.repeat(40), DATA_KEY: Buffer.alloc(32, 7).toString('base64'), VAPID_PUBLIC_KEY: 'B'.repeat(87), VAPID_PRIVATE_KEY: 'x'.repeat(43) });
-  const notifications = createNotifications({ db: t.db, now, dataKey: config.DATA_KEY, push: async () => 'sent' }), changes = createChanges({ db: t.db, now }), tick = createTick({ db: t.db, changes, notifications, now, onError: () => {} });
-  const app = await buildApp({ config, db: t.db, changes, notifications, tick: () => {}, startedAt: now(), webRoot: fileURLToPath(new URL('../dist', import.meta.url)), logger: false, identity: createIdentity({ db: t.db, now, allowed: config.ALLOWED_EMAILS }), google: createGoogle({ issuer: google.issuer, clientId: 'id', clientSecret: 's', redirectUri: `${URL_}/v1/auth/google/callback` }) });
+  const notifications = createNotifications({ db: t.db, now, dataKey: config.DATA_KEY, push: async () => 'sent' }), changes = createChanges({ db: t.db, now }), inbox = createInbox({ db: t.db, now, llm: reader, onError: (e) => { throw e; } }), tick = createTick({ db: t.db, changes, notifications, inbox, now, onError: () => {} });
+  const app = await buildApp({ config, db: t.db, changes, notifications, inbox, tick: () => {}, startedAt: now(), webRoot: fileURLToPath(new URL('../dist', import.meta.url)), logger: false, identity: createIdentity({ db: t.db, now, allowed: config.ALLOWED_EMAILS }), google: createGoogle({ issuer: google.issuer, clientId: 'id', clientSecret: 's', redirectUri: `${URL_}/v1/auth/google/callback` }) });
   await app.listen({ port: PORT, host: 'localhost' });
   minute = async () => { await tick.minute(); await tick.settled(); };
   await minute();
@@ -52,7 +60,7 @@ const healthy = async (page: Page) => {
 };
 /** A place on earth where it is ten in the morning now, so there is always enough day left for the test. */
 const morning = () => { const off = ((10 - new Date().getUTCHours() + 36) % 24) - 12; return off ? `Etc/GMT${off > 0 ? '-' : '+'}${Math.abs(off)}` : 'Etc/GMT'; };
-const throwIn = (page: Page) => page.getByRole('navigation').getByRole('button', { name: 'Throw in' }).click();
+const throwIn = async (page: Page) => { await page.getByRole('navigation').getByRole('button', { name: 'Throw in' }).click(); await page.getByRole('button', { name: 'Fill it in by hand' }).click(); };
 const more = async (page: Page, place: string) => { await page.getByRole('button', { name: 'More' }).click(); await page.getByRole('link', { name: place }).click(); };
 const line = (page: Page, text: string | RegExp) => page.getByRole('status').filter({ hasText: text }).waitFor();
 const worker = (c: BrowserContext, page: Page) => page.evaluate(async () => { await navigator.serviceWorker.ready; if (!navigator.serviceWorker.controller) await new Promise((r) => { navigator.serviceWorker.addEventListener('controllerchange', r); setTimeout(r, 3000); }); }).then(() => c);
@@ -516,5 +524,40 @@ it('opens without a connection and says so', async () => {
   await page.getByText('You are offline.').waitFor();
   for (const [path, title] of [['week', /./], ['month', /20\d\d/], ['later', 'Nothing vague'], ['settings', 'Settings']] as const) { await page.goto(`${URL_}/${path}`); await page.getByRole('heading', { level: 1, name: title }).waitFor(); await page.getByText('You are offline.').waitFor(); }
   await page.goto(`${URL_}/week`); await page.getByRole('button', { name: /^A long walk/ }).waitFor();
+  await context.close();
+});
+
+it('a text and a PDF are read, looked through one by one, and nothing is in the plan before the yes', async () => {
+  const { page, complaints, context } = await open({ timezoneId: morning() });
+  await signIn(page);
+  await page.getByRole('navigation').waitFor();
+  await page.keyboard.press('n');
+  await page.getByRole('textbox', { name: 'What is it?' }).fill('Bring the kite tomorrow');
+  await page.locator('input[multiple]').setInputFiles({ name: 'notice.pdf', mimeType: 'application/pdf', buffer: Buffer.from(PDF) });
+  await page.getByText('2 pages').waitFor();
+  await healthy(page);
+  await page.getByRole('button', { name: 'Read it' }).click();
+  await page.getByRole('heading', { name: 'Bring the kite' }).waitFor(); // the letter opens by itself
+  expect(seen.map((s) => s.images)).toEqual([1, 0]);
+  expect(seen[1]!.text).toContain('The museum trip is soon');
+  await healthy(page);
+
+  await page.getByRole('button', { name: 'Keep all' }).click();
+  await line(page, 'Look at this one first');
+  await page.getByRole('heading', { name: 'Museum trip' }).waitFor();
+  await page.getByText('I guessed the day.').waitFor();
+  expect(await page.locator('blockquote').textContent()).toContain('The museum trip is soon');
+  await page.getByRole('button', { name: 'Change it' }).click();
+  await page.getByLabel('What is it called?').fill('Trip to the museum');
+  await page.getByRole('button', { name: 'Put it in my plan' }).click();
+  await line(page, /^Trip to the museum is on/);
+  await page.getByRole('button', { name: /Pay for the bus/ }).click();
+  await page.getByRole('button', { name: 'Throw it away' }).click();
+  await line(page, 'Pay for the bus is thrown away.');
+  await page.getByRole('button', { name: 'Yes, keep it' }).click();
+  await page.getByRole('heading', { name: 'Nothing to look through' }).waitFor();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('heading', { name: '1 letter to look through' }).waitFor();
+  expect(complaints).toEqual([]);
   await context.close();
 });

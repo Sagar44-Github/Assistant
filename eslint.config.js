@@ -6,7 +6,7 @@ const database = [['pg', 'drizzle-orm', 'drizzle-orm/*'], 'Go through @app/db. I
 const apart = 'http and jobs never import each other. main.ts connects them.';
 
 export default ts.config(
-  { ignores: ['**/node_modules/', '**/dist/', '.cache/', '.claude/', 'archive/', 'design-lab/', 'storybook-static/', 'packages/ui/stage/**/*.js', 'packages/db/migrations/', 'tools/skills.mjs'] },
+  { ignores: ['**/node_modules/', '**/dist/', 'apps/web/public/', '.cache/', '.claude/', 'archive/', 'design-lab/', 'storybook-static/', 'packages/ui/stage/**/*.js', 'packages/db/migrations/', 'tools/skills.mjs'] },
   ...ts.configs.recommended,
   { files: ['**/*.{ts,tsx}'], languageOptions: { parserOptions: { projectService: { allowDefaultProject: ['apps/web/src/sw.ts'] } } }, rules: {
     '@typescript-eslint/no-floating-promises': 'error', // a forgotten "await" loses errors without a sound

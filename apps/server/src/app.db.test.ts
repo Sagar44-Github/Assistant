@@ -3,9 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { loadConfig } from '@app/config';
-import { type Changes, createChanges, createGoogle, createIdentity, createNotifications } from '@app/core';
+import { type Changes, createChanges, createGoogle, createIdentity, createInbox, createNotifications } from '@app/core';
 import { addDays, Changed, Device, Plan, TestReminder } from '@app/domain';
 import { randomUUID } from 'node:crypto';
+import { createLlm } from '@app/llm';
 import type { PushResult, Subscription } from '@app/notify';
 import { fakeClock, testDatabase } from '@app/testkit';
 import { startFakeGoogle } from '@app/testkit/google';
@@ -31,9 +32,10 @@ beforeAll(async () => {
   writeFileSync(join(webRoot, 'assets', 'a-123.js'), 'let a');
   const { now } = clock, notifications = createNotifications({ db: t.db, now, dataKey: config.DATA_KEY, push: async (to, message, { ttlS }) => { pushed.push({ to, message, ttlS }); return typeof answer === 'function' ? answer(to) : answer; } });
   changes = createChanges({ db: t.db, now });
-  tick = createTick({ db: t.db, changes, notifications, now, onError: (job) => problemsOfJobs.push(job) });
+  const inbox = createInbox({ db: t.db, now, onError: () => problemsOfJobs.push('letter'), llm: createLlm({ key: undefined, url: '', models: { main: '', light: '', vision: '' } }) }); // no key: a letter is only kept
+  tick = createTick({ db: t.db, changes, notifications, inbox, now, onError: (job) => problemsOfJobs.push(job) });
   app = await buildApp({
-    config, db: t.db, changes, notifications, tick: () => void tick.minute(), startedAt: now(), webRoot,
+    config, db: t.db, changes, notifications, inbox, tick: () => void tick.minute(), startedAt: now(), webRoot,
     identity: createIdentity({ db: t.db, now, allowed: config.ALLOWED_EMAILS }), google: createGoogle({ issuer: google.issuer, clientId: 'id', clientSecret: 'secret', redirectUri: `${URL_}/v1/auth/google/callback` }),
     logger: { level: 'info', stream: new Writable({ write(chunk, _e, done) { log.push(String(chunk)); done(); } }) } as object,
   });
@@ -199,7 +201,7 @@ describe('reminders', () => {
   });
   it('the timer and the loop at the same moment still send it once', async () => {
     const u = await fresh(); await u.add(); await u.test(0);
-    const second = createTick({ db: t.db, changes, notifications: createNotifications({ db: t.db, now: clock.now, dataKey: Buffer.alloc(32, 7), push: async (to, message, { ttlS }) => { pushed.push({ to, message, ttlS }); return 'sent'; } }), now: clock.now, onError: (j) => problemsOfJobs.push(j) });
+    const second = createTick({ db: t.db, changes, inbox: { readWaiting: async () => {} }, notifications: createNotifications({ db: t.db, now: clock.now, dataKey: Buffer.alloc(32, 7), push: async (to, message, { ttlS }) => { pushed.push({ to, message, ttlS }); return 'sent'; } }), now: clock.now, onError: (j) => problemsOfJobs.push(j) });
     await Promise.all([minute(), tick.reminders(), second.minute(), second.reminders()]);
     expect(pushed).toHaveLength(1);
   });

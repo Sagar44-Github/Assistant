@@ -4,15 +4,7 @@ import { type FormEvent, useState } from 'react';
 import type { Send } from './changes.ts';
 import { back } from './device.ts';
 import { Choose, type Common, Offline, said } from './pages.tsx';
-import { cap, due, FIRMNESS, GUESS, hhmm, LONG, span, time, WeekDays } from './today.tsx';
-
-/** One thing the way the user would say it, so one fact of it can be changed. */
-function asSaid(i: Item, tz: string): NewItem {
-  const at = i.at ? wall(new Date(i.at), tz) : null, day = at?.day ?? i.day, base = { title: i.title, scene: i.scene };
-  if (i.type === 'goal' || i.type === 'later') return { type: i.type, ...base };
-  if (i.type === 'work') return { type: 'work', kind: i.kind ?? 'deadline', ...base, day, minutes: i.minutes!, guessed: i.guessed, ...(at && { time: hhmm(at.minute) }) };
-  return i.type === 'event' ? { type: 'event', ...base, day } : { type: 'fixed', ...base, day, from: hhmm(at!.minute), to: hhmm(wall(new Date(i.end!), tz).minute), ...(i.weekdays && { weekdays: i.weekdays }) };
-}
+import { asSaid, cap, due, FIRMNESS, GUESS, hhmm, LONG, span, time, WeekDays } from './today.tsx';
 
 type What = 'name' | 'area' | 'give' | 'due' | 'move' | 'minutes' | 'firm' | 'scene' | 'notes' | 'day' | 'time';
 type Props = Common & { plan: Plan; id: string; tz: string; send: Send; /** Everything at once, also what kind of thing it is */ onChange(i: Item): void };
