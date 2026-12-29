@@ -1,0 +1,13 @@
+packages:
+  - apps/*
+  - packages/*
+# Everything stays inside this folder
+storeDir: .cache/pnpm-store
+cacheDir: .cache/pnpm
+saveExact: true
+# A new version waits three days before it may come in: broken or stolen releases are usually found by then
+minimumReleaseAge: 4320
+allowBuilds:
+  '@embedded-postgres/linux-x64': true
+  '@embedded-postgres/windows-x64': true
+  esbuild: false

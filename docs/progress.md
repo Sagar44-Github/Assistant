@@ -1,0 +1,28 @@
+# Progress
+
+**Current phase: 1**
+
+Claude: read this at the start of a session and update it after every finished slice. Newest entry on top. Keep entries short. Move anything older than the current phase into one summary line for its phase.
+
+## Next step
+
+Phase 1, slice by slice (`docs/phases/phase-1-foundations.md`).
+
+## Open questions for the user
+
+- Name of the app, and which phone it is tested on
+
+## Log
+
+### Phase 0 closed (29 December 2026)
+
+- The user accepted the complete sketch and closed the phase. It is in `design-lab/05-complete` (`node design-lab/serve.mjs`, <http://localhost:4600/05-complete/>). What is where: its `NOTES.md`.
+- Written: `docs/design/design-system.md`, `tokens.json`, `icons.md`, `assets.md`. New decisions D32 to D39. PRD, backend, screens, planner spec (3.13), phases and rules follow them.
+- **Open and moved:** the phone test (speed, heat, sunlight) to slice 1.12, the name whenever the user has one.
+- For the app: the user's Windows has animation effects switched off, browsers then report "reduced motion". The app asks once and has its own setting (D37).
+
+### How Phase 0 went, in short
+
+- Round one was "very childish" (objects on a stage). Round two and three were grown-up (scenes that fill the screen). The user chose the night building, then wanted every page. Rounds stay in `design-lab/01` to `04`.
+- Skills: 124 from the list plus our own 11 are in `.claude/skills`. **Keep everything inside this folder.** No global installs. `impeccable` only with `IMPECCABLE_HOME` set to a folder in this project. `ctx7` through `npx`, never with `-g`.
+- `design-taste-frontend` was removed because the user said so. Do not install it again.

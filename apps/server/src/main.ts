@@ -1,0 +1,41 @@
+import { fileURLToPath } from 'node:url';
+import { ConfigError, loadConfig } from '@app/config';
+import { createGoogle, createIdentity, createNotifications } from '@app/core';
+import { createDb } from '@app/db';
+import { createPusher } from '@app/notify';
+import { buildApp } from './http/app.ts';
+import { createTick } from './jobs/tick.ts';
+
+let config;
+try { config = loadConfig(process.env); } catch (e) {
+  if (!(e instanceof ConfigError)) throw e;
+  console.error(e.message);
+  process.exit(1);
+}
+
+const now = () => new Date();
+const db = createDb(config.DATABASE_URL, { onError: (e) => app.log.error({ kind: e.name }, 'database connection lost') });
+const push = createPusher({ subject: config.PUBLIC_URL.startsWith('https:') ? config.PUBLIC_URL : 'https://example.com', publicKey: config.VAPID_PUBLIC_KEY, privateKey: config.VAPID_PRIVATE_KEY });
+const notifications = createNotifications({ db, now, push, dataKey: config.DATA_KEY });
+const tick = createTick({ db, notifications, now, onError: (job, e) => app.log.error({ job, kind: e instanceof Error ? e.name : 'unknown', code: (e as { cause?: { code?: string } }).cause?.code }, 'job failed') });
+const app = await buildApp({
+  config, db, notifications, startedAt: now(), tick: () => void tick.minute(),
+  identity: createIdentity({ db, now, allowed: config.ALLOWED_EMAILS }),
+  google: createGoogle({ issuer: config.OIDC_ISSUER, clientId: config.GOOGLE_CLIENT_ID, clientSecret: config.GOOGLE_CLIENT_SECRET, redirectUri: `${config.PUBLIC_URL}/v1/auth/google/callback` }),
+  webRoot: fileURLToPath(new URL('../../web/dist', import.meta.url)), logger: { level: 'info' },
+});
+const loop = setInterval(() => void tick.reminders(), 15_000);
+
+let stopping = false;
+for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, async () => {
+  if (stopping) return;
+  stopping = true;
+  clearInterval(loop);
+  setTimeout(() => process.exit(1), 20_000).unref(); // Render waits 30 seconds, then it cuts everything off
+  await app.close();
+  await tick.settled();
+  await db.close();
+  process.exit(0);
+});
+
+await app.listen({ port: config.PORT, host: config.PUBLIC_URL.startsWith('https:') ? '0.0.0.0' : '127.0.0.1' });

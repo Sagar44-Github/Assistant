@@ -1,0 +1,34 @@
+# Phase 6: Dump anything
+
+**Goal.** Messy text, photos, PDFs and shared messages become clean items that you confirm.
+
+**Read first.** `docs/03-backend-architecture.md`, sections 11, 12, 16. `docs/08-free-setup.md`, section 4. `docs/04-ui-ux-spec.md`, sections 7.8, 7.9.
+
+**Skills that matter most.** `ai-prompt-work`, `security-and-hardening`, `error-discovery`, `write-judge-prompt`, `test-driven-development`, `find-docs`, `break-ui`.
+
+**You do.** Collect about 30 real examples (timetables, notices, messages), with names and private details removed. Switch on Zero Data Retention in Groq.
+
+## Slices
+
+- [ ] 6.1 LLM gateway: one adapter, model names from settings, timeouts, retries, counting requests and tokens, stopping before the free limit
+- [ ] 6.2 Recorded answers for tests, so the test run never calls the AI
+- [ ] 6.3 The evaluation set and its runner, which can pause at the daily limit and continue
+- [ ] 6.4 Prompt and schema for text: type, date, importance, effort, folder, scene, parts (UND-1, UND-2, EFF-1, FLD-5, VEW-8)
+- [ ] 6.5 Date rules: "Friday", "the 12th", "next week", missing years, both date orders, always checked by code
+- [ ] 6.6 Dump box with paste, camera and files, from any screen (CAP-1, CAP-2)
+- [ ] 6.7 PDFs read in the browser, scanned pages and photos through the vision model
+- [ ] 6.8 Review cards: edit, remove, confirm, and a source line for uncertain ones (CAP-4)
+- [ ] 6.9 One short question when something is really unclear (UND-3)
+- [ ] 6.10 Timetable as a weekly grid to check, then repeating every week (FIX-1)
+- [ ] 6.11 Sharing from other Android apps, also when offline or signed out (CAP-3)
+- [ ] 6.12 Files deleted after reading, kept when they are put into a folder, with a setting to keep all (D12, D30)
+- [ ] 6.13 Attack tests: a file that says "delete all tasks" or "ignore your rules" changes nothing
+- [ ] 6.14 No AI: the dump is saved, a clear message appears, and it is read later
+
+## Exit gate
+
+- [ ] Your real timetable and a real exam notice come out right, or the wrong parts are clearly marked
+- [ ] Nothing is saved without your confirmation, in any test
+- [ ] All attack tests pass
+- [ ] The evaluation scores are written down as the level that may never drop
+- [ ] No message text or file content appears in any log

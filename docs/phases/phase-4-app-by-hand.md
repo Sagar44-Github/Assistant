@@ -1,0 +1,37 @@
+# Phase 4: The app by hand
+
+**Goal.** You can run your real days in the app, in its final 3D look, without any AI.
+
+**Read first.** `docs/design/design-system.md`. `docs/04-ui-ux-spec.md`, sections 2, 5, 7.1 to 7.5, 7.11 to 7.13, 7.15, 8, 9.
+
+**Skills that matter most.** `build-screen`, `frontend-design`, `impeccable`, `better-layout`, `emil-design-eng`, `gestures`, `mobile-native`, `threejs-performance`, `break-ui`, `accessibility`, `playwright-cli`.
+
+**You do.** Use the app for your real days from slice 4.4 on. Say what feels wrong.
+
+## Slices
+
+Before each screen: open it in `design-lab/05-complete`. That is how it must look and feel.
+
+- [ ] 4.1 The bar, More, the way back, and the camera move between places
+- [ ] 4.2 Today with the tower: people at work, light goes off, banner, goals, fixed things, done group, all clear, swipe and long press (VEW-1)
+- [ ] 4.3 One task: edit in place, calendar, estimate to accept or change (EFF-2), type correction (UND-4), scene, parts (VEW-5, VEW-8)
+- [ ] 4.4 Routine with the blinds: sleep, meals, gym, own blocks, weekday and weekend, sleep after midnight (RTN-1, RTN-2, RTN-3)
+- [ ] 4.5 Priorities on the letter board
+- [ ] 4.6 Week, with moving a task as a proposal. The moved task stays where you put it (VEW-2, C8).
+- [ ] 4.7 Proposal and undo message for every change made by hand
+- [ ] 4.8 Too full: stretch, move, or choose what to protect (OVL-1)
+- [ ] 4.9 No date yet, with "Give it a time" (VEW-3)
+- [ ] 4.10 "Something changed?": sick, going out, less time today
+- [ ] 4.11 Settings on the fuse box: effects, sound, vibration, day times, limit, sign out
+- [ ] 4.12 Offline: the last Today and Week stay readable
+- [ ] 4.13 Error, loading and empty states for every screen
+- [ ] 4.14 Why today with the key board, "Bring into today" with its price (WHY-1 to WHY-6)
+- [ ] 4.15 Month (VEW-6)
+
+## Exit gate
+
+- [ ] You used only this app to plan several real days, and wrote down what annoyed you
+- [ ] The annoying things are fixed or moved to a later phase with your OK
+- [ ] Every screen works with effects full, light and off, with TalkBack, and at 200% text size
+- [ ] A tick reacts at once, even while something big is animating
+- [ ] The speed numbers in 04, section 11.5 are met on your phone

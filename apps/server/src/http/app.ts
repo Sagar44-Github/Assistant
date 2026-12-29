@@ -1,0 +1,101 @@
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { type Config, isLocal } from '@app/config';
+import type { Google, Identity, Notifications } from '@app/core';
+import type { Db } from '@app/db';
+import { AppError, type Health, type Me, NewDevice, NewTestReminder } from '@app/domain';
+import cookies from '@fastify/cookie';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import files from '@fastify/static';
+import fastify, { type FastifyServerOptions, LogController } from 'fastify';
+import { z } from 'zod';
+import { auth, me } from './auth.ts';
+import { problems, read, sendProblem } from './problem.ts';
+
+export type Deps = {
+  config: Config; db: Db; identity: Identity; google: Google; notifications: Notifications;
+  /** Starts the work that is due and comes back at once. */
+  tick: () => void;
+  startedAt: Date; webRoot: string; logger: NonNullable<FastifyServerOptions['logger']>;
+};
+
+export async function buildApp({ config, db, identity, google, notifications, tick, startedAt, webRoot, logger }: Deps) {
+  const secure = !isLocal(config);
+  // One proxy (Render) stands in front. Its word about the caller counts, what the caller claims does not.
+  const app = fastify({ logger, logController: new LogController({ disableRequestLogging: true }), trustProxy: secure ? (_address, hop) => hop === 0 : false, bodyLimit: 64 * 1024, genReqId: () => randomUUID(), forceCloseConnections: 'idle' });
+  problems(app);
+  app.decorateRequest('session', null);
+
+  // One line for each request: which route, how long, for whom (only as a hash). No addresses with contents, no bodies.
+  app.addHook('onResponse', async (req, reply) => {
+    const route = req.routeOptions.url;
+    if (!route?.startsWith('/v1')) return;
+    req.log.info({ traceId: req.id, route: `${req.method} ${route}`, status: reply.statusCode, ms: Math.round(reply.elapsedTime), ...(req.session && { user: createHash('sha256').update(req.session.userId).digest('hex').slice(0, 12) }) });
+  });
+
+  await app.register(cookies);
+  await app.register(helmet, {
+    contentSecurityPolicy: { useDefaults: false, directives: {
+      defaultSrc: ["'none'"], scriptSrc: ["'self'"], styleSrc: ["'self'"], fontSrc: ["'self'"], imgSrc: ["'self'", 'data:', 'blob:'], connectSrc: ["'self'"], workerSrc: ["'self'"], manifestSrc: ["'self'"],
+      baseUri: ["'none'"], formAction: ["'self'"], frameAncestors: ["'none'"], ...(secure && { upgradeInsecureRequests: [] }),
+    } },
+    hsts: secure && { maxAge: 31_536_000, includeSubDomains: false },
+    referrerPolicy: { policy: 'no-referrer' },
+  });
+  app.addHook('onRequest', async (_req, reply) => { reply.header('permissions-policy', 'camera=(self), microphone=(), geolocation=(), payment=()'); });
+  await app.register(rateLimit, { max: 300, timeWindow: '1 minute', allowList: (req) => !req.url.startsWith('/v1') && !req.url.startsWith('/internal') });
+
+  // Another website can make the browser send a form here, with the cookie. It cannot add this header or fake where it comes from.
+  app.addHook('onRequest', async (req) => {
+    if (!req.url.startsWith('/v1') || req.method === 'GET' || req.method === 'HEAD') return;
+    if (req.headers['x-requested-with'] !== 'assistant' || (req.headers.origin !== undefined && req.headers.origin !== config.PUBLIC_URL)) throw new AppError('REQUEST_REFUSED');
+  });
+
+  // ---------- is it alive? ----------
+  app.get('/healthz', async () => ({ ok: true }));
+  app.get('/readyz', async () => {
+    try { await db.system.ping(); } catch (e) { throw new AppError('NOT_READY', 'The database does not answer.', { cause: e }); }
+    return { ok: true };
+  });
+
+  // ---------- the timer from outside, every minute ----------
+  const digest = (s: string) => createHash('sha256').update(s).digest(), expected = digest(config.TICK_SECRET);
+  app.post('/internal/tick', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const given = req.headers['x-tick-secret'];
+    if (typeof given !== 'string' || !timingSafeEqual(digest(given), expected)) throw new AppError('UNAUTHENTICATED');
+    tick();
+    return reply.code(202).send({ ok: true });
+  });
+
+  // ---------- the app ----------
+  const signedIn = auth(app, { identity, google, dataKey: config.DATA_KEY, secure });
+  await app.register(async (v1) => {
+    v1.addHook('preHandler', signedIn);
+    const id = z.strictObject({ id: z.uuid() }), few = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
+
+    v1.get('/me', async (req): Promise<Me> => { const s = me(req); return { id: s.userId, email: s.email, name: s.name, pushKey: config.VAPID_PUBLIC_KEY }; });
+    v1.get('/health', async (): Promise<Health> => {
+      const beats = new Map((await db.system.heartbeats()).map((b) => [b.name, b.at.toISOString()]));
+      return { lastTick: beats.get('tick') ?? null, lastBackup: beats.get('backup') ?? null, startedAt: startedAt.toISOString() };
+    });
+    v1.get('/devices', (req) => notifications.devices(me(req).userId));
+    v1.post('/devices', few, async (req, reply) => reply.code(201).send(await notifications.addDevice(me(req).userId, read(NewDevice, req.body))));
+    v1.delete('/devices/:id', async (req, reply) => { await notifications.removeDevice(me(req).userId, read(id, req.params).id); return reply.code(204).send(); });
+    v1.get('/notifications/test', (req) => notifications.lastTest(me(req).userId));
+    v1.post('/notifications/test', few, async (req, reply) => reply.code(201).send(await notifications.test(me(req).userId, read(NewTestReminder, req.body).inSeconds)));
+  }, { prefix: '/v1' });
+
+  // ---------- the web app from the same address ----------
+  const built = existsSync(webRoot);
+  if (built) await app.register(files, {
+    root: webRoot, wildcard: false, preCompressed: true, index: false, cacheControl: false,
+    // Files in assets have their content in the name and never change. Everything else is asked for again each time.
+    setHeaders: (reply, path) => { reply.header('cache-control', /[\\/]assets[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache'); },
+  });
+  app.setNotFoundHandler((req, reply) => {
+    const page = built && (req.method === 'GET' || req.method === 'HEAD') && !/^\/(v1|internal|assets)(\/|$)/.test(req.url) && !/\.\w+$/.test(req.url.split('?')[0]!);
+    return page ? reply.sendFile('index.html') : sendProblem(req, reply, 'NOT_FOUND');
+  });
+  return app;
+}

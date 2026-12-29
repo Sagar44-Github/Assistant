@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.pem
+coverage/
+playwright-report/
+test-results/
+.claude/settings.local.json
+CLAUDE.local.md
+*.log
+.DS_Store
+Thumbs.db
+.cache/
+storybook-static/

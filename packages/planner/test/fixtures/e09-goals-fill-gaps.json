@@ -1,0 +1,50 @@
+{
+  "id": "e09-goals-fill-gaps",
+  "about": "Goals only use spare time. The frozen entries stand for work placed earlier.",
+  "config": "example",
+  "days": {
+    "count": 7,
+    "default": {
+      "free": 500,
+      "wakeLen": 960
+    }
+  },
+  "items": [
+    {
+      "id": "G",
+      "kind": "goal",
+      "remaining": 0,
+      "deadlineDay": 99,
+      "categoryRank": 1,
+      "categoriesTotal": 1,
+      "daysSinceProgress": 0
+    },
+    {
+      "id": "P",
+      "kind": "task",
+      "remaining": 760,
+      "deadlineDay": 6,
+      "categoryRank": 1,
+      "categoriesTotal": 1,
+      "daysSinceProgress": 0
+    }
+  ],
+  "frozen": [
+    ["P", 0, "work", 360],
+    ["P", 1, "work", 400]
+  ],
+  "expect": {
+    "entries": [
+      ["P", 0, "work", 360],
+      ["P", 1, "work", 400],
+      ["G", 0, "goal", 20],
+      ["G", 2, "goal", 20],
+      ["G", 3, "goal", 20],
+      ["G", 4, "goal", 20],
+      ["G", 5, "goal", 20],
+      ["G", 6, "goal", 20]
+    ],
+    "overflow": [],
+    "overload": null
+  }
+}

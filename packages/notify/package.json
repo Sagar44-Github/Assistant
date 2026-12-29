@@ -1,0 +1,1 @@
+{"name":"@app/notify","version":"0.0.0","private":true,"type":"module","exports":"./src/index.ts","dependencies":{"web-push":"4.0.0"},"devDependencies":{"@types/web-push":"3.6.4"}}

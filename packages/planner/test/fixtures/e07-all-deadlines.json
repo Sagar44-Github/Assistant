@@ -1,0 +1,70 @@
+{
+  "id": "e07-all-deadlines",
+  "about": "Everything is a deadline, so the user must choose",
+  "config": "example",
+  "days": {
+    "count": 2,
+    "default": {
+      "free": 500,
+      "wakeLen": 960
+    }
+  },
+  "items": [
+    {
+      "id": "A",
+      "kind": "deadline",
+      "remaining": 240,
+      "deadlineDay": 1,
+      "categoryRank": 1,
+      "categoriesTotal": 3,
+      "daysSinceProgress": 0
+    },
+    {
+      "id": "B",
+      "kind": "deadline",
+      "remaining": 240,
+      "deadlineDay": 1,
+      "categoryRank": 2,
+      "categoriesTotal": 3,
+      "daysSinceProgress": 0
+    },
+    {
+      "id": "C",
+      "kind": "deadline",
+      "remaining": 240,
+      "deadlineDay": 1,
+      "categoryRank": 3,
+      "categoriesTotal": 3,
+      "daysSinceProgress": 0
+    }
+  ],
+  "expect": {
+    "entries": [
+      ["A", 0, "work", 120],
+      ["A", 0, "work", 120],
+      ["B", 0, "work", 120],
+      ["C", 0, "work", 120]
+    ],
+    "overflow": [
+      ["B", 120],
+      ["C", 120]
+    ],
+    "risks": {
+      "A": 1,
+      "B": 3,
+      "C": 3
+    },
+    "overload": {
+      "shortfallMin": 240,
+      "stretchPlan": [
+        {
+          "day": 0,
+          "extra": 90
+        }
+      ],
+      "stretchSufficient": false,
+      "allDeadlines": true,
+      "deferred": []
+    }
+  }
+}

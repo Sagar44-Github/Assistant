@@ -1,0 +1,35 @@
+{
+  "name": "assistant",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.24"
+  },
+  "packageManager": "pnpm@12.31.0",
+  "scripts": {
+    "dev": "node tools/dev.ts",
+    "dev:built": "node tools/dev.ts --built",
+    "check": "node tools/check.ts",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc -p tsconfig.json && tsc -p apps/web && tsc -p apps/web/tsconfig.sw.json",
+    "test": "vitest run",
+    "build": "pnpm --filter @app/web build",
+    "start": "node --env-file-if-exists=.env apps/server/src/main.ts",
+    "db:generate": "drizzle-kit generate --config packages/db/drizzle.config.ts",
+    "db:migrate": "node --env-file-if-exists=.env packages/db/src/cli.ts migrate",
+    "storybook": "storybook dev -p 6006 -c packages/ui/.storybook --no-open"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@storybook/react-vite": "11.1.0",
+    "@types/node": "^24.19.5",
+    "drizzle-kit": "0.31.11",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "playwright": "1.66.1",
+    "storybook": "11.1.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0",
+    "vitest": "5.1.2"
+  }
+}

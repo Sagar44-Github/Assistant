@@ -1,0 +1,103 @@
+import { randomUUIDv7 } from 'node:crypto';
+import { testDatabase } from '@app/testkit';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { auditLog, authIdentities, devices, notifications, sessions, sql, users } from './index.ts';
+
+let t: Awaited<ReturnType<typeof testDatabase>>;
+beforeAll(async () => { t = await testDatabase(); });
+afterAll(() => t.close());
+
+/** Reads from the database itself what is wrong with its tables. A forgotten policy on a new table shows up here. */
+async function holes() {
+  const { rows } = await t.owner.query<{ name: string; on: boolean; forced: boolean; has_user: boolean; policies: { using: string | null; check: string | null }[] }>(`
+    select c.relname as name, c.relrowsecurity as on, c.relforcerowsecurity as forced,
+      exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'user_id' and not a.attisdropped) as has_user,
+      coalesce((select json_agg(json_build_object('using', p.qual, 'check', p.with_check)) from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname), '[]') as policies
+    from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') order by 1`);
+  return rows.flatMap((r) => {
+    const mine = (s: string | null) => !!s?.includes(r.name === 'users' ? '(id = ' : '(user_id = ') && s.includes('app.user_id');
+    const bad = [];
+    if (!r.on) bad.push('security is off');
+    if (!r.forced) bad.push('security is not forced');
+    if (r.policies.length !== 1) bad.push(`${r.policies.length} policies`);
+    if (r.has_user || r.name === 'users') { if (!r.policies.every((p) => mine(p.using) && mine(p.check))) bad.push('a policy does not ask for the user'); }
+    else if (r.name !== 'heartbeats') bad.push('has no user_id and is not on the list of exceptions');
+    return bad.map((b) => `${r.name}: ${b}`);
+  });
+}
+
+describe('every table is closed', () => {
+  it('has no holes', async () => expect(await holes()).toEqual([]));
+
+  it('notices a new table without a policy', async () => {
+    await t.owner.query('create table forgotten (id uuid primary key, user_id uuid)');
+    expect(await holes()).toEqual(['forgotten: security is off', 'forgotten: security is not forced', 'forgotten: 0 policies']);
+    await t.owner.query('drop table forgotten');
+  });
+  it('notices when a policy is removed, and is happy when it is back', async () => {
+    const { rows: [p] } = await t.owner.query("select qual, with_check from pg_policies where tablename = 'devices'");
+    await t.owner.query('drop policy owner on devices');
+    expect(await holes()).toEqual(['devices: 0 policies']);
+    await t.owner.query('create policy owner on devices to app using (true) with check (true)');
+    expect(await holes()).toEqual(['devices: a policy does not ask for the user']);
+    await t.owner.query(`drop policy owner on devices; create policy owner on devices to app using (${p.qual}) with check (${p.with_check})`);
+    expect(await holes()).toEqual([]);
+  });
+});
+
+describe('one user cannot reach another', () => {
+  const a = randomUUIDv7(), b = randomUUIDv7(), now = new Date();
+  // One row in every table. The test below fails when a table is missing here.
+  const fill = (id: string) => t.db.asUser(id, async (tx) => {
+    const row = () => ({ id: randomUUIDv7(), userId: id });
+    await tx.insert(users).values({ id, email: `${id}@example.com`, displayName: 'Someone' });
+    await tx.insert(authIdentities).values({ ...row(), provider: 'google', subject: id });
+    await tx.insert(sessions).values({ ...row(), tokenHash: Buffer.from(id), userAgent: 'x', lastSeenAt: now, expiresAt: now });
+    await tx.insert(devices).values({ ...row(), label: 'x', pushEndpoint: 'x', pushKeys: Buffer.from('x') });
+    await tx.insert(notifications).values({ ...row(), kind: 'test', dedupeKey: 'x', scheduledFor: now, ttlS: 1, payload: { title: '', body: '', tag: '', url: '' } });
+    await tx.insert(auditLog).values({ ...row(), action: 'x' });
+  });
+  const tables = ['audit_log', 'auth_identities', 'devices', 'notifications', 'sessions', 'users'] as const;
+  const key = (name: string) => sql.raw(name === 'users' ? 'id' : 'user_id');
+  beforeAll(async () => { await fill(a); await fill(b); });
+
+  it('covers every table that has a user', async () => {
+    const { rows } = await t.owner.query("select table_name from information_schema.columns where table_schema = 'public' and column_name = 'user_id' order by 1");
+    expect([...rows.map((r) => r.table_name), 'users']).toEqual(tables);
+  });
+
+  it.each(tables)('%s: sees only its own row, even when it asks for all', async (name) => {
+    const see = (who: string) => t.db.asUser(who, async (tx) => (await tx.execute<{ owner: string }>(sql`select ${key(name)} as owner from ${sql.identifier(name)}`)).rows.map((r) => r.owner));
+    expect(await see(a)).toEqual([a]);
+    expect(await see(b)).toEqual([b]);
+  });
+  it.each(tables.filter((n) => n !== 'audit_log'))('%s: cannot change or delete a row of somebody else', async (name) => {
+    await t.db.asUser(a, async (tx) => {
+      expect((await tx.execute(sql`update ${sql.identifier(name)} set created_at = now() where ${key(name)} = ${b}`)).rowCount).toBe(0);
+      expect((await tx.execute(sql`delete from ${sql.identifier(name)} where ${key(name)} = ${b}`)).rowCount).toBe(0);
+    });
+  });
+  it('cannot write a row in the name of somebody else', async () => {
+    const write = t.db.asUser(a, (tx) => tx.insert(devices).values({ id: randomUUIDv7(), userId: b, label: 'x', pushEndpoint: 'y', pushKeys: Buffer.from('x') }));
+    await expect(write).rejects.toMatchObject({ cause: { message: expect.stringContaining('row-level security') } });
+  });
+  it('the history cannot be rewritten', async () => {
+    await expect(t.db.asUser(a, (tx) => tx.execute(sql`delete from audit_log`))).rejects.toMatchObject({ cause: { message: expect.stringContaining('permission denied') } });
+  });
+  it('without a user there is nothing, and an id that is none is refused', async () => {
+    const { rows: [r] } = await t.owner.query("select rolsuper, rolbypassrls from pg_roles where rolname = 'app'");
+    expect(r).toEqual({ rolsuper: false, rolbypassrls: false });
+    const { default: pg } = await import('pg'), raw = new pg.Client(t.appUrl);
+    await raw.connect();
+    for (const name of tables) expect((await raw.query(`select * from ${name}`)).rowCount).toBe(0);
+    await expect(raw.query('create table public.x (id int)')).rejects.toThrow('permission denied');
+    await raw.end();
+    await expect(t.db.asUser("' or true", (tx) => tx.select().from(users))).rejects.toThrow();
+  });
+  it('the user of one request does not stay for the next one', async () => {
+    const one = (await import('./index.ts')).createDb(t.appUrl, { max: 1 });
+    expect(await one.asUser(a, (tx) => tx.select().from(users))).toHaveLength(1);
+    expect(await one.asUser(randomUUIDv7(), (tx) => tx.select().from(users))).toHaveLength(0);
+    await one.close();
+  });
+});

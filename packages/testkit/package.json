@@ -1,0 +1,18 @@
+{
+  "name": "@app/testkit",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./google": "./src/google.ts"
+  },
+  "dependencies": {
+    "@app/db": "workspace:*",
+    "pg": "8.23.1",
+    "oauth2-mock-server": "9.5.0"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1"
+  }
+}

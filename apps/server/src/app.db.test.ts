@@ -1,0 +1,239 @@
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Writable } from 'node:stream';
+import { loadConfig } from '@app/config';
+import { createGoogle, createIdentity, createNotifications } from '@app/core';
+import type { PushResult, Subscription } from '@app/notify';
+import { fakeClock, testDatabase } from '@app/testkit';
+import { startFakeGoogle } from '@app/testkit/google';
+import type { FastifyInstance, InjectOptions } from 'fastify';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { buildApp } from './http/app.ts';
+import { createTick } from './jobs/tick.ts';
+
+const ME = 'me@example.com', FRIEND = 'friend@example.com', STRANGER = 'stranger@example.com', URL_ = 'http://localhost:3000';
+const clock = fakeClock(), log: string[] = [], pushed: { to: Subscription; message: string; ttlS: number }[] = [];
+let answer: PushResult = 'sent', t: Awaited<ReturnType<typeof testDatabase>>, google: Awaited<ReturnType<typeof startFakeGoogle>>, app: FastifyInstance, tick: ReturnType<typeof createTick>;
+const problemsOfJobs: string[] = [];
+
+beforeAll(async () => {
+  [t, google] = await Promise.all([testDatabase(), startFakeGoogle([{ email: ME, name: 'Me' }, { email: FRIEND, name: 'Friend' }, { email: STRANGER, name: 'Stranger' }, { email: 'ME@example.com', name: 'Not checked', verified: false }])]);
+  const config = loadConfig({
+    PUBLIC_URL: URL_, DATABASE_URL: t.appUrl, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret', OIDC_ISSUER: google.issuer, ALLOWED_EMAILS: `${ME},${FRIEND}`,
+    TICK_SECRET: 't'.repeat(40), DATA_KEY: Buffer.alloc(32, 7).toString('base64'), VAPID_PUBLIC_KEY: 'B'.repeat(87), VAPID_PRIVATE_KEY: 'x'.repeat(43),
+  });
+  const webRoot = mkdtempSync(join(tmpdir(), 'web-'));
+  mkdirSync(join(webRoot, 'assets'));
+  writeFileSync(join(webRoot, 'index.html'), '<!doctype html><title>the app</title>');
+  writeFileSync(join(webRoot, 'assets', 'a-123.js'), 'let a');
+  const { now } = clock, notifications = createNotifications({ db: t.db, now, dataKey: config.DATA_KEY, push: async (to, message, { ttlS }) => { pushed.push({ to, message, ttlS }); return answer; } });
+  tick = createTick({ db: t.db, notifications, now, onError: (job) => problemsOfJobs.push(job) });
+  app = await buildApp({
+    config, db: t.db, notifications, tick: () => void tick.minute(), startedAt: now(), webRoot,
+    identity: createIdentity({ db: t.db, now, allowed: config.ALLOWED_EMAILS }), google: createGoogle({ issuer: google.issuer, clientId: 'id', clientSecret: 'secret', redirectUri: `${URL_}/v1/auth/google/callback` }),
+    logger: { level: 'info', stream: new Writable({ write(chunk, _e, done) { log.push(String(chunk)); done(); } }) } as object,
+  });
+});
+afterAll(async () => { await app.close(); await tick.settled(); await google.stop(); await t.close(); });
+beforeEach(() => { pushed.length = 0; answer = 'sent'; });
+
+let caller = 0; // every person has an own address, so the limits of one test do not reach the next
+const from = () => `10.0.${Math.floor(++caller / 250)}.${caller % 250}`;
+async function begin() {
+  const remoteAddress = from(), r = await app.inject({ url: '/v1/auth/google/start', remoteAddress });
+  return { to: r.headers.location as string, signin: r.cookies[0]!.value, remoteAddress };
+}
+async function signIn(email: string) {
+  const s = await begin(), back = new URL(await google.choose(s.to, email));
+  const r = await app.inject({ url: back.pathname + back.search, cookies: { signin: s.signin }, remoteAddress: s.remoteAddress });
+  const session = r.cookies.find((c) => c.name === 'session');
+  return { to: r.headers.location, session, call: (o: InjectOptions) => app.inject({ remoteAddress: s.remoteAddress, ...o, cookies: { session: session?.value ?? '' }, headers: { 'x-requested-with': 'assistant', origin: URL_, ...o.headers } }) };
+}
+const code = (r: { json: () => { code: string } }) => r.json().code;
+
+describe('the address', () => {
+  it('says that it is alive and ready', async () => {
+    expect((await app.inject('/healthz')).json()).toEqual({ ok: true });
+    expect((await app.inject('/readyz')).statusCode).toBe(200);
+  });
+  it('gives the web app for every page, and keeps files with a content name forever', async () => {
+    for (const url of ['/', '/today', '/items/1?x=1']) {
+      const r = await app.inject(url);
+      expect(r.body).toContain('the app');
+      expect(r.headers['cache-control']).toBe('no-cache');
+    }
+    expect((await app.inject('/assets/a-123.js')).headers['cache-control']).toContain('immutable');
+    expect((await app.inject('/assets/old.js')).statusCode).toBe(404);
+    expect((await app.inject('/../package.json')).statusCode).toBe(404);
+  });
+  it('answers every problem in the same form', async () => {
+    const r = await app.inject('/v1/nothing-here');
+    expect(r.headers['content-type']).toContain('application/problem+json');
+    expect(r.json()).toEqual({ type: '/problems/not-found', title: 'Not found', status: 404, code: 'NOT_FOUND', traceId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+  });
+  it('sends the security headers', async () => {
+    const { headers } = await app.inject('/today');
+    expect(headers['content-security-policy']).toContain("default-src 'none'");
+    expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(headers['x-content-type-options']).toBe('nosniff');
+    expect(headers['access-control-allow-origin']).toBeUndefined();
+  });
+});
+
+describe('signing in', () => {
+  it('lets the right account in and knows it again', async () => {
+    const u = await signIn(ME);
+    expect(u.to).toBe('/today');
+    expect(u.session).toMatchObject({ httpOnly: true, sameSite: 'Lax', path: '/' });
+    expect((await u.call({ url: '/v1/me' })).json()).toMatchObject({ email: ME, name: 'Me' });
+  });
+  it('is the same person the next time', async () => {
+    const [a, b] = [await signIn(ME), await signIn(ME)];
+    expect((await a.call({ url: '/v1/me' })).json().id).toBe((await b.call({ url: '/v1/me' })).json().id);
+  });
+  it('refuses another account, and an address that Google did not check', async () => {
+    for (const who of [STRANGER, 'ME@example.com']) {
+      const u = await signIn(who);
+      expect(u.to).toBe('/start?problem=NOT_ALLOWED');
+      expect(u.session).toBeUndefined();
+    }
+    expect((await t.owner.query('select 1 from users where email = $1', [STRANGER])).rowCount).toBe(0);
+  });
+  it('refuses an answer that belongs to another browser or was changed', async () => {
+    const a = await begin(), b = await begin(), back = new URL(await google.choose(a.to, ME)), path = back.pathname + back.search;
+    const go = (url: string, cookies: Record<string, string>) => app.inject({ url, cookies, remoteAddress: from() }).then((r) => r.headers.location);
+    expect(await go(path, {})).toBe('/start?problem=SIGN_IN_FAILED');
+    expect(await go(path, { signin: b.signin })).toBe('/start?problem=SIGN_IN_FAILED');
+    expect(await go(path, { signin: `${a.signin.slice(0, -4)}AAAA` })).toBe('/start?problem=SIGN_IN_FAILED');
+    expect(await go(path.replace(/state=[^&]+/, 'state=x'), { signin: a.signin })).toBe('/start?problem=SIGN_IN_FAILED');
+    expect(await go('/v1/auth/google/callback?error=access_denied', { signin: a.signin })).toBe('/start?problem=SIGN_IN_FAILED');
+  });
+  it('without a session there is nothing to see', async () => {
+    for (const url of ['/v1/me', '/v1/health', '/v1/devices', '/v1/notifications/test']) expect(code(await app.inject({ url, cookies: { session: 'made-up' } }))).toBe('UNAUTHENTICATED');
+  });
+  it('signing out ends the session on the server, not only in the browser', async () => {
+    const u = await signIn(ME);
+    expect((await u.call({ method: 'POST', url: '/v1/auth/logout' })).statusCode).toBe(204);
+    expect((await u.call({ url: '/v1/me' })).statusCode).toBe(401);
+  });
+  it('a session lives 30 days after the last visit, and 90 days at most', async () => {
+    const u = await signIn(ME), ok = async () => (await u.call({ url: '/v1/me' })).statusCode;
+    for (const days of [29, 29, 29]) { clock.add({ days }); expect(await ok()).toBe(200); }
+    clock.add({ days: 4 }); // day 91
+    expect(await ok()).toBe(401);
+    const lazy = await signIn(ME);
+    clock.add({ days: 31 });
+    expect((await lazy.call({ url: '/v1/me' })).statusCode).toBe(401);
+  });
+  it('the database holds no usable session', async () => {
+    const u = await signIn(ME), { rows } = await t.owner.query("select encode(token_hash, 'escape') as h from sessions");
+    expect(rows.map((r) => r.h).join()).not.toContain(u.session!.value);
+  });
+  it('a request from another website is refused', async () => {
+    const u = await signIn(ME), post = (headers: Record<string, string>) => app.inject({ method: 'POST', url: '/v1/auth/logout', cookies: { session: u.session!.value }, headers });
+    expect(code(await post({}))).toBe('REQUEST_REFUSED');
+    expect(code(await post({ 'x-requested-with': 'assistant', origin: 'https://evil.example' }))).toBe('REQUEST_REFUSED');
+    expect((await u.call({ url: '/v1/me' })).statusCode).toBe(200);
+  });
+  it('stops somebody who tries too often', async () => {
+    const all = await Promise.all(Array.from({ length: 25 }, () => app.inject({ url: '/v1/auth/google/callback?x=1', remoteAddress: '10.9.9.9' })));
+    expect(all.filter((r) => r.statusCode === 429)).toHaveLength(5);
+    expect(code(all.at(-1)!)).toBe('RATE_LIMITED');
+  });
+});
+
+describe('reminders', () => {
+  const device = (n = 1) => ({ endpoint: `https://fcm.googleapis.com/fcm/send/device-${n}`, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) }, label: 'My phone' });
+  const minute = async () => { await app.inject({ method: 'POST', url: '/internal/tick', headers: { 'x-tick-secret': 't'.repeat(40) }, remoteAddress: from() }); await tick.settled(); };
+  const fresh = async (email = ME) => { await t.owner.query('truncate notifications, devices'); const u = await signIn(email); return { ...u, add: (d: object = device()) => u.call({ method: 'POST', url: '/v1/devices', payload: d }), test: (inSeconds = 60) => u.call({ method: 'POST', url: '/v1/notifications/test', payload: { inSeconds } }), last: async () => (await u.call({ url: '/v1/notifications/test' })).json() }; };
+
+  it('goes out with the first tick after its time, once, and not before', async () => {
+    const u = await fresh();
+    expect((await u.add()).statusCode).toBe(201);
+    await u.test(60);
+    await minute();
+    expect(pushed).toHaveLength(0);
+    clock.add({ seconds: 61 });
+    await minute(); await minute();
+    expect(pushed).toHaveLength(1);
+    expect(pushed[0]!.to).toEqual({ endpoint: device().endpoint, keys: device().keys });
+    expect(JSON.parse(pushed[0]!.message)).toMatchObject({ title: 'It works', url: '/settings' });
+    expect(await u.last()).toMatchObject({ status: 'sent', sentAt: clock.now().toISOString() });
+    expect((await u.call({ url: '/v1/devices' })).json()).toMatchObject([{ label: 'My phone', lastSuccessAt: clock.now().toISOString() }]);
+  });
+  it('the timer and the loop at the same moment still send it once', async () => {
+    const u = await fresh(); await u.add(); await u.test(0);
+    const second = createTick({ db: t.db, notifications: createNotifications({ db: t.db, now: clock.now, dataKey: Buffer.alloc(32, 7), push: async (to, message, { ttlS }) => { pushed.push({ to, message, ttlS }); return 'sent'; } }), now: clock.now, onError: (j) => problemsOfJobs.push(j) });
+    await Promise.all([minute(), tick.reminders(), second.minute(), second.reminders()]);
+    expect(pushed).toHaveLength(1);
+  });
+  it('after a long sleep an old one is not sent, and that is written down', async () => {
+    const u = await fresh(); await u.add(); await u.test(0);
+    clock.add({ hours: 2 }); await minute();
+    expect(pushed).toHaveLength(0);
+    expect(await u.last()).toMatchObject({ status: 'suppressed', error: 'TOO_OLD' });
+  });
+  it('tries again later when the push service is busy', async () => {
+    const u = await fresh(); await u.add(); await u.test(0);
+    answer = 'retry'; await minute(); await minute();
+    expect(pushed).toHaveLength(1); // the second tick came too soon
+    answer = 'sent'; clock.add({ seconds: 31 }); await minute();
+    expect(await u.last()).toMatchObject({ status: 'sent' });
+  });
+  it('finishes what a server left behind that was switched off in the middle', async () => {
+    const u = await fresh(); await u.add(); await u.test(0);
+    await t.owner.query("update notifications set status = 'sending', claimed_at = $1, attempts = 1", [clock.now()]);
+    await minute(); expect(pushed).toHaveLength(0);
+    clock.add({ minutes: 3 }); await minute(); expect(pushed).toHaveLength(1);
+  });
+  it('forgets a device that does not exist any more', async () => {
+    const u = await fresh(); await u.add(); await u.add(device(2)); await u.test(0);
+    answer = 'gone'; await minute();
+    expect((await u.call({ url: '/v1/devices' })).json()).toEqual([]);
+    expect(await u.last()).toMatchObject({ status: 'failed', error: 'REFUSED' });
+    await u.test(0); await minute();
+    expect(await u.last()).toMatchObject({ status: 'failed', error: 'NO_DEVICE' });
+  });
+  it('the same phone twice is one device, and one person cannot remove the phone of another', async () => {
+    const u = await fresh(), { id } = (await u.add()).json();
+    expect((await u.add()).json().id).toBe(id);
+    const other = await signIn(FRIEND), remove = (x: typeof other) => x.call({ method: 'DELETE', url: `/v1/devices/${id}` });
+    expect((await other.call({ url: '/v1/devices' })).json()).toEqual([]);
+    expect((await remove(other)).statusCode).toBe(404);
+    expect((await remove(u as never)).statusCode).toBe(204);
+  });
+  it('takes only real push services and complete devices', async () => {
+    const u = await fresh();
+    for (const bad of [{ ...device(), endpoint: 'https://127.0.0.1/x' }, { ...device(), endpoint: 'https://evil.example/' }, { ...device(), extra: 1 }, { endpoint: device().endpoint }, null]) expect(code(await u.add(bad as object))).toBe('VALIDATION_FAILED');
+  });
+  it('the push keys are not readable in the database', async () => {
+    const u = await fresh(); await u.add();
+    const { rows: [r] } = await t.owner.query('select push_keys from devices');
+    expect(r.push_keys.toString('latin1')).not.toContain('aaaaaaaa');
+  });
+});
+
+describe('the timer', () => {
+  it('needs its secret', async () => {
+    for (const headers of [{}, { 'x-tick-secret': 'wrong' }, { 'x-tick-secret': 't'.repeat(39) }]) expect((await app.inject({ method: 'POST', url: '/internal/tick', headers, remoteAddress: from() })).statusCode).toBe(401);
+  });
+  it('leaves a sign of life that Settings can show', async () => {
+    await tick.minute();
+    const u = await signIn(ME);
+    expect((await u.call({ url: '/v1/health' })).json()).toMatchObject({ lastTick: clock.now().toISOString(), lastBackup: null });
+  });
+  it('throws old things away once a day', async () => {
+    const u = await signIn(ME), id = (await u.call({ url: '/v1/me' })).json().id, old = new Date(clock.now().getTime() - 15 * 86_400_000);
+    await t.owner.query("insert into notifications (id, user_id, kind, dedupe_key, scheduled_for, ttl_s, payload, status, created_at) values (gen_random_uuid(), $1, 'old', 'old', $2, 1, '{}', 'sent', $2)", [id, old]);
+    clock.add({ days: 1, minutes: 1 }); await tick.minute();
+    expect((await t.owner.query("select 1 from notifications where kind = 'old'")).rowCount).toBe(0);
+  });
+  it('no job failed in all of this', () => expect(problemsOfJobs).toEqual([]));
+});
+
+it('the log holds no address, no name, no code from the sign-in and no key', () => {
+  const all = log.join('');
+  expect(all).toContain('"route":"GET /v1/me"');
+  for (const secret of [ME, FRIEND, STRANGER, 'code=', 'state=', 'fcm.googleapis.com', 'My phone', 't'.repeat(40)]) expect(all).not.toContain(secret);
+});

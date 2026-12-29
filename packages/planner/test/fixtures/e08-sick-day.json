@@ -1,0 +1,45 @@
+{
+  "id": "e08-sick-day",
+  "about": "A sick day, then an easier day",
+  "config": "example",
+  "days": {
+    "count": 7,
+    "default": {
+      "free": 500,
+      "wakeLen": 960
+    },
+    "overrides": {
+      "0": {
+        "exceptionFactor": 0
+      },
+      "1": {
+        "exceptionFactor": 0.5
+      }
+    }
+  },
+  "items": [
+    {
+      "id": "A",
+      "kind": "task",
+      "remaining": 600,
+      "deadlineDay": 6,
+      "categoryRank": 1,
+      "categoriesTotal": 1,
+      "daysSinceProgress": 0
+    }
+  ],
+  "expect": {
+    "entries": [
+      ["A", 1, "work", 120],
+      ["A", 2, "work", 120],
+      ["A", 2, "work", 120],
+      ["A", 3, "work", 120],
+      ["A", 4, "work", 120]
+    ],
+    "overflow": [],
+    "risks": {
+      "A": 0
+    },
+    "overload": null
+  }
+}
