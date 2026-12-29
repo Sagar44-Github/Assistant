@@ -1,4 +1,5 @@
 import { randomUUIDv7 } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { and, asc, type Db, desc, devices, eq, inArray, isNull, lt, lte, notifications, or, type PushPayload, sql, type Tx } from '@app/db';
 import { AppError, clock, type Device, mins, type NewDevice, type TestReminder, wall } from '@app/domain';
 import { isPushService, type Pusher, type Subscription } from '@app/notify';
@@ -16,14 +17,16 @@ const asTest = (n: typeof notifications.$inferSelect): TestReminder => ({ id: n.
  * so a reminder for something that is done or was moved can never go out.
  */
 export async function rebuildReminders(tx: Tx, n: { userId: string; at: Date; tz: string }, entries: { id: string; title: string; by: Date; min: number }[]) {
-  const rows = entries.map((e) => ({ ...e, scheduledFor: new Date(e.by.getTime() - Math.max(45, Math.ceil(e.min * 0.15)) * 60_000) })).filter((e) => e.scheduledFor > n.at);
-  const waiting = await tx.select({ id: notifications.id, key: notifications.dedupeKey }).from(notifications).where(and(eq(notifications.kind, 'pre_deadline'), inArray(notifications.status, ['pending', 'sending'])));
-  const wanted = new Set(rows.map((e) => `pre:${e.id}`)), old = waiting.filter((w) => !wanted.has(w.key)), has = new Set(waiting.map((w) => w.key)), fresh = rows.filter((e) => !has.has(`pre:${e.id}`));
-  if (old.length) await tx.update(notifications).set({ status: 'cancelled' }).where(inArray(notifications.id, old.map((w) => w.id)));
-  if (fresh.length) await tx.insert(notifications).values(fresh.map((e) => ({
-    id: randomUUIDv7(), userId: n.userId, kind: 'pre_deadline', dedupeKey: `pre:${e.id}`, scheduledFor: e.scheduledFor, ttlS: (e.by.getTime() - e.scheduledFor.getTime()) / 1000,
+  const rows = entries.map((e) => ({
+    dedupeKey: `pre:${e.id}`, by: e.by, scheduledFor: new Date(e.by.getTime() - Math.max(45, Math.ceil(e.min * 0.15)) * 60_000),
     payload: { title: e.title, body: `It should be done by ${clock(wall(e.by, n.tz).minute)}. It takes ${mins(e.min)}.`, tag: `pre:${e.id}`, url: '/today' },
-  })));
+  })).filter((e) => e.scheduledFor > n.at);
+  const waiting = await tx.select({ id: notifications.id, dedupeKey: notifications.dedupeKey, scheduledFor: notifications.scheduledFor, payload: notifications.payload }).from(notifications).where(and(eq(notifications.kind, 'pre_deadline'), inArray(notifications.status, ['pending', 'sending'])));
+  // A part keeps its id when its time or length changes, so a reminder only stays when all of it is still true
+  const same = (a: Pick<(typeof waiting)[number], 'dedupeKey' | 'scheduledFor' | 'payload'>, b: (typeof rows)[number]) => a.dedupeKey === b.dedupeKey && a.scheduledFor.getTime() === b.scheduledFor.getTime() && isDeepStrictEqual(a.payload, b.payload);
+  const old = waiting.filter((w) => !rows.some((e) => same(w, e))), fresh = rows.filter((e) => !waiting.some((w) => same(w, e)));
+  if (old.length) await tx.update(notifications).set({ status: 'cancelled' }).where(inArray(notifications.id, old.map((w) => w.id)));
+  if (fresh.length) await tx.insert(notifications).values(fresh.map(({ by, ...e }) => ({ ...e, id: randomUUIDv7(), userId: n.userId, kind: 'pre_deadline' as const, ttlS: (by.getTime() - e.scheduledFor.getTime()) / 1000 })));
 }
 
 export function createNotifications({ db, now, push, dataKey }: { db: Db; now: () => Date; push: Pusher; dataKey: Buffer }) {

@@ -2,7 +2,7 @@
 
 Each file is one planning case with its expected result. **Never edit an expected result to make a test pass.** If a fixture and the code disagree, the code is wrong until `docs/07-planner-spec.md` says otherwise. If you believe the fixture itself is wrong, stop and show the user why.
 
-`e01` to `e10` hold the expected results written in the specification. `ec16`, `ec17`, `ec19`, `ec20` and `ec21` cover the corrections of version 1.1. All were checked by running a separate throwaway planner. Still to write in Phase 3: the other edge cases (EC1 to EC15, EC18) and the property tests.
+`e01` to `e10` hold the expected results written in the specification. `ec16`, `ec17`, `ec19`, `ec20` and `ec21` cover the corrections of version 1.1. All were checked by running a separate throwaway planner. The other edge cases and the property tests are in `src/index.test.ts`.
 
 ## How to read a file
 

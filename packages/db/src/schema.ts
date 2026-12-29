@@ -1,6 +1,6 @@
-import type { InverseOp, Op } from '@app/domain';
+import type { DayChange, InverseOp, Op } from '@app/domain';
 import { sql } from 'drizzle-orm';
-import { type AnyPgColumn, check, customType, date, index, integer, jsonb, pgPolicy, pgRole, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { type AnyPgColumn, boolean, check, customType, date, index, integer, jsonb, pgPolicy, pgRole, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 const citext = customType<{ data: string }>({ dataType: () => 'citext' });
 const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
@@ -94,7 +94,8 @@ export const notifications = pgTable('notifications', {
 export const items = pgTable('items', {
   id: uuid().primaryKey(),
   userId: user(),
-  type: text({ enum: ['work', 'event', 'fixed'] }).notNull(),
+  type: text({ enum: ['work', 'event', 'fixed', 'goal'] }).notNull(),
+  kind: text({ enum: ['exam', 'deadline', 'task'] }), // only for work
   title: text().notNull(),
   scene: text().notNull().default('desk'),
   day: date({ mode: 'string' }), // work: due that day. event: happens that day.
@@ -111,9 +112,10 @@ export const items = pgTable('items', {
   owner(t.userId),
   check('items_status', sql`${t.status} in ('open','done','archived')`),
   check('items_shape', sql`coalesce(case ${t.type}
-    when 'work' then num_nonnulls(${t.day}, ${t.dueAt}) = 1 and ${t.effortMin} > 0 and ${t.leftMin} between 0 and ${t.effortMin}
+    when 'work' then ${t.kind} in ('exam','deadline','task') and num_nonnulls(${t.day}, ${t.dueAt}) = 1 and ${t.effortMin} > 0 and ${t.leftMin} between 0 and ${t.effortMin}
     when 'event' then ${t.day} is not null
     when 'fixed' then ${t.startAt} < ${t.endAt} and ${t.endAt} is not null
+    when 'goal' then true
     end, false)`),
   index('items_user').on(t.userId, t.status, t.type),
 ]);
@@ -124,10 +126,12 @@ export const planEntries = pgTable('plan_entries', {
   userId: user(),
   itemId: uuid('item_id').notNull().references(() => items.id, { onDelete: 'cascade' }),
   planDate: date('plan_date', { mode: 'string' }).notNull(),
-  kind: text({ enum: ['work'] }).notNull().default('work'),
+  kind: text({ enum: ['work', 'revision', 'goal'] }).notNull().default('work'),
   sliceIdx: integer('slice_idx').notNull(),
   plannedMin: integer('planned_min').notNull(),
   finishBy: time('finish_by'), // empty: as soon as you can
+  pinned: boolean().notNull().default(false), // the user put it on this day
+  reason: text().notNull().default('BALANCING'),
   status: text({ enum: ['planned', 'done', 'missed'] }).notNull().default('planned'),
   createdAt: created(),
 }, (t) => [
@@ -138,6 +142,10 @@ export const planEntries = pgTable('plan_entries', {
 ]);
 
 export type Overflow = { itemId: string; minutes: number }[];
+export type Report = {
+  risks: Record<string, number>; notToday: { itemId: string; code: string; day: string | null; by: string[] }[]; overload: { days: { day: string; minutes: number }[]; enough: boolean; choose: boolean } | null;
+  /** Days that hold more than they can, because the user put it there */ full: string[]; /** Not done on the days before */ missed: string[];
+};
 /** One row for each user: what is true for the current plan as a whole. */
 export const userRuntime = pgTable('user_runtime', {
   userId: user().primaryKey(),
@@ -145,11 +153,12 @@ export const userRuntime = pgTable('user_runtime', {
   planDay: date('plan_day', { mode: 'string' }).notNull(),
   capacityMin: integer('capacity_min').notNull(),
   overflow: jsonb().$type<Overflow>().notNull(),
+  report: jsonb().$type<Report>().notNull().default({ risks: {}, notToday: [], overload: null, full: [], missed: [] }),
   nextRolloverAt: time('next_rollover_at').notNull(),
   createdAt: created(),
 }, (t) => [owner(t.userId), index('user_runtime_rollover').on(t.nextRolloverAt)]);
 
-export type PlanBefore = Pick<typeof userRuntime.$inferSelect, 'planDay' | 'capacityMin' | 'overflow'> & { entries: (Omit<typeof planEntries.$inferSelect, 'userId' | 'finishBy' | 'createdAt'> & { finishBy: string | null })[] };
+export type PlanBefore = Pick<typeof userRuntime.$inferSelect, 'planDay' | 'capacityMin' | 'overflow' | 'report'> & { entries: (Omit<typeof planEntries.$inferSelect, 'userId' | 'finishBy' | 'createdAt'> & { finishBy: string | null })[] };
 export const changeSets = pgTable('change_sets', {
   id: uuid().primaryKey(),
   userId: user(),
@@ -164,6 +173,15 @@ export const changeSets = pgTable('change_sets', {
   createdAt: created(),
   undoneAt: time('undone_at'),
 }, (t) => [owner(t.userId), check('change_sets_status', sql`${t.status} in ('applied','undone')`), uniqueIndex('change_sets_key').on(t.userId, t.idempotencyKey), index('change_sets_user').on(t.userId, t.status, t.id)]);
+
+/** When life changes: less time, away, or a longer day. The usual day stays as it is. Never a reason. */
+export const dayChanges = pgTable('day_changes', {
+  id: uuid().primaryKey(),
+  userId: user(),
+  change: jsonb().$type<DayChange>().notNull(),
+  until: date({ mode: 'string' }).notNull(), // the last day it changes something
+  createdAt: created(),
+}, (t) => [owner(t.userId), index('day_changes_user').on(t.userId, t.until)]);
 
 export const auditLog = pgTable('audit_log', {
   id: uuid().primaryKey(),

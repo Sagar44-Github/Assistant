@@ -162,7 +162,7 @@ it('the whole loop: throw something in, see its time, tick it, take it back, tic
   expect(plan.entries.filter((e) => e.itemId === fishing[0]!.id)).toEqual([]);
 
   await page.getByRole('button', { name: 'Delete' }).click();
-  await page.getByRole('button', { name: 'Yes, delete it' }).click();
+  await page.getByRole('button', { name: 'Yes, do it' }).click();
   await line(page, 'Fishing is deleted.');
   expect(await page.getByText('Fishing', { exact: true }).count()).toBe(0);
   expect(complaints).toEqual([]);

@@ -1,28 +1,39 @@
 // The planning engine, exactly as docs/07-planner-spec.md says. No clock, no database, no randomness.
-// Built so far: day grid, windows, slicing, order, stages A and C, finish-by times, risks. The rest follows in Phase 3.
 
 export type Config = typeof CONFIG;
-export const CONFIG = { loadFactor: 0.85, maxSlice: 120, minSlice: 20, guaranteeCadence: 3, bufferShare: 0.15, maxBuffer: 3, finishBySlack: 0.15, windDown: 30, defaultEventPenalty: 180 };
+export const CONFIG = {
+  loadFactor: 0.85, maxSlice: 120, minSlice: 20, guaranteeCadence: 3, bufferShare: 0.15, maxBuffer: 3, revisionShare: 0.2, finishBySlack: 0.15, windDown: 30,
+  goalMin: 20, goalHorizonDays: 7, stretchMax: 90, stretchStep: 30, maxSlipDays: 7, defaultEventPenalty: 180,
+};
 
 /** All times are whole minutes from the start of that waking day. For today, minute 0 is now. */
 export type DayInput = { day: number; wakeLen: number; blocks: number; fixed: { start: number; end: number }[]; events: { id: string; penalty?: number }[]; exceptionFactor: number; stretch: number };
 export type ItemInput = {
-  id: string; kind: 'deadline' | 'task'; remaining: number; deadlineDay: number; deadlineMin?: number;
+  id: string; kind: 'exam' | 'deadline' | 'task' | 'goal'; remaining: number; deadlineDay: number; deadlineMin?: number;
   categoryRank: number; categoriesTotal: number; daysSinceProgress: number; missedMin7d?: number;
+  /** Natural parts. Each one stays in one piece. */
+  parts?: number[];
   /** The first day that may be used, when the deadline allows it. */
   notBefore?: number;
 };
-export type Placed = { itemId: string; day: number; kind: 'work'; ordinal: number; minutes: number; stage: 'A' | 'C' };
-export type Entry = Placed & { finishBy: number; unreachable?: true };
+export type Reason = 'GUARANTEE_SLICE' | 'BALANCING' | 'OVERFLOW_DEFERRED' | 'NEW_HIGHER_PRIORITY' | 'STRETCH_ACCEPTED' | 'TASK_MISSED' | 'CAPACITY_REDUCED' | 'DEADLINE_CHANGED' | 'IS_EVENT';
+/** One part on one day. `itemId`, `kind` and `ordinal` stay the same from plan to plan. `piece`: a part that was cut because of accepted extra time. */
+export type Placed = { itemId: string; day: number; kind: 'work' | 'revision' | 'goal' | 'event'; ordinal: number; minutes: number; piece?: number; reason?: string };
+export type Entry = Placed & { finishBy: number | null; stage: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G'; reason: string; unreachable?: true };
+export type NotToday = { itemId: string; code: 'NO_ROOM' | 'PINNED' | 'MADE_ROOM' | 'STAYED' | 'REVISION' | 'FULL' | 'EMPTIER_DAY'; nextDay: number | null; blockedBy: string[] };
+export type Overload = { shortfallMin: number; stretchPlan: { day: number; extra: number }[]; stretchSufficient: boolean; allDeadlines: boolean; deferred: Entry[] };
+/** `days` start with today and have no gaps. `frozen`: put there by the user or already started, it never moves. Its minutes are part of `remaining`. */
+export type PlanInput = { days: DayInput[]; items: ItemInput[]; config: Config; previous?: Placed[]; frozen?: Placed[] };
 export type PlanResult = {
-  entries: Entry[]; overflow: { itemId: string; minutes: number }[]; risks: Record<string, 0 | 1 | 2 | 3>;
-  loads: { day: number; used: number; loadCap: number; hardCap: number }[];
+  entries: Entry[]; overflow: { itemId: string; minutes: number; note?: 'PART_TOO_LARGE' }[]; risks: Record<string, 0 | 1 | 2 | 3>; overload: Overload | null;
+  loads: { day: number; used: number; loadCap: number; hardCap: number }[]; notToday: NotToday[];
 };
 
-const TIER = { deadline: 2, task: 3 } as const, MIN_BUFFER = { deadline: 1, task: 0 } as const;
-const floor5 = (x: number) => Math.floor(x / 5) * 5, sum = (l: number[]) => l.reduce((a, b) => a + b, 0);
+const TIER = { exam: 1, deadline: 2, task: 3, goal: 4 } as const, MIN_BUFFER = { exam: 1, deadline: 1, task: 0, goal: 0 } as const;
+const floor5 = (x: number) => Math.floor(x / 5) * 5, sum = (l: number[]) => l.reduce((a, b) => a + b, 0), text = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 // 0.15 x 20 must be 3 and not a little more: factors are turned into whole thousandths first
 const thousandths = (n: number, factor: number) => (n * Math.round(factor * 1000)) / 1000;
+const keyOf = (e: Placed) => `${e.itemId} ${e.kind} ${e.ordinal}`;
 
 /** 3.1 */
 function caps(d: DayInput, c: Config) {
@@ -33,17 +44,18 @@ function caps(d: DayInput, c: Config) {
 
 /** 3.3 */
 function slices(total: number, c: Config) {
+  if (total <= 0) return [];
   if (total < c.minSlice) return [total];
   const n = Math.ceil(total / c.maxSlice), base = floor5(total / n), extra = (total - base * n) / 5;
   return Array.from({ length: n }, (_, i) => base + (i < extra ? 5 : 0));
 }
 
-const byUrgency = (a: ItemInput, b: ItemInput) => a.deadlineDay - b.deadlineDay || (a.deadlineMin ?? Infinity) - (b.deadlineMin ?? Infinity) || TIER[a.kind] - TIER[b.kind] || (a.id < b.id ? -1 : 1);
+const byUrgency = (a: ItemInput, b: ItemInput) => a.deadlineDay - b.deadlineDay || (a.deadlineMin ?? Infinity) - (b.deadlineMin ?? Infinity) || TIER[a.kind] - TIER[b.kind] || text(a.id, b.id);
 
 /** 3.8: finish-by times of one day, walking backward from its end. */
-export function finishTimes(day: DayInput, placed: Placed[], items: ItemInput[], c: Config): Entry[] {
+export function finishTimes<P extends Placed>(day: DayInput, placed: P[], items: ItemInput[], c: Config): (P & { finishBy: number; unreachable?: true })[] {
   const item = new Map(items.map((i) => [i.id, i])), fixed = [...day.fixed].sort((a, b) => b.start - a.start);
-  const order = [...placed].sort((a, b) => (a.itemId === b.itemId ? a.ordinal - b.ordinal : byUrgency(item.get(a.itemId)!, item.get(b.itemId)!)));
+  const order = [...placed].sort((a, b) => (a.itemId === b.itemId ? a.ordinal - b.ordinal || text(b.kind, a.kind) : byUrgency(item.get(a.itemId)!, item.get(b.itemId)!)));
   let t = Math.max(0, day.wakeLen - c.windDown);
   return order.reverse().map((e) => {
     const { deadlineDay, deadlineMin } = item.get(e.itemId)!, finishBy = deadlineDay === day.day && deadlineMin !== undefined ? Math.min(t, deadlineMin) : t;
@@ -58,51 +70,181 @@ export function finishTimes(day: DayInput, placed: Placed[], items: ItemInput[],
     const unreachable = t - left < 0;
     t = Math.max(0, floor5(t - left));
     t = fixed.find((f) => f.start < t && t < f.end)?.start ?? t;
-    return { ...e, finishBy, ...(unreachable && { unreachable }) };
+    return { ...e, finishBy, ...(unreachable && { unreachable: true as const }) };
   }).reverse();
 }
 
-export function plan({ days, items, config: c }: { days: DayInput[]; items: ItemInput[]; config: Config }): PlanResult {
-  const loads = days.map((d) => ({ day: d.day, used: 0, ...caps(d, c) }));
+type Slice = { kind: 'work' | 'revision'; ordinal: number; minutes: number };
+type Load = PlanResult['loads'][number];
 
-  // 3.2 the days of each task, 3.4 the order
-  const work = items.filter((i) => i.remaining > 0).map((item) => {
-    const buffer = Math.min(c.maxBuffer, Math.max(MIN_BUFFER[item.kind], Math.ceil(thousandths(item.deadlineDay + 1, c.bufferShare))));
-    const finishDay = Math.min(days.length - 1, Math.max(0, item.deadlineDay <= 0 ? 0 : item.deadlineDay - buffer)), first = Math.min(item.notBefore ?? 0, finishDay);
+export const plan = (input: PlanInput): PlanResult => solve(input, true);
+
+function solve(input: PlanInput, report: boolean): PlanResult {
+  const { days, items, config: c, previous, frozen = [] } = input, loads: Load[] = days.map((d) => ({ day: d.day, used: 0, ...caps(d, c) })), last = days.length - 1;
+  const placed: Entry[] = [], fixedByUser = new Set<Entry>();
+  for (const f of frozen) if (loads[f.day]) { const e: Entry = { ...f, finishBy: null, stage: 'A', reason: f.reason ?? 'BALANCING' }; loads[f.day]!.used += f.minutes; placed.push(e); fixedByUser.add(e); }
+
+  // 3.2 the days of each item, 3.3 its slices, 3.4 the order
+  const work = items.filter((i) => i.kind !== 'goal' && i.remaining > 0).map((item) => {
+    const tier = TIER[item.kind], buffer = Math.min(c.maxBuffer, Math.max(MIN_BUFFER[item.kind], Math.ceil(thousandths(item.deadlineDay + 1, c.bufferShare))));
+    const finishDay = Math.min(last, Math.max(0, item.deadlineDay <= 0 ? 0 : item.deadlineDay - buffer)), first = Math.min(item.notBefore ?? 0, finishDay), usable = finishDay - first + 1;
+    const mine = frozen.filter((f) => f.itemId === item.id), rest = item.remaining - sum(mine.map((f) => f.minutes)), next = (kind: string) => 1 + Math.max(-1, ...mine.filter((f) => f.kind === kind).map((f) => f.ordinal));
+    const wanted = item.kind === 'exam' && usable > 1 ? Math.round(thousandths(rest, c.revisionShare) / 5) * 5 : 0, revision = wanted >= c.minSlice ? wanted : 0, revStart = revision ? finishDay - Math.ceil(usable / 3) + 1 : finishDay + 1;
+    const cut = (kind: Slice['kind'], l: number[]): Slice[] => l.map((minutes, i) => ({ kind, ordinal: next(kind) + i, minutes }));
     const room = sum(loads.slice(first, finishDay + 1).map((l) => l.loadCap)), N = item.categoriesTotal;
     const score = Math.round(1000 * (0.4 * (N === 1 ? 1 : (N - item.categoryRank) / (N - 1)) + 0.35 / (1 + finishDay) + 0.15 * Math.min(1, item.remaining / room) + 0.1 * Math.min(1, item.daysSinceProgress / 7)));
-    return { item, first, finishDay, score, left: slices(item.remaining, c) };
-  }).sort((a, b) => TIER[a.item.kind] - TIER[b.item.kind] || b.score - a.score || a.item.deadlineDay - b.item.deadlineDay || (a.item.id < b.item.id ? -1 : 1));
+    // natural parts keep their size, as long as they still are what is left
+    const whole = item.parts && sum(item.parts) === rest - revision ? item.parts : slices(rest - revision, c);
+    return { item, tier, first, finishDay, revStart, score, work: cut('work', whole), revision: cut('revision', slices(revision, c)), left: [] as Slice[] };
+  }).sort((a, b) => a.tier - b.tier || b.score - a.score || a.item.deadlineDay - b.item.deadlineDay || text(a.item.id, b.item.id));
+  type Work = (typeof work)[number];
+  const byId = new Map(work.map((w) => [w.item.id, w]));
 
-  const placed: Placed[] = [];
-  const put = (itemId: string, l: typeof loads[number], minutes: number, stage: Placed['stage']) => { l.used += minutes; placed.push({ itemId, day: l.day, kind: 'work', ordinal: 0, minutes, stage }); };
+  const put = (w: Work, s: Slice, day: number, stage: Entry['stage'], reason = '', piece?: number) => {
+    const l = loads[day]!, extra = days[day]!.stretch;
+    l.used += s.minutes;
+    const e: Entry = { itemId: w.item.id, day, kind: s.kind, ordinal: s.ordinal, minutes: s.minutes, finishBy: null, stage, reason: reason || (extra && l.used > l.hardCap - extra ? 'STRETCH_ACCEPTED' : ''), ...(piece !== undefined && { piece }) };
+    placed.push(e);
+    return e;
+  };
+  /** The emptiest day with room. Fractions are compared by multiplying crosswise, so nothing is rounded. */
+  const best = (l: Load[], minutes: number, cap: 'loadCap' | 'hardCap') => l.filter((x) => x.used + minutes <= x[cap])
+    .reduce<Load | undefined>((b, x) => (b && (x.used + minutes) * b[cap] >= (b.used + minutes) * x[cap] ? b : x), undefined);
+  const usable = (w: Work) => loads.slice(w.first, w.finishDay + 1);
 
-  // Stage A: nothing is dropped. Each task gets a first part now, and one again every few days.
+  // Stage A: nothing is dropped. Each item gets a first part now, and one again every few days.
   for (const w of work) {
-    const n = Math.min(Math.ceil((w.finishDay - w.first + 1) / c.guaranteeCadence), w.left.length);
-    const waits: number[] = [];
-    w.left.splice(0, n).forEach((minutes, i) => {
-      const l = loads.slice(w.first + i * c.guaranteeCadence, w.finishDay + 1).find((x) => x.used + minutes <= x.hardCap);
-      if (l) put(w.item.id, l, minutes, 'A'); else waits.push(minutes);
+    const end = Math.min(w.finishDay, w.revStart - 1), n = Math.min(Math.ceil((end - w.first + 1) / c.guaranteeCadence), w.work.length);
+    w.work.forEach((s, i) => {
+      const l = i < n ? loads.slice(w.first + i * c.guaranteeCadence, end + 1).find((x) => x.used + s.minutes <= x.hardCap) : undefined;
+      if (l) put(w, s, l.day, 'A'); else w.left.push(s);
     });
-    w.left.unshift(...waits);
   }
-  // Stage C: the rest goes to the emptiest day. Fractions are compared by multiplying crosswise, so nothing is rounded.
-  for (const w of work) {
-    w.left = w.left.filter((minutes) => {
-      const best = loads.slice(w.first, w.finishDay + 1).filter((l) => l.used + minutes <= l.loadCap)
-        .reduce<typeof loads[number] | undefined>((b, l) => (b && (l.used + minutes) * b.loadCap >= (b.used + minutes) * l.loadCap ? b : l), undefined);
-      if (best) put(w.item.id, best, minutes, 'C');
-      return !best;
-    });
+  const pass = (w: Work, l: Load[], cap: 'loadCap' | 'hardCap', stage: Entry['stage'], which: (s: Slice) => boolean) => { w.left = w.left.filter((s) => { if (!which(s)) return true; const d = best(l, s.minutes, cap); if (d) put(w, s, d.day, stage); return !d; }); };
+  // Stage B: revision lies in the last third, right before the end
+  for (const w of work) { w.left.push(...w.revision); pass(w, loads.slice(w.revStart, w.finishDay + 1), 'loadCap', 'B', (s) => s.kind === 'revision'); }
+  // Stage C: the rest goes to the emptiest day
+  for (const w of work) pass(w, loads.slice(w.first, Math.min(w.finishDay, w.revStart - 1) + 1), 'loadCap', 'C', (s) => s.kind === 'work');
+
+  /** 3.10: only with accepted extra time may a part be cut over several days. All of it or nothing. */
+  const split = (w: Work, s: Slice, stage: Entry['stage']) => {
+    if (!usable(w).some((l) => days[l.day]!.stretch)) return false;
+    let left = s.minutes;
+    const pieces: [number, number][] = [];
+    for (const l of usable(w).sort((a, b) => b.hardCap - b.used - (a.hardCap - a.used) || a.day - b.day)) {
+      let m = Math.min(l.hardCap - l.used, left);
+      if (left - m > 0 && left - m < c.minSlice) m = left - c.minSlice;
+      if (m < c.minSlice) break;
+      pieces.push([l.day, m]); left -= m;
+      if (!left) break;
+    }
+    if (left) return false;
+    pieces.forEach(([day, minutes], i) => put(w, { ...s, minutes }, day, stage, 'STRETCH_ACCEPTED', i));
+    return true;
+  };
+  // Stage D: up to the absolute limit, on all days it may use
+  for (const w of work) { pass(w, usable(w), 'hardCap', 'D', () => true); w.left = w.left.filter((s) => !split(w, s, 'D')); }
+
+  // Stage F: relief for what is still without a place (3.6)
+  const deferred: Entry[] = [], gaveWay = new Map<string, string>();
+  const slip = (w: Work, minutes: number, not = -1) => loads.slice(w.finishDay + 1, w.finishDay + 1 + c.maxSlipDays).find((l) => l.day !== not && l.used + minutes <= l.loadCap);
+  const move = (e: Entry, day: number, reason: Reason, by: string) => { if (e.day === 0) gaveWay.set(e.itemId, by); loads[e.day]!.used -= e.minutes; loads[day]!.used += e.minutes; Object.assign(e, { day, stage: 'F', reason }); };
+  const relieve = (w: Work, s: Slice) => {
+    const free = best(usable(w), s.minutes, 'hardCap');
+    if (free) return !!put(w, s, free.day, 'F');
+    if (split(w, s, 'F')) return true;
+    if (w.tier === 3) { const l = slip(w, s.minutes); if (l) deferred.push(put(w, s, l.day, 'F', 'OVERFLOW_DEFERRED')); return !!l; }
+    const inside = (day: number) => day >= w.first && day <= w.finishDay, others = placed.filter((e) => !fixedByUser.has(e) && e.itemId !== w.item.id && inside(e.day) && loads[e.day]!.used - e.minutes + s.minutes <= loads[e.day]!.hardCap)
+      .map((e) => ({ e, v: byId.get(e.itemId)! })).sort((a, b) => b.v.tier - a.v.tier || a.v.score - b.v.score || text(b.e.itemId, a.e.itemId) || b.e.ordinal - a.e.ordinal);
+    for (const { e, v } of others.filter((o) => o.v.tier < 3)) { // the harmless swap: nothing becomes late
+      const to = best(usable(v).filter((l) => !inside(l.day)), e.minutes, 'hardCap'), day = e.day;
+      if (to) { move(e, to.day, 'NEW_HIGHER_PRIORITY', w.item.id); return !!put(w, s, day, 'F'); }
+    }
+    for (const { e, v } of others.filter((o) => o.v.tier === 3)) {
+      const to = slip(v, e.minutes, e.day), day = e.day;
+      if (to) { move(e, to.day, 'OVERFLOW_DEFERRED', w.item.id); if (!deferred.includes(e)) deferred.push(e); return !!put(w, s, day, 'F'); }
+    }
+    return false;
+  };
+  for (let again = true; again;) { again = false; for (const w of work) w.left = w.left.filter((s) => { const ok = relieve(w, s); again ||= ok; return !ok; }); }
+
+  // 3.7: a part goes back to the day it had before, if that makes no day clearly fuller
+  const before = new Map(previous?.map((e) => [keyOf(e), e])), stayed = new Set<string>();
+  for (const e of placed) {
+    const p = before.get(keyOf(e)), w = byId.get(e.itemId);
+    if (!p || !w || p.day === e.day || e.piece !== undefined || fixedByUser.has(e) || p.day < (e.kind === 'revision' ? w.revStart : w.first) || p.day > (e.kind === 'work' ? Math.min(w.finishDay, w.revStart - 1) : w.finishDay)) continue;
+    const to = loads[p.day]!, from = loads[e.day]!, a = to.used + e.minutes, b = from.used - e.minutes;
+    if (a > to.loadCap || (a * from.loadCap - b * to.loadCap) * 20 > to.loadCap * from.loadCap) continue;
+    if (e.day === 0) stayed.add(e.itemId);
+    from.used = b; to.used = a; e.day = p.day; e.reason = '';
   }
 
-  const count = new Map<string, number>();
-  for (const e of placed.sort((a, b) => a.day - b.day)) { e.ordinal = count.get(e.itemId) ?? 0; count.set(e.itemId, e.ordinal + 1); }
-  const entries = days.flatMap((d) => finishTimes(d, placed.filter((e) => e.day === d.day), items, c));
-  const overflow = work.filter((w) => w.left.length).map((w) => ({ itemId: w.item.id, minutes: sum(w.left) }));
-  return { entries, overflow, loads, risks: Object.fromEntries(work.map(({ item, left }) => {
+  // 3.11 the reasons
+  const count = (l: Placed[], id: string) => l.filter((e) => e.itemId === id).length;
+  for (const e of placed) {
+    if (e.reason) continue;
+    const p = before.get(keyOf(e)), w = byId.get(e.itemId)!, missed = !!w.item.missedMin7d;
+    e.reason = p?.day === e.day ? p.reason ?? (e.stage === 'A' ? 'GUARANTEE_SLICE' : 'BALANCING')
+      : !p ? (previous && missed && count(placed, e.itemId) > count(previous, e.itemId) ? 'TASK_MISSED' : e.stage === 'A' ? 'GUARANTEE_SLICE' : 'BALANCING')
+      : missed ? 'TASK_MISSED' : p.day > w.finishDay ? 'DEADLINE_CHANGED' : loads[p.day] && loads[p.day]!.used + e.minutes > loads[p.day]!.loadCap ? 'CAPACITY_REDUCED' : 'BALANCING';
+  }
+
+  const short = work.filter((w) => w.left.length), overflow = short.map((w) => ({ itemId: w.item.id, minutes: sum(w.left.map((s) => s.minutes)), ...(w.item.parts && w.left.some((s) => usable(w).every((l) => s.minutes > l.hardCap)) && { note: 'PART_TOO_LARGE' as const }) }));
+  const overload = short.length && report ? { ...stretch(input, loads, short, sum(overflow.map((o) => o.minutes))), shortfallMin: sum(overflow.map((o) => o.minutes)), allDeadlines: short.every((w) => w.tier < 3), deferred } : null;
+
+  // The finished day: what fits today, before the goals take what is left over
+  const held = new Map<string, number>(), today = placed.filter((e) => e.day === 0), workToday = loads[0]?.used ?? 0;
+  for (const e of today) held.set(e.itemId, (held.get(e.itemId) ?? 0) + e.minutes);
+
+  // Stage G: goals only take what is left over
+  const goals = items.filter((i) => i.kind === 'goal').sort((a, b) => a.categoryRank - b.categoryRank || text(a.id, b.id)), extra: Entry[] = [];
+  for (const l of loads.slice(0, c.goalHorizonDays)) for (const g of goals) {
+    if (l.loadCap - l.used < c.goalMin) break;
+    l.used += c.goalMin;
+    extra.push({ itemId: g.id, day: l.day, kind: 'goal', ordinal: l.day, minutes: c.goalMin, finishBy: null, stage: 'G', reason: 'BALANCING' });
+  }
+  for (const d of days) for (const e of d.events) extra.push({ itemId: e.id, day: d.day, kind: 'event', ordinal: 0, minutes: 0, finishBy: null, stage: 'E', reason: 'IS_EVENT' });
+  const entries = days.flatMap((d) => [...finishTimes(d, placed.filter((e) => e.day === d.day), items, c), ...extra.filter((e) => e.day === d.day)]);
+
+  // 3.13: every open item without a part today, with the first reason that fits
+  const big = [...held].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => id), blockers = [...new Set(entries.filter((e) => e.day === 0 && big.includes(e.itemId)).map((e) => e.itemId))];
+  const notToday = work.filter((w) => !held.has(w.item.id)).map((w): NotToday => {
+    const id = w.item.id, mine = placed.filter((e) => e.itemId === id).sort((a, b) => a.day - b.day), head = mine[0], shortest = Math.min(...mine.filter((e) => !fixedByUser.has(e)).map((e) => e.minutes)), say = (code: NotToday['code'], blockedBy: string[] = []) => ({ itemId: id, code, nextDay: head?.day ?? null, blockedBy });
+    if (!head) return say('NO_ROOM', blockers);
+    if (fixedByUser.has(head)) return say('PINNED');
+    if (gaveWay.has(id)) return say('MADE_ROOM', [gaveWay.get(id)!]);
+    if (stayed.has(id)) return say('STAYED');
+    if (head.kind === 'revision') return say('REVISION');
+    return workToday + shortest > (loads[0]?.loadCap ?? 0) ? say('FULL', blockers) : say('EMPTIER_DAY');
+  });
+
+  const risks = Object.fromEntries(work.map(({ item, left }) => {
     const mine = entries.filter((e) => e.itemId === item.id), slack = item.deadlineDay - Math.max(-1, ...mine.map((e) => e.day));
-    return [item.id, left.length || item.deadlineDay < 0 || mine.some((e) => e.unreachable) ? 3 : slack <= 0 || item.missedMin7d ? 2 : slack === 1 ? 1 : 0];
-  })) };
+    return [item.id, left.length || item.deadlineDay < 0 || mine.some((e) => e.unreachable) ? 3 : slack <= 0 || item.missedMin7d ? 2 : slack === 1 ? 1 : 0] as const;
+  }));
+  return { entries, overflow, loads, risks, overload, notToday };
+}
+
+/** 3.10: which days would have to be longer? It is only called enough after a trial run has proved it. */
+function stretch(input: PlanInput, loads: Load[], short: { first: number; finishDay: number }[], shortfall: number) {
+  const { days, config: c } = input, full = (l: Load) => (l.hardCap ? [l.used, l.hardCap] as const : [1, 1] as const);
+  const candidates = loads.filter((l) => short.some((w) => l.day >= w.first && l.day <= w.finishDay)).sort((a, b) => { const [x, y] = full(a), [u, v] = full(b); return x * v - u * y || a.day - b.day; });
+  const more = new Map<number, number>();
+  const add = (missing: number) => {
+    let left = missing;
+    for (const { day } of candidates) {
+      const had = more.get(day) ?? 0, extra = Math.min(c.stretchMax - days[day]!.stretch - had, Math.ceil(left / c.stretchStep) * c.stretchStep);
+      if (left <= 0 || extra <= 0) continue;
+      more.set(day, had + extra); left -= extra;
+    }
+    return left < missing ? left : null; // null: no day can take more
+  };
+  const list = () => candidates.flatMap(({ day }) => (more.has(day) ? [{ day, extra: more.get(day)! }] : []));
+  const uncovered = add(shortfall), first = list();
+  if (uncovered !== null && uncovered <= 0) for (let trial = 0; trial < 3; trial++) {
+    const { overflow } = solve({ ...input, days: days.map((d) => ({ ...d, stretch: d.stretch + (more.get(d.day) ?? 0) })) }, false);
+    if (!overflow.length) return { stretchPlan: list(), stretchSufficient: true };
+    if (add(sum(overflow.map((o) => o.minutes))) === null) break;
+  }
+  return { stretchPlan: first, stretchSufficient: false };
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isTimeZone } from './time.ts';
+import { addDays, clock, dayWords, isTimeZone, mins, wall } from './time.ts';
 
 /** What is seen in the window, see docs/design/design-system.md, section 3. */
 export const SCENES = {
@@ -12,34 +12,86 @@ const scene = z.enum(Object.keys(SCENES) as [Scene, ...Scene[]]);
 const title = z.string().trim().min(1).max(200), day = z.iso.date(), time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), when = z.iso.datetime();
 export const minuteOf = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3);
 
+export const KINDS = ['exam', 'deadline', 'task'] as const;
 /** One thing, the way the user says it: with days and times on the wall. */
 export const NewItem = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('work'), title, scene, minutes: z.int().min(5).max(6000).multipleOf(5), day, time: time.optional() }),
+  /** exam: study before it, with revision at the end. deadline: must be done by then. task: may wait a little when there is no room. */
+  z.strictObject({ type: z.literal('work'), kind: z.enum(KINDS).optional(), title, scene, minutes: z.int().min(5).max(6000).multipleOf(5), day, time: time.optional() }),
   z.strictObject({ type: z.literal('event'), title, scene, day }),
   z.strictObject({ type: z.literal('fixed'), title, scene, day, from: time, to: time }),
+  z.strictObject({ type: z.literal('goal'), title, scene }),
 ]);
+
+/** Life changes: less time for some days (and slowly back to normal), away for a part of a day, or a longer day. The reason is never asked. */
+export const DayChange = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('less'), from: day, to: day, percent: z.int().min(0).max(90), ease: z.int().min(0).max(5) }),
+  z.strictObject({ kind: z.literal('away'), day, from: time, to: time }),
+  z.strictObject({ kind: z.literal('longer'), day, minutes: z.int().min(30).max(90).multipleOf(30) }),
+]);
+export type DayChange = z.infer<typeof DayChange>;
 export type NewItem = z.infer<typeof NewItem>;
 
 // ---------- changes. Nothing else may change what belongs to the user. ----------
 export const Op = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('item.create'), item: NewItem }),
+  z.strictObject({ op: z.literal('item.update'), id: z.uuid(), item: NewItem }),
+  z.strictObject({ op: z.literal('item.progress'), id: z.uuid(), percent: z.int().min(0).max(100).multipleOf(5) }),
   z.strictObject({ op: z.literal('item.archive'), id: z.uuid() }),
   z.strictObject({ op: z.literal('entry.done'), id: z.uuid(), done: z.boolean() }),
+  /** The user puts a part on a day, and it stays there. No day: the planner decides again. */
+  z.strictObject({ op: z.literal('entry.move'), id: z.uuid(), day: day.nullable() }),
+  z.strictObject({ op: z.literal('day.change'), change: DayChange }),
+  z.strictObject({ op: z.literal('day.back'), id: z.uuid() }),
   z.strictObject({ op: z.literal('settings.update'), timezone: z.string().max(60).refine(isTimeZone) }),
 ]);
 export type Op = z.infer<typeof Op>;
 /** The way back. Made from what was there before, never sent by anybody. */
-export type InverseOp = Exclude<Op, { op: 'item.create' }> | { op: 'item.restore'; id: string; status: 'open' | 'done' };
-export const NewChange = z.strictObject({ ops: z.array(Op).min(1).max(20) });
+export type InverseOp = Extract<Op, { op: 'item.archive' | 'entry.done' | 'day.back' | 'settings.update' }> | { op: 'item.restore'; id: string; status: 'open' | 'done' }
+  | { op: 'item.put' | 'entry.put' | 'day.put'; id: string; row: Record<string, unknown> };
+/** `yes` is the number of the plan the user saw when they agreed. It counts for no other plan. */
+export const NewChange = z.strictObject({ ops: z.array(Op).min(1).max(20), yes: z.int().optional() });
 
 // ---------- the plan as the app sees it ----------
 /** `day` is the waking day it belongs to. */
-export const Item = z.object({ id: z.uuid(), type: z.enum(['work', 'event', 'fixed']), title: z.string(), scene, day, at: when.nullable(), end: when.nullable(), minutes: z.int().nullable(), left: z.int().nullable() });
+export const Item = z.object({ id: z.uuid(), type: z.enum(['work', 'event', 'fixed', 'goal']), kind: z.enum(KINDS).nullable(), /** 0 fine, 1 one day left, 2 tight, 3 does not fit */ risk: z.int(), title: z.string(), scene, day, at: when.nullable(), end: when.nullable(), minutes: z.int().nullable(), left: z.int().nullable() });
 export type Item = z.infer<typeof Item>;
 /** `by` is empty when it should be done as soon as possible. */
-export const Entry = z.object({ id: z.uuid(), itemId: z.uuid(), day, minutes: z.int(), by: when.nullable(), done: z.boolean(), part: z.int(), parts: z.int() });
+export const Entry = z.object({ id: z.uuid(), itemId: z.uuid(), day, minutes: z.int(), by: when.nullable(), done: z.boolean(), part: z.int(), parts: z.int(), kind: z.enum(['work', 'revision', 'goal']), pinned: z.boolean(), reason: z.string() });
 export type Entry = z.infer<typeof Entry>;
-export const Plan = z.object({ day, /** The limit of today, with what is already done. */ capacity: z.int(), items: z.array(Item), entries: z.array(Entry), overflow: z.array(z.object({ itemId: z.uuid(), minutes: z.int() })) });
+export const Plan = z.object({
+  day, seq: z.int(), /** The limit of today, with what is already done. */ capacity: z.int(), items: z.array(Item), entries: z.array(Entry), overflow: z.array(z.object({ itemId: z.uuid(), minutes: z.int() })),
+  /** Why something open is not on today. `day`: when it begins. `by`: what has the room instead. */
+  notToday: z.array(z.object({ itemId: z.uuid(), code: z.string(), day: day.nullable(), by: z.array(z.uuid()) })),
+  /** Too much: longer days that would help, and if they are enough. `choose`: only things with a hard end are left. */
+  overload: z.object({ days: z.array(z.object({ day, minutes: z.int() })), enough: z.boolean(), choose: z.boolean() }).nullable(),
+  changes: z.array(z.object({ id: z.uuid(), change: DayChange })), /** Not done on the days before, and planned again */ missed: z.array(z.uuid()), /** Everything is done early: this part could come today */ offer: z.uuid().nullable(),
+});
 export type Plan = z.infer<typeof Plan>;
 export const Changed = z.object({ id: z.uuid(), summary: z.string(), plan: Plan });
 export type Changed = z.infer<typeof Changed>;
+/** Too big to happen without a yes. Nothing was changed yet. */
+export const Proposal = z.object({ ask: z.string(), seq: z.int() });
+export type Proposal = z.infer<typeof Proposal>;
+
+// ---------- the planner's reasons, in words ----------
+export const names = (l: string[]) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
+const WHY: Record<string, string> = {
+  GUARANTEE_SLICE: 'A part comes early, so it is never forgotten.', BALANCING: 'This day has the most room for it.', OVERFLOW_DEFERRED: 'It made room for something that cannot wait.', NEW_HIGHER_PRIORITY: 'Something more urgent needed its place.',
+  STRETCH_ACCEPTED: 'It uses the longer day you agreed to.', TASK_MISSED: 'It was not done before, so it is planned again.', CAPACITY_REDUCED: 'The day it had before has less room now.', DEADLINE_CHANGED: 'It has to be finished earlier now.', PULLED_FORWARD: 'You took it early.', PINNED: 'You put it here, so it stays here.',
+};
+export const why = (e: Entry) => (e.pinned && e.reason !== 'PULLED_FORWARD' ? WHY['PINNED']! : e.kind === 'goal' ? 'Only when there is time left.' : e.kind === 'revision' ? 'Revision, close to the end.' : WHY[e.reason] ?? '');
+export function whyNotToday(x: Plan['notToday'][number], p: Plan) {
+  const by = names(x.by.flatMap((id) => p.items.find((i) => i.id === id)?.title ?? [])), on = x.day ? dayWords(x.day, p.day) : '';
+  return ({
+    NO_ROOM: 'There is no room for it before its end.', PINNED: `You put it ${on}.`, MADE_ROOM: `It made room today for ${by || 'something more urgent'}.`, STAYED: `It already had its place ${on}.`, REVISION: `Its revision begins ${on}.`,
+    FULL: by ? `Today is full with ${by}.` : 'Today has no room left.', EMPTIER_DAY: `There is more room ${on}.`,
+  } as Record<string, string>)[x.code] ?? '';
+}
+export function changeWords(c: DayChange, today: string) {
+  const on = (day: string) => dayWords(day, today), at = (t: string) => clock(minuteOf(t));
+  if (c.kind === 'away') return `You are away ${on(c.day)}, ${at(c.from)} to ${at(c.to)}.`;
+  if (c.kind === 'longer') return `Your day is ${mins(c.minutes)} longer ${on(c.day)}.`;
+  const days = c.from === c.to ? on(c.from) : `${on(c.from)} until ${on(c.to)}`, then = c.ease ? ` After that it gets more again, slowly, until ${on(addDays(c.to, c.ease + 1))}.` : '';
+  return `${c.percent ? `I plan only ${c.percent}% of your time ${days}` : `I plan nothing ${days}`}.${then}`;
+}
+export const clockIn = (iso: string, tz: string) => clock(wall(new Date(iso), tz).minute);

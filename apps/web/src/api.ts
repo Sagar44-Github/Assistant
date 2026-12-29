@@ -1,4 +1,4 @@
-import { Changed, Device, Health, Me, type NewDevice, type Op, Plan, Problem, TestReminder } from '@app/domain';
+import { Changed, Device, Health, Me, type NewDevice, type Op, Plan, Proposal, Problem, TestReminder } from '@app/domain';
 import { z } from 'zod';
 
 /** `code` is one of the codes in @app/domain, or OFFLINE when nobody answered. */
@@ -23,7 +23,7 @@ export const api = {
   me: async () => Me.parse(await call('GET', '/me')),
   plan: async () => Plan.parse(await call('GET', '/plan')),
   /** The same key sent twice counts once. */
-  change: async (ops: Op[], key: string) => Changed.parse(await call('POST', '/changesets', { ops }, { 'idempotency-key': key })),
+  change: async (ops: Op[], key: string, yes?: number) => z.union([Changed, Proposal]).parse(await call('POST', '/changesets', { ops, yes }, { 'idempotency-key': key })),
   undo: async (id: string) => Changed.parse(await call('POST', '/undo', { id })),
   health: async () => Health.parse(await call('GET', '/health')),
   devices: async () => z.array(Device).parse(await call('GET', '/devices')),

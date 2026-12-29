@@ -84,7 +84,7 @@ export async function buildApp({ config, db, identity, google, changes, notifica
     });
     // ---------- the plan, and the only two ways to change it ----------
     v1.get('/plan', (req) => changes.plan(me(req).userId));
-    v1.post('/changesets', async (req) => changes.apply(me(req).userId, read(z.uuid(), req.headers['idempotency-key']), read(NewChange, req.body).ops));
+    v1.post('/changesets', async (req) => { const { ops, yes } = read(NewChange, req.body); return changes.apply(me(req).userId, read(z.uuid(), req.headers['idempotency-key']), ops, yes); });
     v1.post('/undo', async (req) => changes.undo(me(req).userId, read(id, req.body).id));
     v1.get('/devices', (req) => notifications.devices(me(req).userId));
     v1.post('/devices', few, async (req, reply) => reply.code(201).send(await notifications.addDevice(me(req).userId, read(NewDevice, req.body))));

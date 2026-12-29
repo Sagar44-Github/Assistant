@@ -1,6 +1,6 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { devices, eq, notifications, planEntries, users } from '@app/db';
-import type { NewItem, Op, Plan } from '@app/domain';
+import type { Changed, NewItem, Op, Plan, Proposal } from '@app/domain';
 import { fakeClock, testDatabase } from '@app/testkit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createChanges, createNotifications } from './index.ts';
@@ -21,13 +21,15 @@ async function person({ start = '2026-12-29T08:00:00Z', timezone = 'UTC' } = {})
     await tx.insert(devices).values({ id: randomUUIDv7(), userId: id, label: 'x', pushEndpoint: `https://fcm.googleapis.com/${id}`, pushKeys: seal(dataKey, '{}', id) });
   });
   const bell = createNotifications({ db: t.db, now: clock.now, dataKey, push: async (to, message) => { if (to.endpoint.endsWith(id)) pushed.push((JSON.parse(message) as { title: string }).title); return 'sent'; } });
-  const send = (...ops: Op[]) => changes.apply(id, randomUUIDv7(), ops), reminders = (status: 'pending' | 'cancelled') => t.db.asUser(id, (tx) => tx.select({ at: notifications.scheduledFor, payload: notifications.payload }).from(notifications).where(eq(notifications.status, status)));
+  /** Sends it, and says yes when it is asked. */
+  const ask = (ops: Op[], yes?: number) => changes.apply(id, randomUUIDv7(), ops, yes), send = async (...ops: Op[]) => { const r = await ask(ops); return ('ask' in r ? await ask(ops, r.seq) : r) as Changed; };
+  const reminders = (status: 'pending' | 'cancelled') => t.db.asUser(id, (tx) => tx.select({ at: notifications.scheduledFor, payload: notifications.payload }).from(notifications).where(eq(notifications.status, status)));
   return {
-    id, clock, changes, pushed, send, reminders, plan: () => changes.plan(id), undo: (c: { id: string }) => changes.undo(id, c.id),
+    id, clock, changes, pushed, send, ask, reminders, plan: () => changes.plan(id), undo: (c: { id: string }) => changes.undo(id, c.id),
     add: (item: NewItem) => send({ op: 'item.create', item }), tick: (p: Plan, title: string, done = true) => { const i = p.items.find((x) => x.title === title)!; return send({ op: 'entry.done', id: p.entries.find((e) => e.itemId === i.id && e.day === p.day)!.id, done }); },
     minute: async () => { await changes.followDays(); await bell.dispatchDue(); },
     /** Everything this person has and sees */
-    all: async () => ({ plan: await changes.plan(id), waiting: (await reminders('pending')).map((r) => JSON.stringify(r)).sort(), ...await t.db.asUser(id, async (tx) => ({ zone: (await tx.select({ tz: users.timezone }).from(users))[0], missed: await tx.select({ id: planEntries.id }).from(planEntries).where(eq(planEntries.status, 'missed')) })) }),
+    all: async () => ({ plan: { ...(await changes.plan(id)), seq: 0 }, waiting: (await reminders('pending')).map((r) => JSON.stringify(r)).sort(), ...await t.db.asUser(id, async (tx) => ({ zone: (await tx.select({ tz: users.timezone }).from(users))[0], missed: await tx.select({ id: planEntries.id }).from(planEntries).where(eq(planEntries.status, 'missed')) })) }),
   };
 }
 
@@ -94,9 +96,10 @@ describe('ticking', () => {
     expect(after.entries.filter((e) => e.itemId === report.id && e.day === after.day)).toMatchObject([{ done: true, part: 1, parts: 5 }]);
     expect(after.entries.filter((e) => e.itemId === report.id && !e.done).reduce((s, e) => s + e.minutes, 0)).toBe(480);
   });
-  it('says so when the plan was made new in the meantime', async () => {
+  it('from a screen that is a little old still finds its part, but never counts twice', async () => {
     const u = await person(), { plan } = await u.add(work('Essay', '2026-12-29', 60));
     await u.add(work('Gift', '2026-12-29', 30));
+    await u.tick(plan, 'Essay');
     await expect(u.tick(plan, 'Essay')).rejects.toMatchObject({ code: 'CHANGED_MEANWHILE' });
   });
 });
@@ -120,6 +123,13 @@ describe('taking back', () => {
     ['taking a tick away', (p) => [{ op: 'entry.done', id: entry(p, 'Report'), done: false }]],
     ['another time zone', () => [{ op: 'settings.update', timezone: 'Asia/Kolkata' }]],
     ['several at once', (p) => [{ op: 'entry.done', id: entry(p, 'Essay'), done: true }, { op: 'item.archive', id: id(p, 'Essay') }, { op: 'item.create', item: work('Gift', '2026-12-30', 45) }]],
+    ['a new estimate and another day', (p) => [{ op: 'item.update', id: id(p, 'Report'), item: work('Report', '2027-01-02', 300) }]],
+    ['work that turns out to be an event', (p) => [{ op: 'item.update', id: id(p, 'Essay'), item: { type: 'event', title: 'Essay', scene: 'desk', day: '2027-01-03' } }]],
+    ['a part of the work', (p) => [{ op: 'item.progress', id: id(p, 'Report'), percent: 60 }]],
+    ['moving a part', (p) => [{ op: 'entry.move', id: p.entries.find((e) => e.itemId === id(p, 'Report') && !e.done)!.id, day: '2027-01-04' }]],
+    ['a sick day', () => [{ op: 'day.change', change: { kind: 'less', from: '2026-12-29', to: '2026-12-30', percent: 0, ease: 2 } }]],
+    ['going out', () => [{ op: 'day.change', change: { kind: 'away', day: '2026-12-29', from: '12:00', to: '23:00' } }]],
+    ['a goal', () => [{ op: 'item.create', item: { type: 'goal', title: 'Guitar', scene: 'music' } }]],
   ])('%s leaves everything exactly as before', async (_name, ops) => {
     const u = await busy(), before = await u.all(), c = await u.send(...ops(before.plan));
     expect(await u.all()).not.toEqual(before);
@@ -146,7 +156,7 @@ describe('taking back', () => {
 describe('twice and at once', () => {
   it('the same change sent twice happens once', async () => {
     const u = await person(), key = randomUUIDv7(), op: Op = { op: 'item.create', item: work('Essay', '2026-12-29', 60) };
-    const [a, b] = await Promise.all([u.changes.apply(u.id, key, [op]), u.changes.apply(u.id, key, [op])]);
+    const [a, b] = (await Promise.all([u.changes.apply(u.id, key, [op]), u.changes.apply(u.id, key, [op])])) as [Changed, Changed];
     expect(a.id).toBe(b.id);
     expect((await u.plan()).items).toHaveLength(1);
     await expect(u.changes.apply(u.id, key, [{ op: 'item.create', item: work('Other', '2026-12-29', 60) }])).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
@@ -178,5 +188,75 @@ describe('the day', () => {
   it('late in the evening nothing more is put into today', async () => {
     const u = await person({ start: '2026-12-29T23:30:00Z' }), r = await u.add(work('Report', '2027-01-04', 60));
     expect(r.plan).toMatchObject({ day: '2026-12-29', capacity: 0, entries: [{ day: '2026-12-30' }] });
+  });
+});
+
+describe('when life changes', () => {
+  const minutes = (p: Plan, day: string) => p.entries.filter((e) => e.day === day && e.kind !== 'goal').reduce((s, e) => s + e.minutes, 0);
+  it('asks before something big, and changes nothing until then', async () => {
+    const u = await person(), { plan } = await u.add(work('Essay', '2026-12-29', 60)), op: Op = { op: 'item.archive', id: plan.items[0]!.id }, r = (await u.ask([op])) as Proposal;
+    expect(r.ask).toBe('Essay is deleted.');
+    expect((await u.plan()).items).toHaveLength(1);
+    await u.add({ type: 'goal', title: 'Guitar', scene: 'music' });
+    expect(await u.ask([op], r.seq)).toHaveProperty('ask'); // the plan is another one now, so the old yes does not count
+  });
+  it('a clash is never booked silently', async () => {
+    const u = await person();
+    await u.add({ type: 'fixed', title: 'Dentist', scene: 'quiet', day: '2026-12-30', from: '15:00', to: '16:00' });
+    expect(await u.ask([{ op: 'item.create', item: { type: 'fixed', title: 'Class', scene: 'board', day: '2026-12-30', from: '15:30', to: '17:00' } }])).toMatchObject({ ask: expect.stringContaining('at the same time as Dentist') });
+  });
+  it('a sick day is empty, the days after it get fuller slowly, and it says what moved', async () => {
+    const u = await person(), { plan } = await u.add(work('Essay', '2027-01-08', 300));
+    expect(minutes(plan, '2026-12-29')).toBeGreaterThan(0);
+    const r = await u.send({ op: 'day.change', change: { kind: 'less', from: '2026-12-29', to: '2026-12-29', percent: 0, ease: 1 } });
+    expect(minutes(r.plan, '2026-12-29')).toBe(0);
+    expect(minutes(r.plan, '2026-12-29') + r.plan.entries.reduce((s, e) => s + e.minutes, 0)).toBe(300);
+    expect(plain(r.summary)).toMatch(/^I plan nothing today\. .*Because of that, Essay moves to/);
+  });
+  it('a part that was put on a day stays there, also when everything else changes', async () => {
+    const u = await person(), { plan } = await u.add(work('Essay', '2027-01-08', 300)), part = plan.entries[0]!, moved = await u.send({ op: 'entry.move', id: part.id, day: '2027-01-06' });
+    expect(moved.plan.entries.find((e) => e.id === part.id)).toMatchObject({ day: '2027-01-06', pinned: true });
+    const r = await u.add(work('Report', '2027-01-06', 900));
+    expect(r.plan.entries.find((e) => e.id === part.id)).toMatchObject({ day: '2027-01-06', minutes: part.minutes });
+    await expect(u.send({ op: 'entry.move', id: part.id, day: '2027-01-09' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+  it('a part of the work done means only the rest is planned', async () => {
+    const u = await person(), { plan } = await u.add(work('Chemistry', '2027-01-08', 300)), r = await u.send({ op: 'item.progress', id: plan.items[0]!.id, percent: 40 });
+    expect(plain(r.summary)).toBe('Chemistry is 40% done, 3 h to go.');
+    expect(r.plan.entries.reduce((s, e) => s + e.minutes, 0)).toBe(180);
+  });
+  it('finished early: the next part is offered, and comes only when it is taken', async () => {
+    const u = await person(), { plan } = await u.add(work('Essay', '2027-01-08', 300)), r = await u.tick(plan, 'Essay');
+    expect(r.plan.offer).toBe(r.plan.entries.find((e) => !e.done)!.id);
+    expect((await u.send({ op: 'entry.move', id: r.plan.offer!, day: r.plan.day })).plan.entries.filter((e) => e.day === r.plan.day && !e.done)).toHaveLength(1);
+  });
+  it('says what was not done after days without the app, and plans it again', async () => {
+    const u = await person(); await u.add(work('Essay', '2027-01-08', 300));
+    u.clock.add({ days: 3 });
+    const p = await u.plan();
+    expect(p.missed).toEqual([p.items[0]!.id]);
+    expect(p.entries.reduce((s, e) => s + e.minutes, 0)).toBe(300);
+  });
+  it('when it does not fit, the longer days it asks for are really enough', async () => {
+    const u = await person(); let p = (await u.add(work('Essay', '2026-12-31', 1700))).plan;
+    expect(p.overload).toMatchObject({ enough: true });
+    p = (await u.send(...p.overload!.days.map((d): Op => ({ op: 'day.change', change: { kind: 'longer', ...d } })))).plan;
+    expect(p.overflow).toEqual([]);
+  });
+  it('any change and its undo give back exactly the same plan, in a random life', async () => {
+    const u = await person(); await u.add(work('First', '2027-01-20', 120)); let seed = 11;
+    const any = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n; }, day = (n: number) => `2027-01-${String(1 + any(n)).padStart(2, '0')}`;
+    for (let i = 0; i < 30; i++) {
+      const before = await u.all(), p = before.plan, item = p.items[any(p.items.length || 1)], part = p.entries.filter((e) => !e.done && e.kind !== 'goal')[any(3)];
+      const ops: (Op | undefined)[] = [
+        { op: 'item.create', item: { type: 'work', title: `Thing ${i}`, scene: 'desk', day: day(20), minutes: 30 * (1 + any(12)), kind: (['exam', 'deadline', 'task'] as const)[any(3)]! } }, { op: 'day.change', change: { kind: 'less', from: day(9), to: '2027-01-10', percent: 10 * any(9), ease: any(4) } },
+        item && { op: 'item.archive', id: item.id }, item?.type === 'work' ? { op: 'item.progress', id: item.id, percent: 10 * any(10) } : undefined, part && { op: 'entry.done', id: part.id, done: true }, part && { op: 'entry.move', id: part.id, day: '2027-01-01' }, { op: 'item.create', item: work(`More ${i}`, day(20), 240) },
+      ];
+      const op = ops[any(ops.length)] ?? ops[0]!, c = await u.send(op).catch(() => null); // a part cannot move behind its end
+      if (!c) continue;
+      await u.undo(c);
+      expect(await u.all(), `step ${i}: ${op.op}`).toEqual(before);
+      await u.send(op).catch(() => null);
+    }
   });
 });

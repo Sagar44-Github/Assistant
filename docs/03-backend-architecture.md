@@ -191,7 +191,7 @@ The application connects as a role without the right to bypass RLS. A separate m
 | --- | --- | --- |
 | routine\_blocks | id, user\_id, day\_type, kind (sleep, meal, gym, commute, other), label, start\_time, end\_time, movable, active | Sleep may cross midnight. Other kinds require start before end. |
 | day\_type\_rules | user\_id, dow (0 to 6), day\_type | pk(user\_id, dow) |
-| routine\_exceptions | id, user\_id, kind (low\_capacity, holiday, exam\_week), start\_date, end\_date, start\_time, end\_time (both empty for whole days), capacity\_multiplier, ease\_in\_days, change\_set\_id | check(end\_date >= start\_date), index(user\_id, start\_date) |
+| day\_changes | id, user\_id, change (JSON: `less` with days, percent and ease-in days, `away` with a day and two times, `longer` with a day and minutes), until | When life changes. One table for exceptions and stretch, built in Phase 3. The reason is never stored. |
 
 **Context**
 
@@ -455,6 +455,8 @@ Replans are triggered by change sets, the rollover job, the inbox commit, and th
 | file.attach, file.update | areaId, kind, label | file.detach, file.update with the old values | A detached file is really deleted after 7 days, so undo works |
 | decision.overload.resolve | choice, details | none | Records how an overload was resolved, for audit |
 | settings.update | patch | the old values |  |
+
+In the code, `routine.exception.add` and `routine.stretch.add` are one operation, `day.change`, and its opposite is `day.back`. A change that needs a yes is tried out and taken back completely. The answer is a proposal with the number of the plan. The same request with that number as `yes` really does it, so no proposal is ever stored.
 
 Inverse operations are generated at apply time from the real before-state, never guessed from the payload.
 

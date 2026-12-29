@@ -1,18 +1,29 @@
 # Progress
 
-**Current phase: 2**
+**Current phase: 3**
 
 Claude: read this at the start of a session and update it after every finished slice. Newest entry on top. Keep entries short. Move anything older than the current phase into one summary line for its phase.
 
 ## Next step
 
-Phases 1 and 2 are built and tested on this computer. What is left of both needs the user: the accounts and the phone, steps 1 to 8 in `docs/08-free-setup.md`, section 3. Then slices 1.10 to 1.14, the exit gate of Phase 1, and the first point of the exit gate of Phase 2 (the loop on the phone). Without them the next thing to build is Phase 3, slice 3.1.
+The engine of Phase 3 is built and tested on this computer. To close it: the user types in a real week and says if the plan is sensible, then the two open rules of slice 3.10 and mutation testing. After that comes Phase 4, slice 4.1.
+
+Still open and needs the user: the accounts and the phone, steps 1 to 8 in `docs/08-free-setup.md`, section 3. Then slices 1.10 to 1.14 and the exit gates of Phases 1 and 2.
 
 ## Open questions for the user
 
 - Name of the app, and which phone it is tested on
 
 ## Log
+
+### Phase 3, slices 3.1 to 3.21 done, 3.10 partly (29 December 2026)
+
+- The planner is complete: exams with revision, tasks that may wait, goals, making room, longer days that are proved to be enough, parts that stay where the user put them, and a reason for everything. All 15 worked examples pass, none was changed.
+- New changes, each with its exact opposite: correct a thing, how much is done, move a part, less time, away, a longer day. Big ones ask first and say what moves. A random test makes a change, undoes it and compares everything.
+- To try it: "Something changed?" on Today, and the fields when a task is opened. Simple forms for now. The real pages come in Phase 4.
+- Found and fixed on the way: a reminder kept its old time when its part moved.
+- Not done: rules 6 and 10 of the property tests, mutation testing, the check by `planner-checker`. The user wants fast work with few tests, so ask before running long checks.
+- Until the Routine page (4.4) everybody has the same day, 7 AM to 11 PM. Classes can only be added one by one.
 
 ### Phase 2, slices 2.1 to 2.11 done (29 December 2026)
 

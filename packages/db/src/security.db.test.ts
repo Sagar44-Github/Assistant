@@ -1,7 +1,7 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { testDatabase } from '@app/testkit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { auditLog, authIdentities, changeSets, devices, items, notifications, planEntries, sessions, sql, userRuntime, users } from './index.ts';
+import { auditLog, authIdentities, changeSets, dayChanges, devices, items, notifications, planEntries, sessions, sql, userRuntime, users } from './index.ts';
 
 let t: Awaited<ReturnType<typeof testDatabase>>;
 beforeAll(async () => { t = await testDatabase(); });
@@ -61,8 +61,9 @@ describe('one user cannot reach another', () => {
     await tx.insert(planEntries).values({ ...row(), itemId: item.id, planDate: '2026-12-29', sliceIdx: 0, plannedMin: 5 });
     await tx.insert(userRuntime).values({ userId: id, planSeq: 1, planDay: '2026-12-29', capacityMin: 0, overflow: [], nextRolloverAt: now });
     await tx.insert(changeSets).values({ ...row(), proposedBy: 'ui', idempotencyKey: row().id, ops: [], inverseOps: [], summary: 'x', planSeqAfter: 1 });
+    await tx.insert(dayChanges).values({ ...row(), change: { kind: 'longer', day: '2026-12-29', minutes: 30 }, until: '2026-12-29' });
   });
-  const tables = ['audit_log', 'auth_identities', 'change_sets', 'devices', 'items', 'notifications', 'plan_entries', 'sessions', 'user_runtime', 'users'] as const;
+  const tables = ['audit_log', 'auth_identities', 'change_sets', 'day_changes', 'devices', 'items', 'notifications', 'plan_entries', 'sessions', 'user_runtime', 'users'] as const;
   const key = (name: string) => sql.raw(name === 'users' ? 'id' : 'user_id');
   beforeAll(async () => { await fill(a); await fill(b); });
 

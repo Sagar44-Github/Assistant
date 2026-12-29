@@ -1,47 +1,79 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { auditLog, changeSets, type Db, desc, eq, items, type Overflow, planEntries, sql, type Tx, users } from '@app/db';
-import { addDays, AppError, type Changed, clock, dayWords, type InverseOp, mins, minuteOf, moment, type NewItem, type Op, type Plan, wall } from '@app/domain';
-import { followTheDay, here, lock, type Now, picture, putBack, remind, replan, runtime, view } from './planning.ts';
+import { and, auditLog, changeSets, dayChanges, type Db, desc, eq, inArray, items, ne, type PlanBefore, planEntries, sql, type Tx, users } from '@app/db';
+import { addDays, AppError, type Changed, changeWords, clock, daysBetween, dayWords, type InverseOp, mins, minuteOf, moment, names, type NewItem, type Op, type Plan, type Proposal, wall } from '@app/domain';
+import { dayOf, followTheDay, here, lock, type Now, picture, putBack, remind, replan, runtime, view } from './planning.ts';
 
 // The only place that changes what belongs to the user. Each change knows its exact opposite, and one line says what happened.
 
 const FAR = 730, at = (d: Date, tz: string) => clock(wall(d, tz).minute);
-const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1), names = (l: string[]) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
+const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
-function newRow(i: NewItem, n: Now): typeof items.$inferInsert {
-  const row = { id: randomUUIDv7(), userId: n.userId, type: i.type, title: i.title, scene: i.scene, createdAt: n.at }, when = (t: string) => moment(i.day, minuteOf(t), n.tz);
+type ItemRow = typeof items.$inferSelect;
+const EMPTY = { kind: null, day: null, dueAt: null, startAt: null, endAt: null, effortMin: null, leftMin: null };
+/** `was`: the same thing before it was corrected. An end that is over already may stay as it is. */
+function newRow(i: NewItem, n: Now, was?: ItemRow): typeof items.$inferInsert {
+  const row = { ...EMPTY, id: was?.id ?? randomUUIDv7(), userId: n.userId, type: i.type, title: i.title, scene: i.scene, createdAt: was?.createdAt ?? n.at };
+  if (i.type === 'goal') return row;
+  const when = (t: string) => moment(i.day, minuteOf(t), n.tz), same = !!was && i.day === (was.day ?? wall((was.dueAt ?? was.startAt)!, n.tz).day);
   if (i.day > addDays(n.today, FAR)) throw new AppError('VALIDATION_FAILED', 'That is more than two years away.');
-  if (i.day < n.today) throw new AppError('VALIDATION_FAILED', 'That day is already over.');
+  if (i.day < n.today && !same) throw new AppError('VALIDATION_FAILED', 'That day is already over.');
   if (i.type === 'event') return { ...row, day: i.day };
   if (i.type === 'work') {
     const dueAt = i.time ? when(i.time) : null;
-    if (dueAt && dueAt <= n.at) throw new AppError('VALIDATION_FAILED', 'That time is already over.');
-    return { ...row, ...(dueAt ? { dueAt } : { day: i.day }), effortMin: i.minutes, leftMin: i.minutes };
+    if (dueAt && dueAt <= n.at && dueAt.getTime() !== was?.dueAt?.getTime()) throw new AppError('VALIDATION_FAILED', 'That time is already over.');
+    return { ...row, kind: i.kind ?? 'deadline', ...(dueAt ? { dueAt } : { day: i.day }), effortMin: i.minutes, leftMin: i.minutes };
   }
   if (i.from === i.to) throw new AppError('VALIDATION_FAILED', 'It starts and ends at the same time.');
   const endAt = i.to > i.from ? when(i.to) : moment(i.day, minuteOf(i.to) + 1440, n.tz); // until after midnight
-  if (endAt <= n.at) throw new AppError('VALIDATION_FAILED', 'That time is already over.');
+  if (endAt <= n.at && !same) throw new AppError('VALIDATION_FAILED', 'That time is already over.');
   return { ...row, startAt: when(i.from), endAt };
 }
 
 const itemOf = async (tx: Tx, id: string) => { const [i] = await tx.select().from(items).where(eq(items.id, id)); if (!i) throw new AppError('NOT_FOUND'); return i; };
 const meanwhile = () => new AppError('CHANGED_MEANWHILE', 'This changed in the meantime. Look again.');
 /** What it was about, so the summary can speak of it after the plan is made. */
-type Did = { back: InverseOp; id?: string; title?: string; words?: string };
+type Did = { back: InverseOp; id?: string; words?: string; /** It stands at the same time as these */ clash?: string[] };
+/** A row that was kept as text gets its real dates back. */
+const real = (row: Record<string, unknown>) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, k.endsWith('At') && typeof v === 'string' ? new Date(v) : v]));
+
+/** Two fixed things at once, or a fixed thing on the day of an event: never without a question (UND-6). */
+async function clashes(tx: Tx, n: Now, row: typeof items.$inferInsert) {
+  if (row.type !== 'fixed' && row.type !== 'event') return [];
+  const others = await tx.select().from(items).where(and(eq(items.status, 'open'), inArray(items.type, ['fixed', 'event']), ne(items.id, row.id))), mine = row as ItemRow;
+  return others.filter((o) => (o.type === 'fixed' && mine.type === 'fixed' ? o.startAt! < mine.endAt! && mine.startAt! < o.endAt! : o.type !== mine.type && dayOf(o, n) === dayOf(mine, n))).map((o) => o.title);
+}
 
 async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
   switch (op.op) {
     case 'item.create': {
       const row = newRow(op.item, n);
       await tx.insert(items).values(row);
-      return { back: { op: 'item.archive', id: row.id }, id: row.id, title: row.title };
+      return { back: { op: 'item.archive', id: row.id }, id: row.id, clash: await clashes(tx, n, row) };
     }
+    case 'item.update': {
+      const i = await itemOf(tx, op.id), row = newRow(op.item, n, i), { id } = i;
+      if (i.status === 'archived') throw meanwhile();
+      // what is done already counts, also when the estimate changes. Both numbers stay in the change set, so estimates can learn from it (EFF-3).
+      const leftMin = row.type === 'work' ? Math.max(0, row.effortMin! - (i.type === 'work' ? i.effortMin! - i.leftMin! : 0)) : null, over = leftMin === 0;
+      await tx.update(items).set({ ...row, leftMin, status: over ? 'done' : 'open', completedAt: over ? i.completedAt ?? n.at : null }).where(eq(items.id, id));
+      return { back: { op: 'item.put', id, row: i }, id, clash: await clashes(tx, n, row), ...(over && { words: `${row.title} is done.` }) };
+    }
+    case 'item.progress': {
+      const i = await itemOf(tx, op.id), { leftMin, status, completedAt } = i;
+      if (i.type !== 'work' || status === 'archived') throw meanwhile();
+      const left = Math.ceil((i.effortMin! * (100 - op.percent)) / 500) * 5, over = left === 0;
+      await tx.update(items).set({ leftMin: Math.min(left, i.effortMin!), status: over ? 'done' : 'open', completedAt: over ? n.at : null }).where(eq(items.id, i.id));
+      return { back: { op: 'item.put', id: i.id, row: { leftMin, status, completedAt } }, words: over ? `${i.title} is done.` : `${i.title} is ${op.percent}% done, ${mins(left)} to go.` };
+    }
+    case 'item.put':
+      await tx.update(items).set(real(op.row)).where(eq(items.id, op.id));
+      return { back: op };
     case 'item.archive': {
       const i = await itemOf(tx, op.id);
       if (i.status === 'archived') throw meanwhile();
       await tx.update(items).set({ status: 'archived' }).where(eq(items.id, i.id));
-      return { back: { op: 'item.restore', id: i.id, status: i.status }, title: i.title, words: `${i.title} is deleted.` };
+      return { back: { op: 'item.restore', id: i.id, status: i.status }, words: `${i.title} is deleted.` };
     }
     case 'item.restore':
       await tx.update(items).set({ status: op.status }).where(eq(items.id, op.id));
@@ -49,11 +81,45 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
     case 'entry.done': {
       const [e] = await tx.select().from(planEntries).where(eq(planEntries.id, op.id)), i = e && (await itemOf(tx, e.itemId));
       if (!e || !i || i.status === 'archived' || e.status !== (op.done ? 'planned' : 'done')) throw meanwhile(); // the plan was made new, or it is done already
+      if (i.type === 'goal') {
+        await tx.update(planEntries).set({ status: op.done ? 'done' : 'planned' }).where(eq(planEntries.id, e.id));
+        return { back: { op: 'entry.done', id: e.id, done: !op.done }, words: op.done ? `${i.title} is done for today.` : `${i.title} is open again.` };
+      }
       const leftMin = op.done ? Math.max(0, i.leftMin! - e.plannedMin) : Math.min(i.effortMin!, i.leftMin! + e.plannedMin), over = leftMin === 0;
       await tx.update(planEntries).set({ status: op.done ? 'done' : 'planned' }).where(eq(planEntries.id, e.id));
       await tx.update(items).set({ leftMin, status: over ? 'done' : 'open', completedAt: over ? n.at : null }).where(eq(items.id, i.id));
-      return { back: { op: 'entry.done', id: e.id, done: !op.done }, title: i.title, words: !op.done ? `${i.title} is open again.` : over ? `${i.title} is done.` : `This part of ${i.title} is done. ${cap(mins(leftMin))} to go.` };
+      return { back: { op: 'entry.done', id: e.id, done: !op.done }, words: !op.done ? `${i.title} is open again.` : over ? `${i.title} is done.` : `This part of ${i.title} is done. ${cap(mins(leftMin))} to go.` };
     }
+    case 'entry.move': {
+      const [e] = await tx.select().from(planEntries).where(eq(planEntries.id, op.id)), i = e && (await itemOf(tx, e.itemId));
+      if (!e || !i || i.type !== 'work' || i.status !== 'open' || e.status !== 'planned') throw meanwhile();
+      const back: InverseOp = { op: 'entry.put', id: e.id, row: { planDate: e.planDate, pinned: e.pinned, reason: e.reason } }, to = op.day;
+      if (to === null) { await tx.update(planEntries).set({ pinned: false }).where(eq(planEntries.id, e.id)); return { back, words: `I choose the day for ${i.title} again.` }; }
+      if (to < n.today) throw new AppError('VALIDATION_FAILED', 'That day is already over.');
+      if (to > (i.kind === 'task' ? addDays(n.today, FAR) : [dayOf(i, n), n.today].sort()[1]!)) throw new AppError('VALIDATION_FAILED', i.kind === 'task' ? 'That is more than two years away.' : 'That is after it has to be finished.');
+      await tx.update(planEntries).set({ planDate: to, pinned: true, reason: to === n.today && e.planDate > to ? 'PULLED_FORWARD' : 'PINNED' }).where(eq(planEntries.id, e.id));
+      return { back, words: `${i.title} is ${dayWords(to, n.today)} now, and stays there.` };
+    }
+    case 'entry.put': // when the plan was made new since then, the part may be gone. Then there is nothing to put back.
+      await tx.update(planEntries).set(op.row).where(and(eq(planEntries.id, op.id), eq(planEntries.status, 'planned')));
+      return { back: op };
+    case 'day.change': {
+      const c = op.change, first = c.kind === 'less' ? c.from : c.day, last = c.kind === 'less' ? c.to : c.day;
+      if (last < first || (c.kind === 'away' && c.from === c.to)) throw new AppError('VALIDATION_FAILED', 'It ends before it begins.');
+      if (last < n.today) throw new AppError('VALIDATION_FAILED', 'That day is already over.');
+      if (daysBetween(n.today, last) > FAR) throw new AppError('VALIDATION_FAILED', 'That is more than two years away.');
+      const id = randomUUIDv7();
+      await tx.insert(dayChanges).values({ id, userId: n.userId, change: c, until: c.kind === 'less' ? addDays(c.to, c.ease) : c.kind === 'away' && c.to < c.from ? addDays(c.day, 1) : c.day });
+      return { back: { op: 'day.back', id }, words: changeWords(c, n.today) };
+    }
+    case 'day.back': {
+      const [c] = await tx.delete(dayChanges).where(eq(dayChanges.id, op.id)).returning();
+      if (!c) throw meanwhile();
+      return { back: { op: 'day.put', id: c.id, row: { change: c.change, until: c.until } }, words: `Your usual time counts again ${dayWords([c.change.kind === 'less' ? c.change.from : c.change.day, n.today].sort()[1]!, n.today)}.` };
+    }
+    case 'day.put':
+      await tx.insert(dayChanges).values({ ...(op.row as Pick<typeof dayChanges.$inferInsert, 'change' | 'until'>), id: op.id, userId: n.userId });
+      return { back: op };
     case 'settings.update': {
       await tx.update(users).set({ timezone: op.timezone });
       return { back: { op: 'settings.update', timezone: n.tz }, words: `Your days now follow ${new Intl.DateTimeFormat('en-GB', { timeZone: op.timezone, timeZoneName: 'longGeneric' }).formatToParts(n.at).find((x) => x.type === 'timeZoneName')!.value}.` };
@@ -64,6 +130,7 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
 /** Where did the new thing go? With days and numbers from the plan. */
 function placed(p: Plan, id: string, n: Now) {
   const i = p.items.find((x) => x.id === id)!, parts = p.entries.filter((e) => e.itemId === id), first = parts[0], none = p.overflow.find((o) => o.itemId === id), on = (day: string) => dayWords(day, p.day);
+  if (i.type === 'goal') return parts.length ? `${i.title} gets ${mins(parts[0]!.minutes)} on days with time left.` : `${i.title} waits for a day with time left.`;
   if (i.type === 'event') return `${i.title} is ${on(i.day)}.`;
   if (i.type === 'fixed') return `${i.title} is ${on(i.day)}, ${at(new Date(i.at!), n.tz)} to ${at(new Date(i.end!), n.tz)}.`;
   const late = none ? `${mins(none.minutes)} of ${i.title} found no room in time.` : '';
@@ -72,6 +139,25 @@ function placed(p: Plan, id: string, n: Now) {
   return `${parts.length > 1 ? `${i.title} is in ${parts.length} parts, the first ${on(first.day)}` : `${i.title} is ${on(first.day)}`}${by}.${late && ` ${late}`}`;
 }
 
+/** What else happened because of it, in words. `big`: enough of it to ask first (TRU-1). */
+function effects(before: PlanBefore | null, p: Plan, full: string[], mine: Set<string>) {
+  const say: string[] = [], title = (id: string) => p.items.find((i) => i.id === id)?.title ?? '', was = new Map(before?.entries.filter((e) => e.status === 'planned' && e.kind !== 'goal').map((e) => [e.id, e.planDate]));
+  const moved = p.entries.filter((e) => !e.done && !mine.has(e.itemId) && was.has(e.id) && was.get(e.id) !== e.day), to = new Map<string, string>();
+  for (const e of moved) if (!to.has(e.itemId)) to.set(e.itemId, e.day);
+  if (to.size) say.push(to.size > 2 ? `Because of that, ${moved.length} parts of ${to.size} other things move.` : `Because of that, ${names([...to].map(([id, day]) => `${title(id)} moves to ${dayWords(day, p.day).replace(/^on /, '')}`))}.`);
+  // Nobody may lose a place without hearing it
+  const lost = p.overflow.filter((o) => !mine.has(o.itemId) && o.minutes > (before?.overflow.find((b) => b.itemId === o.itemId)?.minutes ?? 0)).map((o) => title(o.itemId));
+  if (lost.length) say.push(`Now ${names(lost)} ${lost.length > 1 ? 'have' : 'has'} too little room.`);
+  const tight = p.items.filter((i) => i.risk === 3 && !mine.has(i.id) && (before?.report?.risks[i.id] ?? 0) < 3 && !p.overflow.some((o) => o.itemId === i.id)).map((i) => i.title);
+  if (tight.length) say.push(`There is hardly time left for ${names(tight)}.`);
+  const packed = full.filter((d) => !before?.report?.full.includes(d)).map((d) => dayWords(d, p.day).replace(/^on /, ''));
+  if (packed.length) say.push(`${cap(names(packed))} ${packed.length > 1 ? 'hold' : 'holds'} more than fits.`);
+  return { say, big: moved.length > 2 || lost.length + tight.length + packed.length > 0 };
+}
+/** Thrown to take everything back: nothing may stay before the user said yes. */
+class Ask extends Error { proposal: Proposal; constructor(p: Proposal) { super('needs a yes'); this.proposal = p; } }
+const ALWAYS = new Set<Op['op']>(['item.archive', 'day.change', 'day.back']), SMALL = new Set<Op['op']>(['entry.done', 'item.progress', 'settings.update']);
+
 export function createChanges({ db, now }: { db: Db; now: () => Date }) {
   const locked = <T>(userId: string, work: (tx: Tx, n: Now) => Promise<T>) => db.asUser(userId, async (tx) => {
     await lock(tx, userId);
@@ -79,32 +165,31 @@ export function createChanges({ db, now }: { db: Db; now: () => Date }) {
     await followTheDay(tx, n);
     return work(tx, n);
   });
-  /** The rows of the items that found less room than before. Nobody may lose a place without hearing it. */
-  const lost = (before: Overflow, p: Plan, mine: Set<string>) => p.overflow.filter((o) => !mine.has(o.itemId) && o.minutes > (before.find((b) => b.itemId === o.itemId)?.minutes ?? 0)).map((o) => p.items.find((i) => i.id === o.itemId)?.title ?? '').filter(Boolean);
 
   return {
     plan: (userId: string) => locked(userId, view),
 
-    /** All of it or nothing. The same key a second time gives the first answer and changes nothing. */
-    apply: (userId: string, key: string, ops: Op[]): Promise<Changed> => locked(userId, async (tx, n) => {
+    /** All of it or nothing. The same key a second time gives the first answer and changes nothing. Something big only says what it would do, until `yes` names the plan it was asked for. */
+    apply: (userId: string, key: string, ops: Op[], yes?: number): Promise<Changed | Proposal> => locked<Changed | Proposal>(userId, async (tx, n) => {
       const [known] = await tx.select().from(changeSets).where(eq(changeSets.idempotencyKey, key));
       if (known && !isDeepStrictEqual(known.ops, ops)) throw new AppError('VALIDATION_FAILED', 'This key was already used for another change.');
       if (known) return { id: known.id, summary: known.summary, plan: await view(tx, n) };
 
-      const planBefore = await picture(tx, n.today), did: Did[] = [];
+      const planBefore = await picture(tx, n.today), seq = (await runtime(tx))?.planSeq ?? 0, did: Did[] = [];
       for (const op of ops) did.push(await run(tx, n, op));
       // A tick moves nothing else: what is left keeps its time. Everything else makes the plan new.
       const plans = ops.some((o) => o.op !== 'entry.done'), then = await here(tx, userId, n.at), r = plans ? await replan(tx, then) : await runtime(tx);
       await remind(tx, then);
-      const p = await view(tx, then), gone = lost(planBefore?.overflow ?? [], p, new Set(did.flatMap((d) => d.id ?? [])));
-      const summary = [...did.map((d) => d.words ?? placed(p, d.id!, then)), ...(gone.length ? [`Now ${names(gone)} ${gone.length > 1 ? 'have' : 'has'} too little room.`] : [])].join(' ');
+      const p = await view(tx, then), also = effects(planBefore, p, r!.report.full, new Set(did.flatMap((d) => d.id ?? []))), clash = did.flatMap((d) => d.clash ?? []);
+      const summary = [...did.map((d) => d.words ?? placed(p, d.id!, then)), ...(clash.length ? [`That is at the same time as ${names(clash)}.`] : []), ...also.say].join(' ');
+      if (yes !== seq && (ops.some((o) => ALWAYS.has(o.op)) || clash.length || (also.big && !ops.every((o) => SMALL.has(o.op))))) throw new Ask({ ask: summary, seq });
 
       await tx.update(changeSets).set({ planBefore: null }).where(sql`${changeSets.planBefore} is not null`);
       const id = randomUUIDv7();
       await tx.insert(changeSets).values({ id, userId, proposedBy: 'ui', idempotencyKey: key, ops, inverseOps: did.map((d) => d.back).reverse(), summary, planBefore: plans ? planBefore : null, planSeqAfter: r!.planSeq, createdAt: n.at });
       await tx.insert(auditLog).values({ id: randomUUIDv7(), userId, action: 'changed', meta: { changeSet: id, what: [...new Set(ops.map((o) => o.op))].join(' ') } });
       return { id, summary, plan: p };
-    }),
+    }).catch((e: unknown) => { if (e instanceof Ask) return e.proposal; throw e; }),
 
     /** Takes the latest change back. If nothing happened since, the plan is exactly the one from before. */
     undo: (userId: string, id: string): Promise<Changed> => locked(userId, async (tx, n) => {
