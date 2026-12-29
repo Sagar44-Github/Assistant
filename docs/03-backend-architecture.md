@@ -210,6 +210,13 @@ The application connects as a role without the right to bypass RLS. A separate m
 
 **Plan and changes**
 
+As built in Phase 2 (migration 0003), columns are added when a slice needs them:
+
+- `items`: type work, event or fixed; `day` for a thing without a time or `due_at` with one, never both; `start_at` and `end_at` for fixed things; `effort_min` and `left_min` instead of a percentage, so that a finished part is exactly its minutes. A check in the table keeps the shape of each type.
+- `plan_entries`: without `plan_version_id`, `pinned`, `order_idx` and `reason_code`.
+- `change_sets`: applied or undone. The idempotency key is a column here, there is no table of its own. `plan_before` holds the plan before the newest change, so an undo puts back exactly the same plan.
+- `user_runtime`: also `plan_day`, `capacity_min` (the limit of today) and `overflow`.
+
 | Table | Columns | Constraints and indexes |
 | --- | --- | --- |
 | plan\_versions | id, user\_id, seq, cause, change\_set\_id, planner\_version, config\_hash, diff (jsonb), snapshot (jsonb), overflow (jsonb), load\_report (jsonb), not\_today (jsonb) | unique(user\_id, seq). Only the last 50 snapshots per user are kept. Diffs are kept 30 days. |
@@ -262,6 +269,7 @@ The job queue (pg-boss, from Phase 2) keeps its own tables in a separate schema.
 | UNAUTHENTICATED | 401 | No valid session |
 | NOT\_FOUND | 404 | Missing, or not owned by the user |
 | PLAN\_STALE | 409 | `expectedPlanSeq` is behind the current plan |
+| CHANGED\_MEANWHILE | 409 | A tick on an entry that a newer plan replaced, or an undo of a change that is not the last one. The app loads the plan again and says so. |
 | VERSION\_CONFLICT | 409 | Item changed since it was read |
 | RATE\_LIMITED | 429 | Slow down, `Retry-After` is set |
 | LLM\_UNAVAILABLE | 503 | The AI layer is down or over budget. Non-AI endpoints still work. |
@@ -295,9 +303,10 @@ The job queue (pg-boss, from Phase 2) keeps its own tables in a separate schema.
 | GET /v1/plan/explain?entryId, GET /v1/plan/explain?date | Reasons for one entry, or for a whole day including what is **not** on it | V1 |
 | POST /v1/chat | Streaming conversation (section 7.3) | V1 |
 | GET /v1/messages?after | Message history and resume after a dropped stream | V1 |
+| GET /v1/plan | Everything Today needs: the day the user is in, its limit, the open things, their parts, and what found no room (Phase 2) | V1 |
 | GET /v1/changesets/:id | One proposal with its diff | V1 |
 | POST /v1/changesets (propose from the UI); POST /v1/changesets/:id/apply, /reject | Propose operations from the UI; confirm or reject a proposal | V1 |
-| POST /v1/undo | Undo the most recent applied change set | V1 |
+| POST /v1/undo | Undo the most recent applied change set. It takes the id of that change set and refuses any other, so nothing is undone by accident. Until proposals exist (Phase 7), `POST /v1/changesets` with `Idempotency-Key` applies at once. Both answer with the summary and the new plan. | V1 |
 | POST /v1/devices, DELETE /v1/devices/:id | Register or remove a push subscription | V1 |
 | POST /v1/notifications/:id/action | Done or need-more-time from a notification | V1 |
 | GET, PATCH /v1/settings | Per-user settings | V1 |
@@ -420,7 +429,7 @@ The planner uses no randomness, no clock and no I/O. The same input always retur
 2. Load a consistent snapshot (items, routine, fixed events, current plan, frozen entries).
 3. Call `plan()`.
 4. In one transaction write the new `plan_versions` row (with snapshot and diff), replace `plan_entries`, and increment `user_runtime.plan_seq`.
-5. Enqueue `notifications.rebuild` for this user and plan sequence.
+5. Call `notifications.rebuild` in the same transaction, so a reminder for something done or moved can never go out.
 6. Return the result, including the overload report.
 
 Replans are triggered by change sets, the rollover job, the inbox commit, and the calendar sync (V1.5). Nothing else calls the planner.
@@ -686,7 +695,9 @@ Jobs retry with exponential backoff and jitter. After the last attempt a job mov
 
 ### 13.4 Day rollover
 
-Each user has `next_rollover_at`, the end of their waking day (the start of their sleep block) computed in their time zone. When due, the rollover job:
+Each user has `next_rollover_at`, the **middle of their sleep block** in their time zone, 3 AM with the default routine. So late in the evening and at 1 AM it is still the day they are in, and a late tick still counts for it. As built in Phase 2: whoever comes first makes the plan new, the minute tick or the next request of the user. Step 1 without the learning signals, step 3 and step 5 exist, the rest comes with Phase 5.
+
+When due, the rollover job:
 
 1. Marks still-open planned entries of the finished day as `missed` and records an `effort_corrections` outcome (missed or partial).
 2. Recomputes `behind_debt_min` over a rolling 3 days.

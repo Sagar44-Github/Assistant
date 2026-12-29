@@ -41,6 +41,8 @@ export function createDb(url: string, { max = 5, onError = () => {} }: { max?: n
       identityUser: (provider: string, subject: string) => one<string>(sql`select system.identity_user(${provider}, ${subject}) as v`),
       /** Who has a reminder waiting? Only the ids. The reminders are then read as that user. */
       dueUsers: async (at: Date) => (await db.execute<{ v: string }>(sql`select v from system.due_users(${at.toISOString()}) as v`)).rows.map((r) => r.v),
+      /** For whom has a new day begun? */
+      dueRollovers: async (at: Date) => (await db.execute<{ v: string }>(sql`select v from system.due_rollovers(${at.toISOString()}) as v`)).rows.map((r) => r.v),
       /** Throws away what is older than the document allows (03, section 6.4). */
       cleanup: (at: Date) => db.execute(sql`select system.cleanup(${at.toISOString()})`).then(() => undefined),
       beat: (name: string, at: Date) => db.insert(schema.heartbeats).values({ name, at })

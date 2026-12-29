@@ -1,5 +1,6 @@
+import type { InverseOp, Op } from '@app/domain';
 import { sql } from 'drizzle-orm';
-import { type AnyPgColumn, check, customType, index, integer, jsonb, pgPolicy, pgRole, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { type AnyPgColumn, check, customType, date, index, integer, jsonb, pgPolicy, pgRole, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 const citext = customType<{ data: string }>({ dataType: () => 'citext' });
 const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
@@ -87,6 +88,82 @@ export const notifications = pgTable('notifications', {
   index('notifications_due').on(t.scheduledFor).where(sql`${t.status} in ('pending','sending')`),
   index('notifications_user').on(t.userId, t.scheduledFor),
 ]);
+
+// ---------- what the user has to do, the plan, and every change ----------
+/** Something without a clock time belongs to a calendar day, everything else to a moment. So a due day stays that day when the user travels. */
+export const items = pgTable('items', {
+  id: uuid().primaryKey(),
+  userId: user(),
+  type: text({ enum: ['work', 'event', 'fixed'] }).notNull(),
+  title: text().notNull(),
+  scene: text().notNull().default('desk'),
+  day: date({ mode: 'string' }), // work: due that day. event: happens that day.
+  dueAt: time('due_at'), // work with a clock time
+  startAt: time('start_at'),
+  endAt: time('end_at'),
+  effortMin: integer('effort_min'),
+  leftMin: integer('left_min'), // whole minutes, so nothing is lost by rounding
+  status: text({ enum: ['open', 'done', 'archived'] }).notNull().default('open'),
+  completedAt: time('completed_at'),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  owner(t.userId),
+  check('items_status', sql`${t.status} in ('open','done','archived')`),
+  check('items_shape', sql`coalesce(case ${t.type}
+    when 'work' then num_nonnulls(${t.day}, ${t.dueAt}) = 1 and ${t.effortMin} > 0 and ${t.leftMin} between 0 and ${t.effortMin}
+    when 'event' then ${t.day} is not null
+    when 'fixed' then ${t.startAt} < ${t.endAt} and ${t.endAt} is not null
+    end, false)`),
+  index('items_user').on(t.userId, t.status, t.type),
+]);
+
+/** The parts of the current plan, and what became of the older ones. */
+export const planEntries = pgTable('plan_entries', {
+  id: uuid().primaryKey(),
+  userId: user(),
+  itemId: uuid('item_id').notNull().references(() => items.id, { onDelete: 'cascade' }),
+  planDate: date('plan_date', { mode: 'string' }).notNull(),
+  kind: text({ enum: ['work'] }).notNull().default('work'),
+  sliceIdx: integer('slice_idx').notNull(),
+  plannedMin: integer('planned_min').notNull(),
+  finishBy: time('finish_by'), // empty: as soon as you can
+  status: text({ enum: ['planned', 'done', 'missed'] }).notNull().default('planned'),
+  createdAt: created(),
+}, (t) => [
+  owner(t.userId),
+  check('plan_entries_status', sql`${t.status} in ('planned','done','missed')`),
+  uniqueIndex('plan_entries_slice').on(t.userId, t.itemId, t.planDate, t.kind, t.sliceIdx),
+  index('plan_entries_day').on(t.userId, t.planDate),
+]);
+
+export type Overflow = { itemId: string; minutes: number }[];
+/** One row for each user: what is true for the current plan as a whole. */
+export const userRuntime = pgTable('user_runtime', {
+  userId: user().primaryKey(),
+  planSeq: integer('plan_seq').notNull(),
+  planDay: date('plan_day', { mode: 'string' }).notNull(),
+  capacityMin: integer('capacity_min').notNull(),
+  overflow: jsonb().$type<Overflow>().notNull(),
+  nextRolloverAt: time('next_rollover_at').notNull(),
+  createdAt: created(),
+}, (t) => [owner(t.userId), index('user_runtime_rollover').on(t.nextRolloverAt)]);
+
+export type PlanBefore = Pick<typeof userRuntime.$inferSelect, 'planDay' | 'capacityMin' | 'overflow'> & { entries: (Omit<typeof planEntries.$inferSelect, 'userId' | 'finishBy' | 'createdAt'> & { finishBy: string | null })[] };
+export const changeSets = pgTable('change_sets', {
+  id: uuid().primaryKey(),
+  userId: user(),
+  proposedBy: text('proposed_by', { enum: ['ui'] }).notNull(),
+  status: text({ enum: ['applied', 'undone'] }).notNull().default('applied'),
+  idempotencyKey: uuid('idempotency_key').notNull(),
+  ops: jsonb().$type<Op[]>().notNull(),
+  inverseOps: jsonb('inverse_ops').$type<InverseOp[]>().notNull(),
+  summary: text().notNull(),
+  planBefore: jsonb('plan_before').$type<PlanBefore>(), // only the latest change keeps it
+  planSeqAfter: integer('plan_seq_after').notNull(),
+  createdAt: created(),
+  undoneAt: time('undone_at'),
+}, (t) => [owner(t.userId), check('change_sets_status', sql`${t.status} in ('applied','undone')`), uniqueIndex('change_sets_key').on(t.userId, t.idempotencyKey), index('change_sets_user').on(t.userId, t.status, t.id)]);
 
 export const auditLog = pgTable('audit_log', {
   id: uuid().primaryKey(),

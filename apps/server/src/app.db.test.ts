@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { loadConfig } from '@app/config';
-import { createGoogle, createIdentity, createNotifications } from '@app/core';
-import { Device, TestReminder } from '@app/domain';
+import { type Changes, createChanges, createGoogle, createIdentity, createNotifications } from '@app/core';
+import { addDays, Changed, Device, Plan, TestReminder } from '@app/domain';
+import { randomUUID } from 'node:crypto';
 import type { PushResult, Subscription } from '@app/notify';
 import { fakeClock, testDatabase } from '@app/testkit';
 import { startFakeGoogle } from '@app/testkit/google';
@@ -15,7 +16,7 @@ import { createTick } from './jobs/tick.ts';
 
 const ME = 'me@example.com', FRIEND = 'friend@example.com', STRANGER = 'stranger@example.com', URL_ = 'http://localhost:3000';
 const clock = fakeClock(), log: string[] = [], pushed: { to: Subscription; message: string; ttlS: number }[] = [];
-let answer: PushResult | ((to: Subscription) => Promise<PushResult>) = 'sent', t: Awaited<ReturnType<typeof testDatabase>>, google: Awaited<ReturnType<typeof startFakeGoogle>>, app: FastifyInstance, tick: ReturnType<typeof createTick>;
+let answer: PushResult | ((to: Subscription) => Promise<PushResult>) = 'sent', t: Awaited<ReturnType<typeof testDatabase>>, google: Awaited<ReturnType<typeof startFakeGoogle>>, app: FastifyInstance, changes: Changes, tick: ReturnType<typeof createTick>;
 const problemsOfJobs: string[] = [];
 
 beforeAll(async () => {
@@ -29,9 +30,10 @@ beforeAll(async () => {
   writeFileSync(join(webRoot, 'index.html'), '<!doctype html><title>the app</title>');
   writeFileSync(join(webRoot, 'assets', 'a-123.js'), 'let a');
   const { now } = clock, notifications = createNotifications({ db: t.db, now, dataKey: config.DATA_KEY, push: async (to, message, { ttlS }) => { pushed.push({ to, message, ttlS }); return typeof answer === 'function' ? answer(to) : answer; } });
-  tick = createTick({ db: t.db, notifications, now, onError: (job) => problemsOfJobs.push(job) });
+  changes = createChanges({ db: t.db, now });
+  tick = createTick({ db: t.db, changes, notifications, now, onError: (job) => problemsOfJobs.push(job) });
   app = await buildApp({
-    config, db: t.db, notifications, tick: () => void tick.minute(), startedAt: now(), webRoot,
+    config, db: t.db, changes, notifications, tick: () => void tick.minute(), startedAt: now(), webRoot,
     identity: createIdentity({ db: t.db, now, allowed: config.ALLOWED_EMAILS }), google: createGoogle({ issuer: google.issuer, clientId: 'id', clientSecret: 'secret', redirectUri: `${URL_}/v1/auth/google/callback` }),
     logger: { level: 'info', stream: new Writable({ write(chunk, _e, done) { log.push(String(chunk)); done(); } }) } as object,
   });
@@ -150,6 +152,32 @@ describe('signing in', () => {
   });
 });
 
+describe('changes', () => {
+  const change = (u: Awaited<ReturnType<typeof signIn>>, op: object, key?: string) => u.call({ method: 'POST', url: '/v1/changesets', payload: { ops: [op] }, headers: { 'idempotency-key': key ?? randomUUID() } });
+  const gift = { type: 'work', title: 'Buy a secret gift', scene: 'shop', minutes: 30, get day() { return addDays(clock.now().toISOString().slice(0, 10), 30); } };
+
+  it('adds something, shows it in the plan and takes it back', async () => {
+    const u = await signIn(ME), r = Changed.parse((await change(u, { op: 'item.create', item: gift })).json());
+    expect(Plan.parse((await u.call({ url: '/v1/plan' })).json())).toEqual(r.plan);
+    expect(r.plan.items.map((i) => i.title)).toEqual([gift.title]);
+    const back = Changed.parse((await u.call({ method: 'POST', url: '/v1/undo', payload: { id: r.id } })).json());
+    expect(back.plan.items).toEqual([]);
+    expect(log.join('')).not.toContain('secret gift');
+  });
+  it('refuses a change without a key, and one that nobody should send', async () => {
+    const u = await signIn(ME);
+    expect(code(await u.call({ method: 'POST', url: '/v1/changesets', payload: { ops: [{ op: 'item.create', item: gift }] } }))).toBe('VALIDATION_FAILED');
+    for (const op of [{ op: 'item.restore', id: randomUUID(), status: 'open' }, { op: 'item.create', item: { ...gift, title: ' ' } }, { op: 'item.create', item: { ...gift, minutes: 7 } }, { op: 'settings.update', timezone: 'Mars/Base' }]) expect(code(await change(u, op))).toBe('VALIDATION_FAILED');
+  });
+  it('nobody reaches the things of somebody else', async () => {
+    const u = await signIn(ME), friend = await signIn(FRIEND), r = Changed.parse((await change(u, { op: 'item.create', item: gift })).json());
+    expect(code(await change(friend, { op: 'item.archive', id: r.plan.items[0]!.id }))).toBe('NOT_FOUND');
+    expect((await change(friend, { op: 'entry.done', id: r.plan.entries[0]!.id, done: true })).statusCode).toBe(409);
+    expect(code(await friend.call({ method: 'POST', url: '/v1/undo', payload: { id: r.id } }))).toBe('CHANGED_MEANWHILE');
+    expect(Plan.parse((await friend.call({ url: '/v1/plan' })).json()).items).toEqual([]);
+  });
+});
+
 describe('reminders', () => {
   const device = (n = 1) => ({ endpoint: `https://fcm.googleapis.com/fcm/send/device-${n}`, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) }, label: 'My phone' });
   const minute = async () => { await app.inject({ method: 'POST', url: '/internal/tick', headers: { 'x-tick-secret': 't'.repeat(40) }, remoteAddress: from() }); await tick.settled(); };
@@ -171,7 +199,7 @@ describe('reminders', () => {
   });
   it('the timer and the loop at the same moment still send it once', async () => {
     const u = await fresh(); await u.add(); await u.test(0);
-    const second = createTick({ db: t.db, notifications: createNotifications({ db: t.db, now: clock.now, dataKey: Buffer.alloc(32, 7), push: async (to, message, { ttlS }) => { pushed.push({ to, message, ttlS }); return 'sent'; } }), now: clock.now, onError: (j) => problemsOfJobs.push(j) });
+    const second = createTick({ db: t.db, changes, notifications: createNotifications({ db: t.db, now: clock.now, dataKey: Buffer.alloc(32, 7), push: async (to, message, { ttlS }) => { pushed.push({ to, message, ttlS }); return 'sent'; } }), now: clock.now, onError: (j) => problemsOfJobs.push(j) });
     await Promise.all([minute(), tick.reminders(), second.minute(), second.reminders()]);
     expect(pushed).toHaveLength(1);
   });

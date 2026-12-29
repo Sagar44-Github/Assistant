@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+export * from './plan.ts';
+export * from './time.ts';
+
 // ---------- errors: one list for the server and the app ----------
 export const PROBLEMS = {
   VALIDATION_FAILED: [422, 'Something in this request is not right'],
@@ -8,6 +11,7 @@ export const PROBLEMS = {
   REQUEST_REFUSED: [403, 'This request did not come from the app'],
   SIGN_IN_FAILED: [400, 'The sign-in did not work'],
   NOT_FOUND: [404, 'Not found'],
+  CHANGED_MEANWHILE: [409, 'This changed in the meantime'],
   TOO_LARGE: [413, 'This is too large'],
   RATE_LIMITED: [429, 'Too many requests'],
   NOT_READY: [503, 'The app is not ready'],
@@ -33,7 +37,7 @@ export type Problem = z.infer<typeof Problem>;
 // ---------- what the app and the server tell each other ----------
 const when = z.iso.datetime();
 
-export const Me = z.object({ id: z.uuid(), email: z.email(), name: z.string(), pushKey: z.string() });
+export const Me = z.object({ id: z.uuid(), email: z.email(), name: z.string(), pushKey: z.string(), timezone: z.string() });
 export type Me = z.infer<typeof Me>;
 
 export const NewDevice = z.strictObject({

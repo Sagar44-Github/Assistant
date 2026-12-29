@@ -1,9 +1,9 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { type Config, isLocal } from '@app/config';
-import type { Google, Identity, Notifications } from '@app/core';
+import type { Changes, Google, Identity, Notifications } from '@app/core';
 import type { Db } from '@app/db';
-import { AppError, type Health, type Me, NewDevice, NewTestReminder } from '@app/domain';
+import { AppError, type Health, type Me, NewChange, NewDevice, NewTestReminder } from '@app/domain';
 import cookies from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
@@ -14,13 +14,13 @@ import { auth, me } from './auth.ts';
 import { problems, read, sendProblem } from './problem.ts';
 
 export type Deps = {
-  config: Config; db: Db; identity: Identity; google: Google; notifications: Notifications;
+  config: Config; db: Db; identity: Identity; google: Google; changes: Changes; notifications: Notifications;
   /** Starts the work that is due and comes back at once. */
   tick: () => void;
   startedAt: Date; webRoot: string; logger: NonNullable<FastifyServerOptions['logger']>;
 };
 
-export async function buildApp({ config, db, identity, google, notifications, tick, startedAt, webRoot, logger }: Deps) {
+export async function buildApp({ config, db, identity, google, changes, notifications, tick, startedAt, webRoot, logger }: Deps) {
   const secure = !isLocal(config);
   // One proxy (Render) stands in front. Its word about the caller counts, what the caller claims does not.
   const app = fastify({ logger, logController: new LogController({ disableRequestLogging: true }), trustProxy: secure ? (_address, hop) => hop === 0 : false, bodyLimit: 64 * 1024, genReqId: () => randomUUID(), forceCloseConnections: 'idle' });
@@ -77,11 +77,15 @@ export async function buildApp({ config, db, identity, google, notifications, ti
     v1.addHook('preHandler', signedIn);
     const id = z.strictObject({ id: z.uuid() }), few = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
 
-    v1.get('/me', async (req): Promise<Me> => { const s = me(req); return { id: s.userId, email: s.email, name: s.name, pushKey: config.VAPID_PUBLIC_KEY }; });
+    v1.get('/me', async (req): Promise<Me> => { const s = me(req); return { id: s.userId, email: s.email, name: s.name, pushKey: config.VAPID_PUBLIC_KEY, timezone: s.timezone }; });
     v1.get('/health', async (): Promise<Health> => {
       const beats = new Map((await db.system.heartbeats()).map((b) => [b.name, b.at.toISOString()]));
       return { lastTick: beats.get('tick') ?? null, lastBackup: beats.get('backup') ?? null, startedAt: startedAt.toISOString() };
     });
+    // ---------- the plan, and the only two ways to change it ----------
+    v1.get('/plan', (req) => changes.plan(me(req).userId));
+    v1.post('/changesets', async (req) => changes.apply(me(req).userId, read(z.uuid(), req.headers['idempotency-key']), read(NewChange, req.body).ops));
+    v1.post('/undo', async (req) => changes.undo(me(req).userId, read(id, req.body).id));
     v1.get('/devices', (req) => notifications.devices(me(req).userId));
     v1.post('/devices', few, async (req, reply) => reply.code(201).send(await notifications.addDevice(me(req).userId, read(NewDevice, req.body))));
     v1.delete('/devices/:id', async (req, reply) => { await notifications.removeDevice(me(req).userId, read(id, req.params).id); return reply.code(204).send(); });

@@ -2,12 +2,14 @@ import { Me } from '@app/domain';
 import { Bar, type Hole, type Message, type Place, Sheet, Toast } from '@app/ui';
 import type { Day } from '@app/ui/stage';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type MouseEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { registerSW } from 'virtual:pwa-register';
 import { ApiError, api } from './api.ts';
-import { type Effects, go, lastUser, useEffects, useMinutes, useOnline, usePath } from './device.ts';
-import { Choose, EFFECTS, Nobody, Settings, SignIn, Start, type Step, Today, useSteps } from './pages.tsx';
+import { useChange, usePlan } from './changes.ts';
+import { type Effects, forget, go, lastUser, useEffects, useMinutes, useOnline, usePath } from './device.ts';
+import { Choose, EFFECTS, Nobody, Settings, SignIn, Start, type Step, useSteps } from './pages.tsx';
 import { Picture } from './picture.tsx';
+import { building, One, ThrowIn, Today } from './today.tsx';
 
 const PLACES: Place[] = [{ href: '/today', name: 'Today', icon: 'today' }, { href: '/settings', name: 'Settings', icon: 'set' }];
 const ROOMS: Record<Step, string> = { sign: 'desk', push: 'call', home: 'read' };
@@ -21,9 +23,14 @@ export function App() {
   // Who is here? The last answer counts until the server says something else, so the app opens at once and without a connection.
   const user = useQuery({ queryKey: ['me'], queryFn: api.me, ...(known.success && { initialData: known.data, initialDataUpdatedAt: 0 }) });
   const refused = user.error instanceof ApiError && user.error.code === 'UNAUTHENTICATED', me = refused ? undefined : user.data, steps = useSteps(!!me);
-  useEffect(() => { if (me) lastUser.write(me); else if (refused) lastUser.write(null); }, [me, refused]);
+  useEffect(() => { if (me) lastUser.write(me); else if (refused) forget(); }, [me, refused]);
   useEffect(() => { if (refused && path !== '/start') go('/start', true); else if (me && location.pathname !== path) go(path, true); }, [refused, me, path]);
   useEffect(() => { document.title = `${{ '/today': 'Today', '/settings': 'Settings', '/start': 'Getting started' }[path]}, assistant`; }, [path]);
+
+  const plan = usePlan(!!me), { send } = useChange(say), [one, look] = useState<string | null>(null), [throwing, throwIn] = useState(false), tz = me?.timezone ?? 'UTC';
+  // The days follow the time of this phone, also on a journey
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone, moved = !!me && user.isFetchedAfterMount && me.timezone !== zone, asked = useRef(false);
+  useEffect(() => { if (moved && !asked.current) { asked.current = true; void send({ op: 'settings.update', timezone: zone }).catch(() => {}); } }, [moved, zone, send]);
 
   // Only words: the user wants it like that, or this device cannot draw the building
   const level: Effects = flat ? 'off' : effects;
@@ -42,13 +49,14 @@ export function App() {
   }, [say]);
 
   const lit = path === '/start' ? steps.join() : '';
-  const day = useMemo<Day>(() => ({ now, goals: [], capacity: 0, waiting: [], event: null, late: false, offline: !online, sick: false, tasks: (lit ? lit.split(',') as Step[] : []).map((s, i) => ({ id: s, type: 'task', min: 45, scene: ROOMS[s], done: false, u: 0, by: 1200 + i })) }), [lit, now, online]);
+  const day = useMemo<Day>(() => ({ ...building(path === '/start' || !me ? undefined : plan.data, tz, now, !online), ...(lit && { tasks: (lit.split(',') as Step[]).map((s, i) => ({ id: s, type: 'task' as const, min: 45, scene: ROOMS[s], done: false, u: 0, by: 1200 + i })) }) }), [lit, path, me, plan.data, tz, now, online]);
 
   const common = { onHole: setHole, say };
   const page = !me ? (refused ? <SignIn now={now} problem={problem} onHole={setHole} /> : <Nobody onHole={setHole} {...(user.isError && { onAgain: () => void user.refetch() })} />)
     : path === '/start' ? <Start {...common} me={me} steps={steps} />
-    : path === '/settings' ? <Settings {...common} me={me} effects={effects} onEffects={(v) => { setFlat(false); choose(v); }} onSignedOut={() => { lastUser.write(null); q.clear(); location.assign('/start'); }} />
-    : <Today {...common} now={now} steps={steps} />;
+    : path === '/settings' ? <Settings {...common} me={me} effects={effects} onEffects={(v) => { setFlat(false); choose(v); }} onSignedOut={() => { forget(); q.clear(); location.assign('/start'); }} />
+    : <Today {...common} plan={plan.data} tz={tz} now={now} steps={steps} send={send} onOpen={look} onThrow={() => throwIn(true)} {...(plan.isError && { onAgain: () => void plan.refetch() })} />;
+  const tap = (id: string) => { if (!me) return; if (id === '@desk') go('/settings'); else if (path === '/start') go('/today'); else look(id === '@event' ? day.event?.id ?? null : id.split('/')[0]!); };
 
   // links inside the app change the page without loading it again
   const follow = (e: MouseEvent) => {
@@ -58,9 +66,11 @@ export function App() {
   };
   return (
     <div onClick={follow}>
-      {level !== 'off' && <Picture day={day} hole={hole} effects={level} hidden={!!me && path === '/settings'} onTap={(id) => { if (me) go(id === '@desk' ? '/settings' : '/start'); }} onImpossible={() => setFlat(true)} />}
+      {level !== 'off' && <Picture day={day} hole={hole} effects={level} hidden={!!me && path === '/settings'} onTap={tap} onImpossible={() => setFlat(true)} />}
       <div key={me ? path : 'door'}>{page}</div>
-      {me && path !== '/start' && <Bar places={PLACES} current={path} />}
+      {me && path !== '/start' && <Bar places={PLACES} current={path} onThrow={() => throwIn(true)} />}
+      <One plan={plan.data} id={one} tz={tz} say={say} send={send} onClose={() => look(null)} />
+      {plan.data && <ThrowIn open={throwing} day={plan.data.day} send={send} onClose={() => throwIn(false)} />}
       <Toast message={message} onGone={() => setMessage(null)} />
       <Sheet title="How much may move?" open={asks} onClose={() => choose('light')}><p className="small">Your phone asks for less movement. The building can move, stand still, or be only words. You can change it in Settings.</p><Choose list={EFFECTS} chosen="light" onChoose={choose} /></Sheet>
     </div>

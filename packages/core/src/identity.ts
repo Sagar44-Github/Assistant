@@ -6,7 +6,7 @@ const DAY = 86_400_000, SLIDING = 30 * DAY, LONGEST = 90 * DAY, HOUR = 3_600_000
 const hash = (token: string) => createHash('sha256').update(token).digest();
 
 export type Person = { provider: string; subject: string; email: string; emailVerified: boolean; name: string };
-export type Session = { userId: string; sessionId: string; email: string; name: string; expiresAt: Date };
+export type Session = { userId: string; sessionId: string; email: string; name: string; timezone: string; expiresAt: Date };
 
 export function createIdentity({ db, now, allowed }: { db: Db; now: () => Date; allowed: string[] }) {
   const may = (email: string) => allowed.includes(email.toLowerCase());
@@ -35,7 +35,7 @@ export function createIdentity({ db, now, allowed }: { db: Db; now: () => Date; 
       const at = now(), tokenHash = hash(token), userId = await db.system.sessionUser(tokenHash, at);
       if (!userId) return null;
       return db.asUser(userId, async (tx) => {
-        const [s] = await tx.select({ id: sessions.id, createdAt: sessions.createdAt, lastSeenAt: sessions.lastSeenAt, expiresAt: sessions.expiresAt, email: users.email, name: users.displayName })
+        const [s] = await tx.select({ id: sessions.id, createdAt: sessions.createdAt, lastSeenAt: sessions.lastSeenAt, expiresAt: sessions.expiresAt, email: users.email, name: users.displayName, timezone: users.timezone })
           .from(sessions).innerJoin(users, eq(users.id, sessions.userId)).where(eq(sessions.tokenHash, tokenHash));
         if (!s || !may(s.email)) return null;
         let { expiresAt } = s;
@@ -43,7 +43,7 @@ export function createIdentity({ db, now, allowed }: { db: Db; now: () => Date; 
           expiresAt = end(s.createdAt, at);
           await tx.update(sessions).set({ lastSeenAt: at, expiresAt }).where(eq(sessions.id, s.id));
         }
-        return { userId, sessionId: s.id, email: s.email, name: s.name, expiresAt };
+        return { userId, sessionId: s.id, email: s.email, name: s.name, timezone: s.timezone, expiresAt };
       });
     },
 

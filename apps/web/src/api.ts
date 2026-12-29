@@ -1,24 +1,30 @@
-import { Device, Health, Me, type NewDevice, Problem, TestReminder } from '@app/domain';
+import { Changed, Device, Health, Me, type NewDevice, type Op, Plan, Problem, TestReminder } from '@app/domain';
 import { z } from 'zod';
 
 /** `code` is one of the codes in @app/domain, or OFFLINE when nobody answered. */
 export class ApiError extends Error {
   readonly code: string;
-  constructor(code: string) { super(code); this.code = code; }
+  /** Written for the user. */
+  readonly detail: string | undefined;
+  constructor(code: string, detail?: string) { super(code); this.code = code; this.detail = detail; }
 }
 
-async function call(method: string, path: string, body?: unknown) {
+async function call(method: string, path: string, body?: unknown, headers?: Record<string, string>) {
   let r: Response;
   try {
-    r = await fetch(`/v1${path}`, { method, headers: { 'x-requested-with': 'assistant', ...(body !== undefined && { 'content-type': 'application/json' }) }, ...(body !== undefined && { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000) });
+    r = await fetch(`/v1${path}`, { method, headers: { ...headers, 'x-requested-with': 'assistant', ...(body !== undefined && { 'content-type': 'application/json' }) }, ...(body !== undefined && { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000) });
   } catch { throw new ApiError('OFFLINE'); }
   if (r.ok) return r.status === 204 ? null : r.json();
   const problem = Problem.safeParse(await r.json().catch(() => null));
-  throw new ApiError(problem.success ? problem.data.code : r.status >= 500 ? 'OFFLINE' : 'INTERNAL');
+  throw problem.success ? new ApiError(problem.data.code, problem.data.detail) : new ApiError(r.status >= 500 ? 'OFFLINE' : 'INTERNAL');
 }
 
 export const api = {
   me: async () => Me.parse(await call('GET', '/me')),
+  plan: async () => Plan.parse(await call('GET', '/plan')),
+  /** The same key sent twice counts once. */
+  change: async (ops: Op[], key: string) => Changed.parse(await call('POST', '/changesets', { ops }, { 'idempotency-key': key })),
+  undo: async (id: string) => Changed.parse(await call('POST', '/undo', { id })),
   health: async () => Health.parse(await call('GET', '/health')),
   devices: async () => z.array(Device).parse(await call('GET', '/devices')),
   addDevice: async (d: NewDevice) => Device.parse(await call('POST', '/devices', d)),

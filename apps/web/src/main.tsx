@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { ApiError } from './api.ts';
 import { App } from './app.tsx';
 
-const client = new QueryClient({ defaultOptions: { queries: {
+const client = new QueryClient({ defaultOptions: { mutations: { networkMode: 'always' }, queries: {
   networkMode: 'always', staleTime: 30_000,
   retry: (n, e) => n < 3 && !(e instanceof ApiError && e.code !== 'OFFLINE'),
 } } });

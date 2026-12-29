@@ -343,6 +343,9 @@ importers:
       '@app/notify':
         specifier: workspace:*
         version: link:../notify
+      '@app/planner':
+        specifier: workspace:*
+        version: link:../planner
       openid-client:
         specifier: 6.9.1
         version: 6.9.1
@@ -353,6 +356,9 @@ importers:
 
   packages/db:
     dependencies:
+      '@app/domain':
+        specifier: workspace:*
+        version: link:../domain
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
@@ -389,6 +395,8 @@ importers:
       '@types/web-push':
         specifier: 3.6.4
         version: 3.6.4
+
+  packages/planner: {}
 
   packages/testkit:
     dependencies:

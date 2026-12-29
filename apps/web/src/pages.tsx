@@ -7,13 +7,13 @@ import { type Effects, go, install, useInstalled, useOnline } from './device.ts'
 import { type Calls, callMe, calls, stayQuiet } from './push.ts';
 
 export type Say = (text: string, action?: readonly [string, () => void]) => void;
-type Common = { onHole(hole: Hole): void; say: Say };
-const hello = (now: number) => (now < 300 ? 'Good evening' : now < 720 ? 'Good morning' : now < 1050 ? 'Good afternoon' : 'Good evening');
-const Offline = () => (useOnline() ? null : <p className="small lamp">You are offline. I show what I knew last.</p>);
+export type Common = { onHole(hole: Hole): void; say: Say };
+export const hello = (now: number) => (now < 300 ? 'Good evening' : now < 720 ? 'Good morning' : now < 1050 ? 'Good afternoon' : 'Good evening');
+export const Offline = () => (useOnline() ? null : <p className="small lamp">You are offline. I show what I knew last.</p>);
 
 /** What went wrong, in words that say what to do. */
 export const said = (e: unknown) => ({
-  OFFLINE: 'I cannot reach the building right now. Nothing was changed.', RATE_LIMITED: 'That was a few times too often. Wait a minute, then try again.',
+  OFFLINE: 'I cannot reach the building right now. Try it again in a moment.', VALIDATION_FAILED: e instanceof ApiError ? e.detail : undefined, CHANGED_MEANWHILE: e instanceof ApiError ? e.detail : undefined, RATE_LIMITED: 'That was a few times too often. Wait a minute, then try again.',
   NOT_ALLOWED: 'This building is private, and this account has no key. Ask the owner, or take another account.', SIGN_IN_FAILED: 'The sign-in did not work. Nothing happened. Please try again.',
 }[e instanceof ApiError ? e.code : String(e)] ?? 'Something went wrong on my side. Nothing was changed.');
 
@@ -62,17 +62,7 @@ export function Start({ me, steps, onHole, say }: Common & { me: Me; steps: Step
         <Row name="Put it on your home screen" note={has('home') ? 'Done' : 'Then it opens like an app'} done={has('home')} {...(!has('home') && { onOpen: () => void install().then((asked) => { if (!asked) tell(true); }) })} />
       </ul>
       <div className="actions"><Button look="main" onClick={() => go('/today')}>To your building</Button></div>
-      <Sheet title="Put it on your home screen" open={how} onClose={() => tell(false)}><p>Open this page in Chrome on your phone, open the menu at the top right, and choose “Add to home screen”.</p><Button autoFocus onClick={() => tell(false)}>Good</Button></Sheet>
-    </Page>
-  );
-}
-
-// ---------- today ----------
-export function Today({ now, steps, onHole }: Common & { now: number; steps: Step[] }) {
-  const day = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^(\w+) /, '$1, ');
-  return (
-    <Page onHole={onHole} head={<><p className="date">{hello(now)}. {day}</p><h1>An empty building</h1><p className="small">Nothing has to be done. Throwing things in is the next part that gets built.</p><Offline /></>}>
-      {steps.length < 3 && <ul className="list"><Row name="Getting started" note={`${steps.length} of 3 floors have light`} tone="lamp" onOpen={() => go('/start')} /></ul>}
+      <Sheet title="Put it on your home screen" open={how} onClose={() => tell(false)}><p>Open this page in Chrome on your phone, open the menu at the top right, and choose “Add to home screen”.</p><Button data-first="" onClick={() => tell(false)}>Good</Button></Sheet>
     </Page>
   );
 }
@@ -118,9 +108,9 @@ export function Settings({ me, effects, onEffects, onSignedOut, say, onHole }: C
         <Row name="Sign out" note={me.email} onOpen={() => ask('out')} />
       </ul>
       <Sheet title="Effects" open={open === 'effects'} onClose={close}><Choose list={EFFECTS} chosen={effects} onChoose={(v) => { onEffects(v); close(); say(`Effects: ${EFFECTS.find((e) => e[0] === v)![1].toLowerCase()}.`); }} /><Button onClick={close}>Cancel</Button></Sheet>
-      <Sheet title="The clock" open={open === 'clock'} onClose={close}><p>Once a minute something looks at your day and rings the bell in time. {late ? 'It has not run for a while, so reminders can come late.' : `It ran ${ago(h?.lastTick, 'never')}.`}</p><Button autoFocus onClick={close}>Good</Button></Sheet>
-      <Sheet title="The copy" open={open === 'copy'} onClose={close}><p>Every night a full copy is made, locked with your password, and kept for 14 days. {h?.lastBackup ? `The last one was made ${ago(h.lastBackup, '')}.${stale ? ' That is too long ago. Look at “Backup” on GitHub.' : ''}` : 'There is none yet.'}</p><Button autoFocus onClick={close}>Good</Button></Sheet>
-      <Sheet title="Sign out on this phone?" open={open === 'out'} onClose={close}><p>Your plan stays safe. I do not call you here any more. You need your Google account to come back.</p><div className="actions"><Button look="main" disabled={out.isPending} onClick={() => out.mutate()}>Sign out</Button><Button autoFocus onClick={close}>Stay</Button></div></Sheet>
+      <Sheet title="The clock" open={open === 'clock'} onClose={close}><p>Once a minute something looks at your day and rings the bell in time. {late ? 'It has not run for a while, so reminders can come late.' : `It ran ${ago(h?.lastTick, 'never')}.`}</p><Button data-first="" onClick={close}>Good</Button></Sheet>
+      <Sheet title="The copy" open={open === 'copy'} onClose={close}><p>Every night a full copy is made, locked with your password, and kept for 14 days. {h?.lastBackup ? `The last one was made ${ago(h.lastBackup, '')}.${stale ? ' That is too long ago. Look at “Backup” on GitHub.' : ''}` : 'There is none yet.'}</p><Button data-first="" onClick={close}>Good</Button></Sheet>
+      <Sheet title="Sign out on this phone?" open={open === 'out'} onClose={close}><p>Your plan stays safe. I do not call you here any more. You need your Google account to come back.</p><div className="actions"><Button look="main" disabled={out.isPending} onClick={() => out.mutate()}>Sign out</Button><Button data-first="" onClick={close}>Stay</Button></div></Sheet>
     </Page>
   );
 }

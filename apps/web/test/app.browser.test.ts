@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { loadConfig } from '@app/config';
-import { createGoogle, createIdentity, createNotifications } from '@app/core';
+import { createChanges, createGoogle, createIdentity, createNotifications } from '@app/core';
 import { testDatabase } from '@app/testkit';
 import { startFakeGoogle } from '@app/testkit/google';
 import { type Browser, type BrowserContext, type Page, chromium } from 'playwright';
@@ -15,8 +15,8 @@ let browser: Browser, end: () => Promise<void>, stopServer: () => Promise<void>,
 beforeAll(async () => {
   const [t, google] = await Promise.all([testDatabase(), startFakeGoogle([{ email: 'me@example.com', name: 'Me' }, { email: 'stranger@example.com', name: 'Stranger' }])]);
   const config = loadConfig({ PUBLIC_URL: URL_, DATABASE_URL: t.appUrl, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 's', OIDC_ISSUER: google.issuer, ALLOWED_EMAILS: 'me@example.com', TICK_SECRET: 't'.repeat(40), DATA_KEY: Buffer.alloc(32, 7).toString('base64'), VAPID_PUBLIC_KEY: 'B'.repeat(87), VAPID_PRIVATE_KEY: 'x'.repeat(43) });
-  const notifications = createNotifications({ db: t.db, now, dataKey: config.DATA_KEY, push: async () => 'sent' }), tick = createTick({ db: t.db, notifications, now, onError: () => {} });
-  const app = await buildApp({ config, db: t.db, notifications, tick: () => {}, startedAt: now(), webRoot: fileURLToPath(new URL('../dist', import.meta.url)), logger: false, identity: createIdentity({ db: t.db, now, allowed: config.ALLOWED_EMAILS }), google: createGoogle({ issuer: google.issuer, clientId: 'id', clientSecret: 's', redirectUri: `${URL_}/v1/auth/google/callback` }) });
+  const notifications = createNotifications({ db: t.db, now, dataKey: config.DATA_KEY, push: async () => 'sent' }), changes = createChanges({ db: t.db, now }), tick = createTick({ db: t.db, changes, notifications, now, onError: () => {} });
+  const app = await buildApp({ config, db: t.db, changes, notifications, tick: () => {}, startedAt: now(), webRoot: fileURLToPath(new URL('../dist', import.meta.url)), logger: false, identity: createIdentity({ db: t.db, now, allowed: config.ALLOWED_EMAILS }), google: createGoogle({ issuer: google.issuer, clientId: 'id', clientSecret: 's', redirectUri: `${URL_}/v1/auth/google/callback` }) });
   await app.listen({ port: PORT, host: 'localhost' });
   minute = async () => { await tick.minute(); await tick.settled(); };
   await minute();
@@ -30,11 +30,12 @@ afterAll(() => end?.());
 
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 /** Opens the app and writes down everything the browser complains about. */
-async function open(more: { effects?: string; reducedMotion?: 'reduce'; textSize?: number } = {}) {
+async function open(more: { effects?: string; reducedMotion?: 'reduce'; textSize?: number; timezoneId?: string } = {}) {
   const { effects = 'off', textSize, ...rest } = more, context = await browser.newContext({ ...phone, ...rest }), complaints: string[] = [];
   if (effects !== 'ask') await context.addInitScript((e) => { localStorage.setItem('effects', e); }, effects);
   if (textSize) await context.addInitScript((n) => { addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = `${n}%`; }); }, textSize);
   const page = await context.newPage();
+  page.setDefaultTimeout(20_000);
   page.on('pageerror', (e) => complaints.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/401|ERR_CONNECTION_REFUSED/.test(m.text())) complaints.push(m.text()); });
   return { context, page, complaints };
@@ -48,6 +49,10 @@ const healthy = async (page: Page) => {
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
 };
+/** A place on earth where it is ten in the morning now, so there is always enough day left for the test. */
+const morning = () => { const off = ((10 - new Date().getUTCHours() + 36) % 24) - 12; return off ? `Etc/GMT${off > 0 ? '-' : '+'}${Math.abs(off)}` : 'Etc/GMT'; };
+const throwIn = (page: Page) => page.getByRole('navigation').getByRole('button', { name: 'Throw in' }).click();
+const line = (page: Page, text: string | RegExp) => page.getByRole('status').filter({ hasText: text }).waitFor();
 const worker = (c: BrowserContext, page: Page) => page.evaluate(async () => { await navigator.serviceWorker.ready; if (!navigator.serviceWorker.controller) await new Promise((r) => { navigator.serviceWorker.addEventListener('controllerchange', r); setTimeout(r, 3000); }); }).then(() => c);
 
 it('a stranger stays outside, the owner comes in, and signing out closes the door', async () => {
@@ -104,6 +109,9 @@ it('nothing is cut off with very large text on a small phone', async () => {
   const { page, context } = await open({ textSize: 200 });
   await page.setViewportSize({ width: 360, height: 640 });
   await signIn(page);
+  await page.goto(`${URL_}/today`);
+  await throwIn(page);
+  expect(await page.evaluate(() => [...document.querySelectorAll('dialog[open] *')].every((e) => e.getBoundingClientRect().right <= innerWidth + 1))).toBe(true);
   for (const path of ['/today', '/settings', '/start']) {
     await page.goto(URL_ + path);
     await page.getByRole('heading', { level: 1 }).waitFor();
@@ -112,16 +120,69 @@ it('nothing is cut off with very large text on a small phone', async () => {
   await context.close();
 });
 
+it('the whole loop: throw something in, see its time, tick it, take it back, tick it again', async () => {
+  const { page, complaints, context } = await open({ timezoneId: morning() });
+  await signIn(page);
+  await throwIn(page);
+  await healthy(page);
+  await page.getByLabel('What is it called?').fill('Read chapter 3');
+  await page.getByLabel('How long does it take?').selectOption('45');
+  await page.getByLabel('In the window').selectOption('Reading');
+  await page.getByRole('button', { name: 'Put it in my plan' }).click();
+  await line(page, /^Read chapter 3 is today, by .+\sPM\./);
+  await page.getByRole('heading', { name: /^45\smin of work left/ }).waitFor();
+  await page.getByRole('button', { name: /^Read chapter 3 45\smin, by .+\sPM$/ }).waitFor();
+  await healthy(page);
+
+  await page.reload();
+  const light = page.getByRole('switch', { name: 'Read chapter 3: done' });
+  await light.click();
+  await line(page, 'Read chapter 3 is done.');
+  await page.getByRole('heading', { name: 'All lights are off' }).waitFor();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await line(page, 'Taken back');
+  expect(await light.getAttribute('aria-checked')).toBe('false');
+  await light.click();
+  await page.getByRole('button', { name: '1 light already off' }).click();
+  expect(await light.getAttribute('aria-checked')).toBe('true');
+
+  // an event is one thing on its day, and nothing comes before it (UND-5)
+  await throwIn(page);
+  await page.getByText('Something that happens').click();
+  await page.getByLabel('What is it called?').fill('Fishing');
+  const next = new Date(); next.setUTCMonth(next.getUTCMonth() + 1, 12);
+  await page.getByLabel('Day').fill(next.toISOString().slice(0, 10));
+  await page.getByRole('button', { name: 'Put it in my plan' }).click();
+  await line(page, /^Fishing is on 12 /);
+  await page.getByRole('button', { name: /^Fishing On 12 / }).click();
+  await page.getByRole('dialog').getByText('It is one thing on its day.').waitFor();
+  await healthy(page);
+  const plan = await page.evaluate(async () => (await fetch('/v1/plan')).json()) as { items: { id: string; title: string }[]; entries: { itemId: string }[] }, fishing = plan.items.filter((i) => i.title === 'Fishing');
+  expect(fishing).toHaveLength(1);
+  expect(plan.entries.filter((e) => e.itemId === fishing[0]!.id)).toEqual([]);
+
+  await page.getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('button', { name: 'Yes, delete it' }).click();
+  await line(page, 'Fishing is deleted.');
+  expect(await page.getByText('Fishing', { exact: true }).count()).toBe(0);
+  expect(complaints).toEqual([]);
+  await context.close();
+});
+
 // the last one, because it switches the server off
 it('opens without a connection and says so', async () => {
   const { page, context } = await open();
   await signIn(page);
-  await page.getByRole('heading', { name: 'An empty building' }).waitFor();
+  await throwIn(page);
+  await page.getByText('Something that happens').click();
+  await page.getByLabel('What is it called?').fill('A long walk');
+  await page.getByRole('button', { name: 'Put it in my plan' }).click();
+  await line(page, 'A long walk is today.');
   await worker(context, page);
   await stopServer();
   await context.setOffline(true);
   await page.goto(`${URL_}/today`);
-  await page.getByRole('heading', { name: 'An empty building' }).waitFor();
+  await page.getByRole('button', { name: /^A long walk/ }).waitFor();
   await page.getByText('You are offline.').waitFor();
   await page.goto(`${URL_}/settings`);
   await page.getByRole('heading', { name: 'Settings' }).waitFor();

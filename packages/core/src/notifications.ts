@@ -1,6 +1,6 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { and, asc, type Db, desc, devices, eq, inArray, isNull, lt, lte, notifications, or, type PushPayload, sql, type Tx } from '@app/db';
-import { AppError, type Device, type NewDevice, type TestReminder } from '@app/domain';
+import { AppError, clock, type Device, mins, type NewDevice, type TestReminder, wall } from '@app/domain';
 import { isPushService, type Pusher, type Subscription } from '@app/notify';
 import { seal, unseal } from './seal.ts';
 
@@ -10,6 +10,21 @@ const waited = (at: Date) => and(eq(notifications.status, 'pending'), or(isNull(
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 const asDevice = (d: typeof devices.$inferSelect): Device => ({ id: d.id, label: d.label, endpoint: d.pushEndpoint, addedAt: d.createdAt.toISOString(), lastSuccessAt: iso(d.lastSuccessAt) });
 const asTest = (n: typeof notifications.$inferSelect): TestReminder => ({ id: n.id, at: n.scheduledFor.toISOString(), status: n.status, sentAt: iso(n.sentAt), error: n.error });
+
+/**
+ * Makes the waiting reminders fit the plan: one before each finish-by time (NTF-3). Called in the same transaction as every change,
+ * so a reminder for something that is done or was moved can never go out.
+ */
+export async function rebuildReminders(tx: Tx, n: { userId: string; at: Date; tz: string }, entries: { id: string; title: string; by: Date; min: number }[]) {
+  const rows = entries.map((e) => ({ ...e, scheduledFor: new Date(e.by.getTime() - Math.max(45, Math.ceil(e.min * 0.15)) * 60_000) })).filter((e) => e.scheduledFor > n.at);
+  const waiting = await tx.select({ id: notifications.id, key: notifications.dedupeKey }).from(notifications).where(and(eq(notifications.kind, 'pre_deadline'), inArray(notifications.status, ['pending', 'sending'])));
+  const wanted = new Set(rows.map((e) => `pre:${e.id}`)), old = waiting.filter((w) => !wanted.has(w.key)), has = new Set(waiting.map((w) => w.key)), fresh = rows.filter((e) => !has.has(`pre:${e.id}`));
+  if (old.length) await tx.update(notifications).set({ status: 'cancelled' }).where(inArray(notifications.id, old.map((w) => w.id)));
+  if (fresh.length) await tx.insert(notifications).values(fresh.map((e) => ({
+    id: randomUUIDv7(), userId: n.userId, kind: 'pre_deadline', dedupeKey: `pre:${e.id}`, scheduledFor: e.scheduledFor, ttlS: (e.by.getTime() - e.scheduledFor.getTime()) / 1000,
+    payload: { title: e.title, body: `It should be done by ${clock(wall(e.by, n.tz).minute)}. It takes ${mins(e.min)}.`, tag: `pre:${e.id}`, url: '/today' },
+  })));
+}
 
 export function createNotifications({ db, now, push, dataKey }: { db: Db; now: () => Date; push: Pusher; dataKey: Buffer }) {
   const activeDevices = (tx: Tx) => tx.select().from(devices).where(isNull(devices.revokedAt)).orderBy(asc(devices.createdAt));

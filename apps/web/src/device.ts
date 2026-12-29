@@ -49,5 +49,7 @@ export async function install() {
   return true;
 }
 
-// ---------- who was here last, so the app opens without a connection ----------
-export const lastUser = { read: () => { try { return JSON.parse(stored('me') ?? 'null') as unknown; } catch { return null; } }, write: (me: unknown) => remember('me', me ? JSON.stringify(me) : null) };
+// ---------- who was here last and what the plan was, so the app opens without a connection ----------
+const last = (key: string) => ({ read: () => { try { return JSON.parse(stored(key) ?? 'null') as unknown; } catch { return null; } }, write: (v: unknown) => remember(key, v ? JSON.stringify(v) : null) });
+export const lastUser = last('me'), lastPlan = last('plan');
+export const forget = () => { lastUser.write(null); lastPlan.write(null); };

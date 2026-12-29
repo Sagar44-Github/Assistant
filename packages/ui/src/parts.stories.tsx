@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useRef, useState } from 'react';
 import { type Building, type Day, createBuilding } from '../stage/index.js';
-import { Bar, Button, type Hole, Icon, ICONS, LightSwitch, Page, Row, Sheet, Toast } from './index.ts';
+import { Bar, Button, Field, type Hole, Icon, ICONS, LightSwitch, Page, Picks, Row, Sheet, Toast } from './index.ts';
 
 export default { title: 'Parts' } satisfies Meta;
 type Story = StoryObj;
@@ -13,6 +13,12 @@ function Switches() {
   const [done, tick] = useState([false, true, false]);
   return <div className="shelf"><ul className="list">{['Chemistry, chapter 3', 'Call the bank', long].map((name, i) => <Row key={name} name={name} note={done[i] ? 'Done, the light is off' : '45 min, by 6 PM'} done={!!done[i]} onDone={(v) => tick(done.map((d, k) => (k === i ? v : d)))} onOpen={() => {}} />)}</ul><LightSwitch name="Alone" done={!!done[0]} onChange={(v) => tick([v, ...done.slice(1)])} /></div>;
 }
+function Questions() {
+  const [kind, choose] = useState<'do' | 'day'>('do');
+  return <form className="shelf form"><Picks name="What is it?" list={[['do', 'Something to do'], ['day', 'Something that happens']]} chosen={kind} onChoose={(k) => choose(k)} /><Field name="What is it called?"><input required placeholder="" /></Field><div className="fields"><Field name="Due on"><input type="date" /></Field><Field name="How long does it take?"><select><option>30 min</option><option>{long}</option></select></Field></div></form>;
+}
+export const Fields: Story = { render: () => <Questions /> };
+
 export const LightSwitches: Story = { render: () => <Switches /> };
 
 export const Rows: Story = { render: () => <div className="shelf"><ul className="list"><Row name="With a second line" note="and something to open" onOpen={() => {}} /><Row name="Only a name" /><Row name="Chosen" note="in a list of choices" current onOpen={() => {}} /><Row name="Needs you" note="1 of 3 floors have light" tone="lamp" onOpen={() => {}} /><Row name="At risk" note="40 min too little" tone="alarm" onOpen={() => {}} /><Row name="On or off" note="On" on onOpen={() => {}} /><Row name="Cannot be pressed" note="right now" disabled onOpen={() => {}} /></ul></div> };
@@ -29,7 +35,7 @@ function Lines() {
 }
 export const Toasts: Story = { render: () => <Lines /> };
 
-export const Bars: Story = { render: () => <Bar current="#week" places={[{ href: '#today', name: 'Today', icon: 'today' }, { href: '#week', name: 'Week', icon: 'week' }, { href: '#throw', name: 'Throw in', icon: 'slot' }, { href: '#chat', name: 'Chat', icon: 'chat' }, { href: '#folders', name: 'Folders', icon: 'folders' }, { href: '#more', name: 'More', icon: 'more' }]} /> };
+export const Bars: Story = { render: () => <Bar onThrow={() => {}} current="#week" places={[{ href: '#today', name: 'Today', icon: 'today' }, { href: '#week', name: 'Week', icon: 'week' }, { href: '#chat', name: 'Chat', icon: 'chat' }, { href: '#folders', name: 'Folders', icon: 'folders' }, { href: '#more', name: 'More', icon: 'more' }]} /> };
 
 export const Icons: Story = { render: () => <div className="shelf"><ul className="list">{ICONS.map((i) => <li key={i} style={{ gridTemplateColumns: '48px 1fr' }}><Icon name={i} /><span className="name">{i}</span></li>)}</ul></div> };
 

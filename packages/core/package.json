@@ -8,6 +8,7 @@
     "@app/db": "workspace:*",
     "@app/domain": "workspace:*",
     "@app/notify": "workspace:*",
+    "@app/planner": "workspace:*",
     "openid-client": "6.9.1"
   },
   "devDependencies": {

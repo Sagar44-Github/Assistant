@@ -56,6 +56,7 @@ type ItemInput = {
   daysSinceProgress: number;
   parts?: number[];          // optional natural slices
   missedMin7d?: number;
+  notBefore?: number;        // first day index it may use. 1 = its part of today is done, more is offered, never forced (EAR-1)
 };
 type PlanInput = {
   days: DayInput[]; items: ItemInput[]; config: Config;

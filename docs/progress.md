@@ -1,18 +1,25 @@
 # Progress
 
-**Current phase: 1**
+**Current phase: 2**
 
 Claude: read this at the start of a session and update it after every finished slice. Newest entry on top. Keep entries short. Move anything older than the current phase into one summary line for its phase.
 
 ## Next step
 
-Phase 1 is built and tested on this computer. What is left needs the user: the accounts and the phone, steps 1 to 8 in `docs/08-free-setup.md`, section 3. Then slices 1.10 to 1.14 and the exit gate.
+Phases 1 and 2 are built and tested on this computer. What is left of both needs the user: the accounts and the phone, steps 1 to 8 in `docs/08-free-setup.md`, section 3. Then slices 1.10 to 1.14, the exit gate of Phase 1, and the first point of the exit gate of Phase 2 (the loop on the phone). Without them the next thing to build is Phase 3, slice 3.1.
 
 ## Open questions for the user
 
 - Name of the app, and which phone it is tested on
 
 ## Log
+
+### Phase 2, slices 2.1 to 2.11 done (29 December 2026)
+
+- The loop runs: "Throw in" by hand (something to do, a day, a fixed time), Today with real times and the people in the windows, the light switch, one line with Undo after everything, delete, one reminder before each finish-by time, the new day at 3 AM.
+- Everything goes through `packages/core/src/changes.ts`. An undo puts back exactly the plan from before, tested for each kind of change.
+- Decided on the way: when today's part of a big task is done, no more of it is put into today. The day changes in the middle of the sleep. The time zone follows the phone.
+- Not proved: the loop and the reminder on a real phone. The independent checks by `data-guard` and `planner-checker` were stopped before they answered: run them before the phase is closed.
 
 ### Phase 1, slices 1.1 to 1.9 done, 1.10 to 1.13 prepared (29 December 2026)
 
