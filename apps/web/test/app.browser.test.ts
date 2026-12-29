@@ -25,6 +25,8 @@ beforeAll(async () => {
   const config = loadConfig({ PUBLIC_URL: URL_, DATABASE_URL: t.appUrl, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 's', OIDC_ISSUER: google.issuer, ALLOWED_EMAILS: 'me@example.com', TICK_SECRET: 't'.repeat(40), DATA_KEY: Buffer.alloc(32, 7).toString('base64'), VAPID_PUBLIC_KEY: 'B'.repeat(87), VAPID_PRIVATE_KEY: 'x'.repeat(43) });
   const notifications = createNotifications({ db: t.db, now, dataKey: config.DATA_KEY, push: async () => 'sent' }), changes = createChanges({ db: t.db, now }), inbox = createInbox({ db: t.db, now, llm: reader, onError: (e) => { throw e; } }), tick = createTick({ db: t.db, changes, notifications, inbox, now, onError: () => {} });
   const app = await buildApp({ config, db: t.db, changes, notifications, inbox, tick: () => {}, startedAt: now(), webRoot: fileURLToPath(new URL('../dist', import.meta.url)), logger: false, identity: createIdentity({ db: t.db, now, allowed: config.ALLOWED_EMAILS }), google: createGoogle({ issuer: google.issuer, clientId: 'id', clientSecret: 's', redirectUri: `${URL_}/v1/auth/google/callback` }) });
+  let phones = 0; // one address may only load 250 files a day, and every test here is a new phone
+  app.server.on('connection', (s) => Object.defineProperty(s, 'remoteAddress', { value: `10.0.0.${++phones % 250}` }));
   await app.listen({ port: PORT, host: 'localhost' });
   minute = async () => { await tick.minute(); await tick.settled(); };
   await minute();
@@ -507,26 +509,6 @@ it('the rhythm of a day: morning, a message with buttons, the call board, and go
   await context.close();
 });
 
-// the last one, because it switches the server off
-it('opens without a connection and says so', async () => {
-  const { page, context } = await open();
-  await signIn(page);
-  await throwIn(page);
-  await page.getByText('Something that happens').click();
-  await page.getByLabel('What is it called?').fill('A long walk');
-  await page.getByRole('button', { name: 'Put it in my plan' }).click();
-  await line(page, 'A long walk is today.');
-  await worker(context, page);
-  await stopServer();
-  await context.setOffline(true);
-  await page.goto(`${URL_}/today`);
-  await page.getByRole('button', { name: /^A long walk/ }).waitFor();
-  await page.getByText('You are offline.').waitFor();
-  for (const [path, title] of [['week', /./], ['month', /20\d\d/], ['later', 'Nothing vague'], ['settings', 'Settings']] as const) { await page.goto(`${URL_}/${path}`); await page.getByRole('heading', { level: 1, name: title }).waitFor(); await page.getByText('You are offline.').waitFor(); }
-  await page.goto(`${URL_}/week`); await page.getByRole('button', { name: /^A long walk/ }).waitFor();
-  await context.close();
-});
-
 it('a text and a PDF are read, looked through one by one, and nothing is in the plan before the yes', async () => {
   const { page, complaints, context } = await open({ timezoneId: morning() });
   await signIn(page);
@@ -559,5 +541,25 @@ it('a text and a PDF are read, looked through one by one, and nothing is in the 
   await page.getByRole('button', { name: 'Undo' }).click();
   await page.getByRole('heading', { name: '1 letter to look through' }).waitFor();
   expect(complaints).toEqual([]);
+  await context.close();
+});
+
+// the last one, because it switches the server off
+it('opens without a connection and says so', async () => {
+  const { page, context } = await open();
+  await signIn(page);
+  await throwIn(page);
+  await page.getByText('Something that happens').click();
+  await page.getByLabel('What is it called?').fill('A long walk');
+  await page.getByRole('button', { name: 'Put it in my plan' }).click();
+  await line(page, 'A long walk is today.');
+  await worker(context, page);
+  await stopServer();
+  await context.setOffline(true);
+  await page.goto(`${URL_}/today`);
+  await page.getByRole('button', { name: /^A long walk/ }).waitFor();
+  await page.getByText('You are offline.').waitFor();
+  for (const [path, title] of [['week', /./], ['month', /20\d\d/], ['later', 'Nothing vague'], ['settings', 'Settings']] as const) { await page.goto(`${URL_}/${path}`); await page.getByRole('heading', { level: 1, name: title }).waitFor(); await page.getByText('You are offline.').waitFor(); }
+  await page.goto(`${URL_}/week`); await page.getByRole('button', { name: /^A long walk/ }).waitFor();
   await context.close();
 });
