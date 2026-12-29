@@ -81,13 +81,13 @@ export function Picks<T extends string>({ name, list, chosen, onChoose }: { name
 
 export type Hole = { x: number; y: number; w: number; h: number };
 /** Words above, the free place for the picture, and below what you can do. `words`: a page without a picture. `scene`: the picture gets more than the list. */
-export function Page({ head, below, children, look = '', onHole }: { head: ReactNode; /** Right under the picture */ below?: ReactNode; children?: ReactNode; look?: 'bare' | 'words' | 'scene' | ''; onHole?(hole: Hole): void }) {
+export function Page({ head, below, children, look = '', onHole }: { head: ReactNode; /** Right under the picture */ below?: ReactNode; children?: ReactNode; /** 'board': the words scroll together with the picture behind them */ look?: 'bare' | 'words' | 'scene' | 'board' | ''; onHole?(hole: Hole): void }) {
   const hole = useRef<HTMLDivElement>(null), foot = useRef<HTMLDivElement>(null), tell = useRef(onHole);
   useEffect(() => { tell.current = onHole; });
   useEffect(() => {
     const measure = () => {
-      const r = hole.current!.getBoundingClientRect();
-      document.documentElement.style.setProperty('--foot', look === 'words' ? '0px' : `${foot.current!.offsetHeight}px`);
+      const r = (look === 'board' ? foot : hole).current!.getBoundingClientRect();
+      document.documentElement.style.setProperty('--foot', look === 'words' || look === 'board' ? '0px' : `${foot.current!.offsetHeight}px`);
       if (look !== 'words') tell.current?.({ x: r.left, y: r.top, w: r.width, h: r.height });
     };
     const watch = new ResizeObserver(measure);

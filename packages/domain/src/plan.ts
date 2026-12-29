@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { addDays, clock, dayWords, isTimeZone, mins } from './time.ts';
+import { addDays, clock, daysBetween, dayWords, isTimeZone, mins } from './time.ts';
 
 /** What is seen in the window, see docs/design/design-system.md, section 3. */
 export const SCENES = {
@@ -92,7 +92,7 @@ export const NewChange = z.strictObject({ ops: z.array(Op).min(1).max(20), yes: 
 
 // ---------- the plan as the app sees it ----------
 /** `day` is the waking day it belongs to. */
-export const Item = z.object({ id: z.uuid(), type: z.enum(['work', 'event', 'fixed', 'goal']), kind: z.enum(KINDS).nullable(), /** 0 fine, 1 one day left, 2 tight, 3 does not fit */ risk: z.int(), title: z.string(), scene, day, at: when.nullable(), end: when.nullable(), /** It comes every week on these days. `day`, `at` and `end` are the next time. */ weekdays: z.array(z.int()).nullable(), minutes: z.int().nullable(), left: z.int().nullable(), guessed: z.boolean(), notes: z.string().nullable() });
+export const Item = z.object({ id: z.uuid(), type: z.enum(['work', 'event', 'fixed', 'goal']), kind: z.enum(KINDS).nullable(), /** 0 fine, 1 one day left, 2 tight, 3 does not fit */ risk: z.int(), title: z.string(), scene, day, at: when.nullable(), end: when.nullable(), /** It comes every week on these days. `day`, `at` and `end` are the next time. */ weekdays: z.array(z.int()).nullable(), minutes: z.int().nullable(), left: z.int().nullable(), guessed: z.boolean(), notes: z.string().nullable(), /** Days since something of it was done, or since it was thrown in */ waited: z.int() });
 export type Item = z.infer<typeof Item>;
 /** `by` is empty when it should be done as soon as possible. */
 export const Entry = z.object({ id: z.uuid(), itemId: z.uuid(), day, minutes: z.int(), by: when.nullable(), done: z.boolean(), part: z.int(), parts: z.int(), kind: z.enum(['work', 'revision', 'goal']), pinned: z.boolean(), reason: z.string() });
@@ -122,10 +122,28 @@ const WHY: Record<string, string> = {
 export const why = (e: Entry) => (e.pinned && e.reason !== 'PULLED_FORWARD' ? WHY['PINNED']! : e.kind === 'goal' ? 'Only when there is time left.' : e.kind === 'revision' ? 'Revision, close to the end.' : WHY[e.reason] ?? '');
 export function whyNotToday(x: Plan['notToday'][number], p: Plan) {
   const by = names(x.by.flatMap((id) => p.items.find((i) => i.id === id)?.title ?? [])), on = x.day ? dayWords(x.day, p.day) : '';
+  const part = Math.min(...p.entries.filter((e) => e.itemId === x.itemId && !e.done).map((e) => e.minutes)), free = p.capacity - p.entries.reduce((s, e) => s + (e.day === p.day && e.kind !== 'goal' ? e.minutes : 0), 0);
   return ({
-    NO_ROOM: 'There is no room for it before its end.', PINNED: `You put it ${on}.`, MADE_ROOM: `It made room today for ${by || 'something more urgent'}.`, STAYED: `It already had its place ${on}.`, REVISION: `Its revision begins ${on}.`,
-    FULL: by ? `Today is full with ${by}.` : 'Today has no room left.', EMPTIER_DAY: `There is more room ${on}.`,
+    NO_ROOM: 'There is no room for it before its end.', PINNED: `You moved it to ${on.replace(/^on /, '')}.`, MADE_ROOM: `It made room today for ${by || 'something more urgent'}.`, STAYED: `It already had its place ${on}.`, REVISION: `Its revision begins ${on}.`,
+    FULL: free > 0 && part > free ? `The next part takes ${mins(part)}, and ${by ? `after ${by} ` : ''}only ${mins(free)} ${free === 1 ? 'is' : 'are'} left today.` : by ? `Today is full with ${by}.` : 'Today has no room left.', EMPTIER_DAY: `There is more room ${on}.`,
   } as Record<string, string>)[x.code] ?? '';
+}
+/** Why it is on today: its end, what the planner decided, and what still follows. */
+export function whyToday(i: Item, p: Plan) {
+  if (i.type === 'goal') return ['Only when there is time left.'];
+  const mine = p.entries.filter((e) => e.itemId === i.id), more = mine.filter((e) => e.day > p.day).length, end = dayWords(i.day, p.day), late = i.day < p.day;
+  const reasons = mine.filter((e) => e.day === p.day && !e.done && (i.day > p.day || e.pinned)).map(why); // on the last day there is no other choice to explain
+  return [...new Set([late ? `It was due ${end}.` : i.kind === 'exam' ? `The exam is ${end}.` : `It is due ${end}${i.kind === 'task' ? ', but it may wait' : ''}.`, ...reasons, more ? `${more === 1 ? 'One more part follows' : `${more} more parts follow`} after this one.` : ''])].filter(Boolean);
+}
+/** What decided it, in the four parts the planner weighs. The number, 0 to 1, says how much each one pushes. */
+export function decided(i: Item, today: string): [string, string, number][] {
+  const n = daysBetween(today, i.day), left = i.left ?? 0, days = (d: number) => `${d} ${d === 1 ? 'day' : 'days'}`;
+  return [
+    ['How important', i.kind === 'exam' ? 'An exam, its day is fixed' : i.kind === 'deadline' ? 'It has a firm end' : 'It may wait a few days', i.kind === 'exam' ? 1 : i.kind === 'deadline' ? 0.7 : 0.35],
+    ['How close', n > 0 ? `${days(n)} left` : n ? `${days(-n)} late` : 'The last day', n > 0 ? 1 / (1 + n / 3) : 1],
+    ['How much work', `${mins(left)} left`, Math.min(1, left / 420)],
+    ['How long it waits', i.waited ? days(i.waited) : 'Since today', Math.min(1, i.waited / 7)],
+  ];
 }
 export function changeWords(c: DayChange, today: string) {
   const on = (day: string) => dayWords(day, today), at = (t: string) => clock(minuteOf(t));

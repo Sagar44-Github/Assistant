@@ -6,7 +6,7 @@ Claude: read this at the start of a session and update it after every finished s
 
 ## Next step
 
-Phase 4: the next open slice in the phase file, 4.5 (Priorities) or 4.14 (Why today). Folders have no slice yet, ask the user where they belong.
+Phase 4: the next open slice in the phase file, 4.5 (Priorities) or 4.9 (No date yet). Folders have no slice yet, ask the user where they belong.
 
 Still open and needs the user: the accounts and the phone, steps 1 to 8 in `docs/08-free-setup.md`, section 3. Then slices 1.10 to 1.14 and the exit gates of Phases 1 and 2. Phase 3 closes when the user has typed in their real days, classes and a real week and says that the plan is sensible.
 
@@ -15,6 +15,12 @@ Still open and needs the user: the accounts and the phone, steps 1 to 8 in `docs
 - Name of the app, and which phone it is tested on
 
 ## Log
+
+### Slice 4.14, Why today (30 December 2026)
+
+- `/why`, reached by "Why these?" on Today. The key board from the sketch (`packages/ui/stage/keys.js`): an empty hook is a room with light today, a tag says the day of the others. The words scroll and the keys go with them (`Page look="board"`).
+- All reasons come with the plan: `whyToday`, `whyNotToday` and `decided` in `packages/domain`. New in the plan: `waited`, the days since something of it was done.
+- "Bring into today" tries it out first and says what it moves. "Today is full" is only said when it is true, otherwise how much is left and how long the next part is.
 
 ### Slice 4.8, Too full (30 December 2026)
 

@@ -4,10 +4,10 @@ import { Tower, trash } from './tower.js';
 import { day as shown } from './day.js';
 
 // Where a place lies on the free part of the screen, from the left and from below. The camera leaves towards it and comes back out of it.
-const PLACE = { routine: [0.88, 0.5], week: [0.5, 0.25], desk: [0.2, 0.1] };
+const PLACE = { routine: [0.88, 0.5], week: [0.5, 0.25], why: [0.25, 0.12], desk: [0.2, 0.1] };
 // The other places are made when they are opened for the first time. `show`: what is seen there.
-const MAKE = { routine: async (env) => new (await import('./blinds.js')).Blinds(env), week: async () => new (await import('./week.js')).Week() };
-const SHOW = { routine(W, p, fresh) { W.plans = p.days; W.show(p.side, p.minute, p.quick || fresh); }, week(W, p, fresh) { if (fresh || W.from !== p.from) W.dark(); W.from = p.from; W.sel = p.sel; W.set(p.days); } };
+const MAKE = { routine: async (env) => new (await import('./blinds.js')).Blinds(env), week: async () => new (await import('./week.js')).Week(), why: async (env) => new (await import('./keys.js')).Keys(env) };
+const SHOW = { routine(W, p, fresh) { W.plans = p.days; W.show(p.side, p.minute, p.quick || fresh); }, week(W, p, fresh) { if (fresh || W.from !== p.from) W.dark(); W.from = p.from; W.sel = p.sel; W.set(p.days); }, why(W, p) { W.show(p); } };
 // The one canvas of the app and its one drawing loop. Words never wait for it, and it never changes data.
 export function createBuilding(host, { effects = 'full', onTap, onReady, onLost, onCord, onLine, onStreet } = {}) {
   const canvas = host.appendChild(document.createElement('canvas'));
@@ -68,6 +68,7 @@ export function createBuilding(host, { effects = 'full', onTap, onReady, onLost,
   on(canvas, 'pointerup', (e) => { const d = down; down = null; if (!d || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 8) return; const w = world(); if (w !== tower) { const k = w === made.week ? w.hit(e.clientX, e.clientY) : -1; if (k >= 0) onTap?.(`@day/${k}`); return; } if (tower.busy()) tower.skip(); else { const id = tower.zoom ? null : tower.hit(e.clientX, e.clientY); if (id) onTap?.(id); } poke(); });
   on(window, 'pointermove', (e) => { if (cord !== null) { made.routine.pull(e.clientY - cord); onCord?.(e.clientY - cord); poke(); } else if (!still) world().point((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); });
   on(window, 'deviceorientation', (e) => { if (!still && e.gamma !== null) world().point(clamp(e.gamma / 25, -1, 1), clamp((e.beta - 45) / 35, -1, 1)); });
+  window.addEventListener('scroll', () => { if (still && want?.at === 'why') poke(); }, { capture: true, passive: true, signal: listen.signal }); // the keys go with the words
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!over) onLost?.(); }, { signal: listen.signal });
 
   // The free place on the screen, in pixels
@@ -103,6 +104,6 @@ export function createBuilding(host, { effects = 'full', onTap, onReady, onLost,
       paused = false; if (later) { const h = later; later = null; put(h); } seenAgain();
     },
     effects(level) { still = level === 'light'; tower.still = still; if (still) settle(); for (const W of Object.values(made)) W.still = still; quality = still ? 0.8 : 1; if (L) stage.size(L.w, L.h, quality); poke(); go(); },
-    stop() { over = true; cancelAnimationFrame(loop); listen.abort(); document.removeEventListener('visibilitychange', seenAgain); for (const S of [made.routine?.F.S, made.routine?.glass, ...(made.routine?.flats ?? []).map((f) => f.R.scene), made.week?.scene, made.week?.sky.scene, tower.front, tower.glass, tower.sky.scene, ...[...tower.rooms, ...tower.pool.values(), tower.desk, tower.hall].map((r) => r?.scene)]) if (S) trash(S); env.dispose(); stage.composer.dispose(); stage.target.dispose(); stage.renderer.dispose(); stage.renderer.forceContextLoss(); canvas.remove(); },
+    stop() { over = true; cancelAnimationFrame(loop); listen.abort(); document.removeEventListener('visibilitychange', seenAgain); for (const S of [made.routine?.F.S, made.routine?.glass, ...(made.routine?.flats ?? []).map((f) => f.R.scene), made.week?.scene, made.week?.sky.scene, made.why?.scene, tower.front, tower.glass, tower.sky.scene, ...[...tower.rooms, ...tower.pool.values(), tower.desk, tower.hall].map((r) => r?.scene)]) if (S) trash(S); env.dispose(); stage.composer.dispose(); stage.target.dispose(); stage.renderer.dispose(); stage.renderer.forceContextLoss(); canvas.remove(); },
   };
 }

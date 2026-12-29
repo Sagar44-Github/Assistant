@@ -121,7 +121,7 @@ it('nothing is cut off with very large text on a small phone', async () => {
   await page.goto(`${URL_}/today`);
   await throwIn(page);
   expect(await page.evaluate(() => [...document.querySelectorAll('dialog[open] *')].every((e) => e.getBoundingClientRect().right <= innerWidth + 1))).toBe(true);
-  for (const path of ['/today', '/today/full', '/week', '/settings', '/start', '/routine']) {
+  for (const path of ['/today', '/today/full', '/why', '/week', '/settings', '/start', '/routine']) {
     await page.goto(URL_ + path);
     await page.getByRole('heading', { level: 1 }).waitFor();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('main *:not(.which *)')].every((e) => e.getBoundingClientRect().right <= innerWidth + 1))).toBe(true);
@@ -290,6 +290,43 @@ it('Week: a task goes to another day by a tap or by its handle, and says before 
   await line(page, /^Taken back: “Paint the fence is/);
   await day(3).click();
   await handle.waitFor();
+  expect(complaints).toEqual([]);
+  await context.close();
+});
+
+it('Why today: a reason beside every key, and bringing one in says its price first', async () => {
+  const { page, complaints, context } = await open({ timezoneId: morning() });
+  await signIn(page);
+  for (const name of ['Water the plants', 'Frame the pictures']) {
+    await throwIn(page);
+    await page.getByLabel('What is it called?').fill(name);
+    if (name === 'Frame the pictures') await page.getByLabel('How firm is the day?').selectOption('It may wait a few days');
+    await page.getByRole('button', { name: 'Put it in my plan' }).click();
+    await line(page, new RegExp(`^${name} `));
+  }
+  // what other tests left may make a day too full. Then the app asks first, and the answer is yes.
+  const send = (op: object) => page.evaluate(async (o) => {
+    const post = async (yes?: number) => (await fetch('/v1/changesets', { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'assistant', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify({ ops: [o], ...(yes !== undefined && { yes }) }) })).json(), r = await post();
+    if ('ask' in r) await post(r.seq);
+  }, op);
+  const plan = await page.evaluate(async () => (await fetch('/v1/plan')).json()), id = (name: string) => plan.items.find((i: { title: string }) => i.title === name).id;
+  await send({ op: 'entry.move', id: plan.entries.find((e: { itemId: string }) => e.itemId === id('Frame the pictures')).id, day: new Date(Date.parse(plan.day) + 86_400_000).toISOString().slice(0, 10) });
+  await page.reload();
+  await page.getByRole('button', { name: /^Why these\?/ }).click();
+  await page.getByRole('heading', { name: /^Why .* today\?$/ }).waitFor();
+  const key = (name: string) => page.locator('[data-key]').filter({ hasText: name });
+  await key('Water the plants').getByText('It is due today.').waitFor();
+  await key('Water the plants').getByRole('button', { name: /^What decided it/ }).click();
+  await key('Water the plants').getByText('The last day').waitFor();
+  await key('Frame the pictures').getByText('You moved it to tomorrow.').waitFor();
+  await healthy(page);
+  await key('Frame the pictures').getByRole('button', { name: /into today$/ }).click();
+  await key('Frame the pictures').getByText(/^Frame the pictures is today now/).waitFor();
+  await page.getByRole('button', { name: 'Bring it in' }).click();
+  await line(page, /^Frame the pictures is today now/);
+  await key('Frame the pictures').getByText(/^Today, /).waitFor(); // its key is gone from the hook
+  await healthy(page);
+  for (const name of ['Water the plants', 'Frame the pictures']) await send({ op: 'item.progress', id: id(name), percent: 100 }); // the other tests need free days
   expect(complaints).toEqual([]);
   await context.close();
 });

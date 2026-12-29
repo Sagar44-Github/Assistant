@@ -181,6 +181,7 @@ export async function view(tx: Tx, n: Now): Promise<Plan> {
     .map((i) => ({ i, day: dayOf(i, n), t: i.type === 'fixed' ? times(i, n) : i })).filter(({ i, day }) => i.type === 'work' || i.type === 'goal' || day >= n.today);
   const ids = rows.map((x) => x.i.id), parts = new Map<string, number>(), iso = (d: Date | null) => d?.toISOString() ?? null;
   const all = ids.length ? await tx.select().from(planEntries).where(and(inArray(planEntries.itemId, ids), ne(planEntries.status, 'missed'))).orderBy(asc(planEntries.planDate), asc(planEntries.sliceIdx), asc(planEntries.id)) : [];
+  const doneOn = new Map(all.filter((e) => e.status === 'done').map((e) => [e.itemId, e.planDate])); // the last one wins, they are in order
   const counted = all.map((e) => { const part = (parts.get(e.itemId) ?? 0) + 1; parts.set(e.itemId, part); return { e, part }; });
   const report = r?.report, today = all.filter((e) => e.planDate === n.today), changes = await tx.select().from(dayChanges).where(gte(dayChanges.until, n.today)).orderBy(asc(dayChanges.id));
   // Everything is done early? Then the next part that fits is offered. Nothing happens without a yes (EAR-1, EAR-2).
@@ -190,7 +191,7 @@ export async function view(tx: Tx, n: Now): Promise<Plan> {
     seq: r?.planSeq ?? 0, notToday: report?.notToday.filter((x) => ids.includes(x.itemId)) ?? [], overload: report?.overload ?? null, changes: changes.map((c) => ({ id: c.id, change: c.change })), offer: offer?.id ?? null,
     missed: rows.filter((x) => x.i.status === 'open' && report?.missed.includes(x.i.id)).map((x) => x.i.id),
     day: n.today, routine: said!.routine, capacity: r?.capacityMin ?? 0, caps: report?.caps ?? [], overflow: r?.overflow ?? [],
-    items: rows.map(({ i, day, t }): Item => ({ id: i.id, type: i.type, kind: i.kind, risk: report?.risks[i.id] ?? 0, title: i.title, scene: i.scene as Item['scene'], day, at: iso(i.dueAt ?? t.startAt), end: iso(t.endAt), weekdays: i.weekdays, minutes: i.effortMin, left: i.leftMin, guessed: i.guessed, notes: i.notes })),
+    items: rows.map(({ i, day, t }): Item => ({ id: i.id, type: i.type, kind: i.kind, risk: report?.risks[i.id] ?? 0, title: i.title, scene: i.scene as Item['scene'], day, at: iso(i.dueAt ?? t.startAt), end: iso(t.endAt), weekdays: i.weekdays, minutes: i.effortMin, left: i.leftMin, guessed: i.guessed, notes: i.notes, waited: Math.max(0, daysBetween(doneOn.get(i.id) ?? wakingDay(i.createdAt, n).day, n.today)) })),
     entries: counted.filter(({ e }) => e.planDate >= n.today).map(({ e, part }): Entry => ({ id: e.id, itemId: e.itemId, day: e.planDate, minutes: e.plannedMin, by: iso(e.finishBy), done: e.status === 'done', kind: e.kind, pinned: e.pinned, reason: e.reason, ...(e.kind === 'goal' ? { part: 1, parts: 1 } : { part, parts: parts.get(e.itemId)! }) })),
   };
 }

@@ -81,6 +81,7 @@ export function Today({ plan, tz, now, steps, limitRef, onHole, say, send, onOpe
           {shown.done && off.map(row)}
           {(past.length > 0 || tomorrow) && <li className="line small">{past.length > 0 && `${names(past.map((i) => i.title))} ${past.length > 1 ? 'are' : 'is'} over. `}{tomorrow && `Tomorrow: ${tomorrow.title}${tomorrow.at ? `, ${span(tomorrow, tz)}` : ''}.`}</li>}
           {total > 0 && <Row name="How today adds up" note={`${mins(total)} planned. Your limit is ${mins(plan.capacity)}.`} onOpen={() => add(true)} />}
+          {plan.items.some((i) => i.type === 'work') && <Row name="Why these?" note="The reason for each one, and why the others wait" onOpen={() => go('/why')} />}
           {plan.items.length > 0 && <Row name="Something changed?" note={plan.changes.length ? 'I plan around it' : 'Less time, away, or a longer day'} {...(plan.changes.length && { tone: 'lamp' as const })} onOpen={onLife} />}
           {!plan.routine && <Row name="Your usual day" note="Tell me when you sleep and eat, and your classes" tone="lamp" onOpen={() => go('/routine')} />}
           {steps.length < 3 && <Row name="Getting started" note={`${steps.length} of 3 floors have light`} tone="lamp" onOpen={() => go('/start')} />}

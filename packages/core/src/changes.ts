@@ -50,7 +50,7 @@ const itemOf = async (tx: Tx, id: string) => { const [i] = await tx.select().fro
 const meanwhile = () => new AppError('CHANGED_MEANWHILE', 'This changed in the meantime. Look again.');
 const NOTHING = 'Nothing else can wait here. A longer day may help, or less work.';
 /** What it was about, so the summary can speak of it after the plan is made. */
-type Did = { back: InverseOp | InverseOp[]; id?: string; words?: string | undefined; /** It stands at the same time as these */ clash?: string[]; /** After its end */ late?: boolean };
+type Did = { back: InverseOp | InverseOp[]; id?: string; words?: string | undefined; /** It stands at the same time as these */ clash?: string[]; /** Only one part of this thing was moved */ part?: string; /** After its end */ late?: boolean };
 /** A row that was kept as text gets its real dates back. */
 const real = (row: Record<string, unknown>) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, k.endsWith('At') && typeof v === 'string' ? new Date(v) : v]));
 
@@ -123,7 +123,7 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
       if (to > addDays(n.today, FAR)) throw new AppError('VALIDATION_FAILED', 'That is more than two years away.');
       const end = dayOf(i, n), late = i.kind !== 'task' && to > end;
       await tx.update(planEntries).set({ planDate: to, pinned: true, reason: late ? 'PINNED_LATE' : to === n.today && e.planDate > to ? 'PULLED_FORWARD' : 'PINNED' }).where(eq(planEntries.id, e.id));
-      return { back, words: `${i.title} is ${dayWords(to, n.today)} now, and stays there.${late ? ` That is too late: it is due ${dayWords(end, n.today)}.` : ''}`, late };
+      return { back, words: `${i.title} is ${dayWords(to, n.today)} now, and stays there.${late ? ` That is too late: it is due ${dayWords(end, n.today)}.` : ''}`, late, part: i.id };
     }
     case 'entry.put': // when the plan was made new since then, the part may be gone. Then there is nothing to put back.
       await tx.update(planEntries).set(op.row).where(and(eq(planEntries.id, op.id), eq(planEntries.status, 'planned')));
@@ -180,11 +180,12 @@ function placed(p: Plan, id: string, n: Now) {
 }
 
 /** What else happened because of it, in words. `big`: enough of it to ask first (TRU-1). */
-function effects(before: PlanBefore | null, p: Plan, full: string[], mine: Set<string>) {
+function effects(before: PlanBefore | null, p: Plan, full: string[], mine: Set<string>, parts: Set<string>) {
   const say: string[] = [], title = (id: string) => p.items.find((i) => i.id === id)?.title ?? '', was = new Map(before?.entries.filter((e) => e.status === 'planned' && e.kind !== 'goal').map((e) => [e.id, e.planDate]));
   const moved = p.entries.filter((e) => !e.done && !mine.has(e.itemId) && was.has(e.id) && was.get(e.id) !== e.day), to = new Map<string, string>();
-  for (const e of moved) if (!to.has(e.itemId)) to.set(e.itemId, e.day);
-  if (to.size) say.push(to.size > 2 ? `Because of that, ${moved.length} parts of ${to.size} other things move.` : `Because of that, ${names([...to].map(([id, day]) => `${title(id)} moves to ${dayWords(day, p.day).replace(/^on /, '')}`))}.`);
+  for (const e of moved) if (!to.has(e.itemId) && !parts.has(e.itemId)) to.set(e.itemId, e.day);
+  if (moved.some((e) => parts.has(e.itemId))) say.push('Its other parts move too.');
+  if (to.size) say.push(to.size > 2 ? `Because of that, ${moved.filter((e) => to.has(e.itemId)).length} parts of ${to.size} other things move.` : `Because of that, ${names([...to].map(([id, day]) => `${title(id)} moves to ${dayWords(day, p.day).replace(/^on /, '')}`))}.`);
   // Nobody may lose a place without hearing it
   const lost = p.overflow.filter((o) => !mine.has(o.itemId) && o.minutes > (before?.overflow.find((b) => b.itemId === o.itemId)?.minutes ?? 0)).map((o) => title(o.itemId));
   if (lost.length) say.push(`Now ${names(lost)} ${lost.length > 1 ? 'have' : 'has'} too little room.`);
@@ -221,7 +222,7 @@ export function createChanges({ db, now }: { db: Db; now: () => Date }) {
       const plans = ops.some((o) => o.op !== 'entry.done'), then = await here(tx, userId, n.at), r = plans ? await replan(tx, then) : await runtime(tx);
       await remind(tx, then);
       if (!dry && did.some((d) => d.words === NOTHING)) throw new AppError('VALIDATION_FAILED', NOTHING);
-      const p = await view(tx, then), also = effects(planBefore, p, r!.report.full, new Set(did.flatMap((d) => d.id ?? []))), clash = did.flatMap((d) => d.clash ?? []);
+      const p = await view(tx, then), also = effects(planBefore, p, r!.report.full, new Set(did.flatMap((d) => d.id ?? [])), new Set(did.flatMap((d) => d.part ?? []))), clash = did.flatMap((d) => d.clash ?? []);
       const summary = [...did.map((d) => d.words ?? placed(p, d.id!, then)), ...(clash.length ? [`That is at the same time as ${names(clash)}.`] : []), ...also.say, ...(!also.say.length && p.entries.length && ops.some((o) => o.op === 'routine.set') ? ['Everything stays on its day.'] : [])].join(' ');
       if (dry || (yes !== seq && (ops.some((o) => ALWAYS.has(o.op)) || clash.length || did.some((d) => d.late) || (also.big && !ops.every((o) => SMALL.has(o.op)))))) throw new Ask({ ask: summary, seq, left: p.overflow.reduce((s, o) => s + o.minutes, 0) });
 
