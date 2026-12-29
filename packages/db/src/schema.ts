@@ -1,4 +1,4 @@
-import type { DayChange, InverseOp, Op, Routine } from '@app/domain';
+import type { Calls, DayChange, InverseOp, Op, Routine } from '@app/domain';
 import { sql } from 'drizzle-orm';
 import { type AnyPgColumn, boolean, check, customType, date, index, integer, jsonb, pgPolicy, pgRole, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
@@ -23,6 +23,7 @@ export const users = pgTable('users', {
   timezone: text().notNull().default('UTC'),
   locale: text().notNull().default('en'),
   routine: jsonb().$type<Routine>(), // the usual weekday and weekend. Empty: not said yet.
+  calls: jsonb().$type<Calls>(), // when and how the app may call. Empty: USUAL_CALLS.
   createdAt: created(),
   updatedAt: updated(),
   deletedAt: time('deleted_at'),
@@ -62,7 +63,8 @@ export const devices = pgTable('devices', {
   updatedAt: updated(),
 }, (t) => [owner(t.userId), uniqueIndex('devices_user_endpoint').on(t.userId, t.pushEndpoint)]);
 
-export type PushPayload = { title: string; body: string; tag: string; url: string };
+/** `entryId`: it can be answered with Done or Need more time. `items`: whom an urgent warning was about. */
+export type PushPayload = { title: string; body: string; tag: string; url: string; entryId?: string; items?: string[] };
 
 export const notifications = pgTable('notifications', {
   id: uuid().primaryKey(),

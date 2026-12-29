@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Calls } from './calls.ts';
 import { addDays, clock, daysBetween, dayWords, isTimeZone, mins } from './time.ts';
 
 /** What is seen in the window, see docs/design/design-system.md, section 3. */
@@ -30,6 +31,8 @@ export const DayChange = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('less'), from: day, to: day, percent: z.int().min(0).max(90), ease: z.int().min(0).max(5) }),
   z.strictObject({ kind: z.literal('away'), day, from: time, to: time }),
   z.strictObject({ kind: z.literal('longer'), day, minutes: z.int().min(30).max(90).multipleOf(30) }),
+  /** Good night: from this time on nothing more happens on this day (NTF-5) */
+  z.strictObject({ kind: z.literal('over'), day, from: time }),
 ]);
 export type DayChange = z.infer<typeof DayChange>;
 
@@ -82,10 +85,11 @@ export const Op = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('ends.later'), keep: z.array(z.uuid()).max(100) }),
   z.strictObject({ op: z.literal('routine.set'), part: z.enum(['week', 'weekend']), day: UsualDay }),
   z.strictObject({ op: z.literal('settings.update'), timezone: z.string().max(60).refine(isTimeZone) }),
+  z.strictObject({ op: z.literal('calls.set'), calls: Calls }),
 ]);
 export type Op = z.infer<typeof Op>;
 /** The way back. Made from what was there before, never sent by anybody. */
-export type InverseOp = Extract<Op, { op: 'item.archive' | 'entry.done' | 'day.back' | 'settings.update' }> | { op: 'item.restore'; id: string; status: 'open' | 'done' }
+export type InverseOp = Extract<Op, { op: 'item.archive' | 'entry.done' | 'day.back' | 'settings.update' | 'calls.set' }> | { op: 'item.restore'; id: string; status: 'open' | 'done' }
   | { op: 'item.put' | 'entry.put' | 'day.put'; id: string; row: Record<string, unknown> } | { op: 'routine.put'; routine: Routine | null };
 /** `yes` is the number of the plan the user saw when they agreed. It counts for no other plan. */
 export const NewChange = z.strictObject({ ops: z.array(Op).min(1).max(20), yes: z.int().optional(), /** Only say what it would do. Nothing changes. */ dry: z.boolean().optional() });
@@ -103,6 +107,7 @@ export const Plan = z.object({
   notToday: z.array(z.object({ itemId: z.uuid(), code: z.string(), day: day.nullable(), by: z.array(z.uuid()) })),
   /** Too much: longer days that would help, and if they are enough. `choose`: only things with a hard end are left. */
   overload: z.object({ days: z.array(z.object({ day, minutes: z.int() })), enough: z.boolean(), choose: z.boolean() }).nullable(),
+  /** Minutes that were not done in the last three days, when it is too much to catch up by itself. Otherwise 0. */ behind: z.int(), /** When and how the app may call */ calls: Calls,
   /** Empty until the user said how their days are. Then USUAL counts. */ routine: Routine.nullable(),
   changes: z.array(z.object({ id: z.uuid(), change: DayChange })), /** Not done on the days before, and planned again */ missed: z.array(z.uuid()), /** Everything is done early: this part could come today */ offer: z.uuid().nullable(),
 });
@@ -148,6 +153,7 @@ export function decided(i: Item, today: string): [string, string, number][] {
 export function changeWords(c: DayChange, today: string) {
   const on = (day: string) => dayWords(day, today), at = (t: string) => clock(minuteOf(t));
   if (c.kind === 'away') return `You are away ${on(c.day)}, ${at(c.from)} to ${at(c.to)}.`;
+  if (c.kind === 'over') return `You call it a day ${c.day === today ? '' : `${on(c.day)} `}at ${at(c.from)}.`;
   if (c.kind === 'longer') return `Your day is ${mins(c.minutes)} longer ${on(c.day)}.`;
   const days = c.from === c.to ? on(c.from) : `${on(c.from)} until ${on(c.to)}`, then = c.ease ? ` After that it gets more again, slowly, until ${on(addDays(c.to, c.ease + 1))}.` : '';
   return `${c.percent ? `I plan only ${c.percent}% of your time ${days}` : `I plan nothing ${days}`}.${then}`;

@@ -1,5 +1,5 @@
 import { randomUUIDv7 } from 'node:crypto';
-import { devices, eq, notifications, planEntries, users } from '@app/db';
+import { and, devices, eq, notifications, planEntries, users } from '@app/db';
 import type { Changed, NewItem, Op, Plan, Proposal } from '@app/domain';
 import { fakeClock, testDatabase } from '@app/testkit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -23,7 +23,7 @@ async function person({ start = '2026-12-29T08:00:00Z', timezone = 'UTC' } = {})
   const bell = createNotifications({ db: t.db, now: clock.now, dataKey, push: async (to, message) => { if (to.endpoint.endsWith(id)) pushed.push((JSON.parse(message) as { title: string }).title); return 'sent'; } });
   /** Sends it, and says yes when it is asked. */
   const ask = (ops: Op[], yes?: number) => changes.apply(id, randomUUIDv7(), ops, yes), send = async (...ops: Op[]) => { const r = await ask(ops); return ('ask' in r ? await ask(ops, r.seq) : r) as Changed; };
-  const reminders = (status: 'pending' | 'cancelled') => t.db.asUser(id, (tx) => tx.select({ at: notifications.scheduledFor, payload: notifications.payload }).from(notifications).where(eq(notifications.status, status)));
+  const reminders = (status: 'pending' | 'cancelled', kind = 'pre_deadline') => t.db.asUser(id, (tx) => tx.select({ at: notifications.scheduledFor, payload: notifications.payload }).from(notifications).where(and(eq(notifications.status, status), eq(notifications.kind, kind))));
   return {
     id, clock, changes, pushed, send, ask, reminders, plan: () => changes.plan(id), undo: (c: { id: string }) => changes.undo(id, c.id),
     add: (item: NewItem) => send({ op: 'item.create', item }), tick: (p: Plan, title: string, done = true) => { const i = p.items.find((x) => x.title === title)!; return send({ op: 'entry.done', id: p.entries.find((e) => e.itemId === i.id && e.day === p.day)!.id, done }); },

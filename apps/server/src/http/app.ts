@@ -89,6 +89,8 @@ export async function buildApp({ config, db, identity, google, changes, notifica
     v1.get('/devices', (req) => notifications.devices(me(req).userId));
     v1.post('/devices', few, async (req, reply) => reply.code(201).send(await notifications.addDevice(me(req).userId, read(NewDevice, req.body))));
     v1.delete('/devices/:id', async (req, reply) => { await notifications.removeDevice(me(req).userId, read(id, req.params).id); return reply.code(204).send(); });
+    v1.get('/notifications', (req) => notifications.list(me(req).userId));
+    v1.post('/notifications/read', async (req, reply) => { await notifications.read(me(req).userId, read(z.strictObject({ id: z.uuid().optional() }), req.body).id); return reply.code(204).send(); });
     v1.get('/notifications/test', (req) => notifications.lastTest(me(req).userId));
     v1.post('/notifications/test', few, async (req, reply) => reply.code(201).send(await notifications.test(me(req).userId, read(NewTestReminder, req.body).inSeconds)));
   }, { prefix: '/v1' });
