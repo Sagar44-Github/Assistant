@@ -17,7 +17,8 @@
     "start": "node --env-file-if-exists=.env apps/server/src/main.ts",
     "db:generate": "drizzle-kit generate --config packages/db/drizzle.config.ts",
     "db:migrate": "node --env-file-if-exists=.env packages/db/src/cli.ts migrate",
-    "storybook": "storybook dev -p 6006 -c packages/ui/.storybook --no-open"
+    "storybook": "storybook dev -p 6006 -c packages/ui/.storybook --no-open",
+    "db:restore": "node packages/db/src/cli.ts restore"
   },
   "devDependencies": {
     "@storybook/react-vite": "11.1.0",

@@ -101,9 +101,9 @@ export function Settings({ me, effects, onEffects, onSignedOut, say, onHole }: C
   const last = useQuery({ queryKey: ['test'], queryFn: api.lastTest, refetchInterval: (r) => (['pending', 'sending'].includes(r.state.data?.status ?? '') ? 10_000 : false) });
   const send = useMutation({ mutationFn: () => api.test(60), onSuccess: (t) => { q.setQueryData(['test'], t); say('It comes in one minute. Close the app and switch the screen off.'); }, onError: (e) => say(said(e)) });
   const out = useMutation({ mutationFn: async () => { await stayQuiet(devices).catch(() => {}); await api.signOut(); }, onSuccess: onSignedOut, onError: (e) => { ask(null); say(said(e)); } });
-  const [words, tone] = test(last.data), late = !!h && old(h.lastTick, 3), close = () => ask(null), part = (s: string): ReactNode => <li className="part"><h2>{s}</h2></li>;
+  const [words, tone] = test(last.data), late = !!h && old(h.lastTick, 3), stale = !!h?.lastBackup && old(h.lastBackup, 2 * 1440), close = () => ask(null), part = (s: string): ReactNode => <li className="part"><h2>{s}</h2></li>;
   return (
-    <Page look="words" onHole={onHole} head={<><h1>Settings</h1><p className="small">{late ? <span className="alarm">Something needs a look.</span> : h ? 'All lamps are fine.' : health.isError ? said(health.error) : 'One moment'}</p><Offline /></>}>
+    <Page look="words" onHole={onHole} head={<><h1>Settings</h1><p className="small">{late || stale ? <span className="alarm">Something needs a look.</span> : h ? 'All lamps are fine.' : health.isError ? said(health.error) : 'One moment'}</p><Offline /></>}>
       <ul className="list">
         {part('The building')}
         <Row name="Effects" note={EFFECTS.find((e) => e[0] === effects)![1]} onOpen={() => ask('effects')} />
@@ -112,14 +112,14 @@ export function Settings({ me, effects, onEffects, onSignedOut, say, onHole }: C
         <Row name="Send me a test" note={words} {...(tone && { tone })} disabled={send.isPending || state !== 'on'} onOpen={() => send.mutate()} />
         {part('Is everything all right?')}
         <Row name="Clock of the building" note={h ? `Ran ${ago(h.lastTick, 'never')}` : 'I do not know'} {...(late && { tone: 'alarm' as const })} onOpen={() => ask('clock')} />
-        <Row name="Last copy of everything" note={h ? ago(h.lastBackup, 'None yet') : 'I do not know'} onOpen={() => ask('copy')} />
+        <Row name="Last copy of everything" note={h ? ago(h.lastBackup, 'None yet') : 'I do not know'} {...(stale && { tone: 'alarm' as const })} onOpen={() => ask('copy')} />
         {part('You')}
         <Row name="Getting started" note="Three steps" onOpen={() => go('/start')} />
         <Row name="Sign out" note={me.email} onOpen={() => ask('out')} />
       </ul>
       <Sheet title="Effects" open={open === 'effects'} onClose={close}><Choose list={EFFECTS} chosen={effects} onChoose={(v) => { onEffects(v); close(); say(`Effects: ${EFFECTS.find((e) => e[0] === v)![1].toLowerCase()}.`); }} /><Button onClick={close}>Cancel</Button></Sheet>
       <Sheet title="The clock" open={open === 'clock'} onClose={close}><p>Once a minute something looks at your day and rings the bell in time. {late ? 'It has not run for a while, so reminders can come late.' : `It ran ${ago(h?.lastTick, 'never')}.`}</p><Button autoFocus onClick={close}>Good</Button></Sheet>
-      <Sheet title="The copy" open={open === 'copy'} onClose={close}><p>Every night a full copy is made, locked with your password, and kept for 14 days. {h?.lastBackup ? `The last one was made ${ago(h.lastBackup, '')}.` : 'There is none yet.'}</p><Button autoFocus onClick={close}>Good</Button></Sheet>
+      <Sheet title="The copy" open={open === 'copy'} onClose={close}><p>Every night a full copy is made, locked with your password, and kept for 14 days. {h?.lastBackup ? `The last one was made ${ago(h.lastBackup, '')}.${stale ? ' That is too long ago. Look at “Backup” on GitHub.' : ''}` : 'There is none yet.'}</p><Button autoFocus onClick={close}>Good</Button></Sheet>
       <Sheet title="Sign out on this phone?" open={open === 'out'} onClose={close}><p>Your plan stays safe. I do not call you here any more. You need your Google account to come back.</p><div className="actions"><Button look="main" disabled={out.isPending} onClick={() => out.mutate()}>Sign out</Button><Button autoFocus onClick={close}>Stay</Button></div></Sheet>
     </Page>
   );

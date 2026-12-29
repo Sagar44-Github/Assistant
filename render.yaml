@@ -1,0 +1,24 @@
+# How Render runs the app. One free service only, and no payment card (docs/08-free-setup.md).
+# Render asks once for the values with "sync: false". They are explained in .env.example.
+services:
+  - type: web
+    name: assistant
+    runtime: node
+    plan: free
+    region: singapore # next to the database
+    branch: main
+    autoDeployTrigger: 'off' # the workflow "Deploy" copies and updates the database first, then it calls Render
+    buildCommand: corepack pnpm install --frozen-lockfile --prod=false && corepack pnpm build
+    startCommand: node --max-old-space-size=384 apps/server/src/main.ts
+    healthCheckPath: /healthz
+    envVars:
+      - { key: COREPACK_ENABLE_DOWNLOAD_PROMPT, value: '0' }
+      - { key: PUBLIC_URL, sync: false }
+      - { key: DATABASE_URL, sync: false }
+      - { key: GOOGLE_CLIENT_ID, sync: false }
+      - { key: GOOGLE_CLIENT_SECRET, sync: false }
+      - { key: ALLOWED_EMAILS, sync: false }
+      - { key: TICK_SECRET, sync: false }
+      - { key: DATA_KEY, sync: false }
+      - { key: VAPID_PUBLIC_KEY, sync: false }
+      - { key: VAPID_PRIVATE_KEY, sync: false }

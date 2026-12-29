@@ -1,10 +1,57 @@
+// The work on the database that the app itself must never do. It needs the owner of the database.
+//   migrate          brings the tables up to date
+//   backup FILE      makes a locked copy of everything
+//   backed-up        writes down that the copy is in a safe place (shown in the settings)
+//   restore FILE     puts a copy into a new database on this computer and shows what is in it
+import { existsSync } from 'node:fs';
+import { createInterface } from 'node:readline/promises';
+import { Writable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
+import pg from 'pg';
+import { backup, BackupError, restore } from './backup.ts';
+import { connection } from './client.ts';
+import { startPostgres } from './local.ts';
 import { migrate } from './migrate.ts';
 
-const { MAINTENANCE_DATABASE_URL: ownerUrl, DATABASE_URL: appUrl } = process.env;
-if (process.argv[2] !== 'migrate') throw new Error('Use: pnpm db:migrate');
-if (!ownerUrl || !appUrl) {
-  console.error('MAINTENANCE_DATABASE_URL (owner of the database) and DATABASE_URL (the app role) are needed.');
+const { MAINTENANCE_DATABASE_URL: ownerUrl, DATABASE_URL: appUrl, BACKUP_PASSWORD, GITHUB_SHA } = process.env, [command, file] = process.argv.slice(2);
+const need = (value: string | undefined, what: string) => { if (value) return value; console.error(`${what} is needed.`); process.exit(1); };
+const owner = () => need(ownerUrl, 'MAINTENANCE_DATABASE_URL (the owner of the database)');
+
+/** Asks in the terminal and shows nothing of what is typed. */
+async function password() {
+  if (BACKUP_PASSWORD) return BACKUP_PASSWORD;
+  process.stdout.write('The backup password (nothing is shown while you type): ');
+  const rl = createInterface({ input: process.stdin, output: new Writable({ write: (_c, _e, done) => done() }), terminal: true });
+  try { return await rl.question(''); } finally { rl.close(); process.stdout.write('\n'); }
+}
+
+const commands: Record<string, () => Promise<void>> = {
+  async migrate() {
+    await migrate({ ownerUrl: owner(), appUrl: need(appUrl, 'DATABASE_URL (the app role)') });
+    console.log('The database is up to date.');
+  },
+  async backup() {
+    const counts = await backup({ ownerUrl: owner(), file: need(file, 'A file name'), password: need(BACKUP_PASSWORD, 'BACKUP_PASSWORD'), ...(GITHUB_SHA && { commit: GITHUB_SHA }) });
+    console.log(`Copied and opened again to check: ${Object.values(counts).reduce((a, b) => a + b, 0)} rows in ${Object.keys(counts).length} tables.`);
+  },
+  async 'backed-up'() {
+    const c = new pg.Client(connection(owner()));
+    await c.connect();
+    try { await c.query("insert into heartbeats values ('backup', now()) on conflict (name) do update set at = now()"); } finally { await c.end(); }
+  },
+  async restore() {
+    const copy = need(file, 'The file with the copy'), dir = fileURLToPath(new URL(`../../../.cache/restored-${new Date().toISOString().slice(0, 19).replace(/\D/g, '')}`, import.meta.url));
+    if (!existsSync(copy)) throw new BackupError(`There is no file ${copy}`);
+    const secret = await password(), server = await startPostgres({ dir, keep: true });
+    try {
+      await migrate({ ownerUrl: server.url('postgres'), appUrl: server.url('postgres', 'app', 'local-app') });
+      console.table(await restore({ ownerUrl: server.url('postgres'), file: copy, password: secret }));
+      console.log(`Everything is back, in a new database in ${dir}\nIt holds your real data. Delete the folder when you do not need it any more.`);
+    } finally { await server.stop(); }
+  },
+};
+try { await (commands[command ?? ''] ?? (() => { throw new BackupError(`Use one of: ${Object.keys(commands).join(', ')}`); }))(); } catch (e) {
+  if (!(e instanceof BackupError)) throw e;
+  console.error(e.message);
   process.exit(1);
 }
-await migrate({ ownerUrl, appUrl });
-console.log('The database is up to date.');
