@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\n  \"things\": [\n    {\n      \"title\": \"clean the kitchen\",\n      \"kind\": \"task\",\n      \"day_words\": \"today\",\n      \"day_guess\": \"2026-12-30\",\n      \"from_words\": null,\n      \"to_words\": null,\n      \"minutes\": 45,\n      \"minutes_said\": true,\n      \"scene\": \"clean\",\n      \"area\": \"Errands\",\n      \"parts\": [],\n      \"quote\": \"clean the kitchen today, takes 45 min\",\n      \"unclear\": \"no\"\n    }\n  ]\n}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 2114,
+  "completion_tokens": 211
+ }
+}

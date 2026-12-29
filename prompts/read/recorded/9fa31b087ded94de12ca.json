@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\n  \"things\": [\n    {\n      \"title\": \"dentist\",\n      \"kind\": \"appointment\",\n      \"day_words\": \"thursday\",\n      \"day_guess\": \"2026-12-31\",\n      \"from_words\": \"4:30 pm\",\n      \"to_words\": null,\n      \"minutes\": null,\n      \"minutes_said\": false,\n      \"scene\": \"quiet\",\n      \"area\": \"Health\",\n      \"parts\": [],\n      \"quote\": \"dentist thursday 4:30 pm\",\n      \"unclear\": \"no\"\n    }\n  ]\n}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1090,
+  "completion_tokens": 244
+ }
+}

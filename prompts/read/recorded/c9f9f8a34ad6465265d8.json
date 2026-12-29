@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\n  \"things\": [\n    {\n      \"title\": \"submit the form\",\n      \"kind\": \"deadline\",\n      \"day_words\": \"3/4\",\n      \"day_guess\": \"2026-03-04\",\n      \"from_words\": null,\n      \"to_words\": null,\n      \"minutes\": null,\n      \"minutes_said\": false,\n      \"scene\": \"quiet\",\n      \"area\": null,\n      \"parts\": [],\n      \"quote\": \"submit the form by 3/4\",\n      \"unclear\": \"no\"\n    }\n  ]\n}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 2113,
+  "completion_tokens": 220
+ }
+}

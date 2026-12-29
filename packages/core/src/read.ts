@@ -24,7 +24,7 @@ const MOST = 60, GUESS = 60;
 export function candidatesOf({ things }: Found, { text, today, areas }: Around): Candidate[] {
   const all = plain(text), there = (s: string | null) => !!s && all.includes(plain(s)), order = orderOf(text), seen = new Set<string>();
   return things.slice(0, MOST).flatMap((t): Candidate[] => {
-    const check: string[] = [], title = t.title.replace(/\s+/g, ' ').trim().slice(0, 200);
+    const check: string[] = [], title = t.title.replace(/\s+/g, ' ').trim().slice(0, 200).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
     if (!title) return [];
     if (!there(t.quote)) check.push('I cannot find these words in your text.');
 
@@ -54,8 +54,9 @@ export function candidatesOf({ things }: Found, { text, today, areas }: Around):
         return { type: 'fixed', ...base, day: today, weekdays, ...span() };
       }
       if (!day) return later(t.kind === 'later' || t.kind === 'task' ? undefined : 'I found no day for it.');
-      if (t.kind === 'event' || (t.kind === 'appointment' && !from)) return dated((d) => ({ type: 'event', ...base, day: d }));
-      if (t.kind === 'appointment') return dated((d) => ({ type: 'fixed', ...base, day: d, ...span() }));
+      const attend = t.kind === 'event' || t.kind === 'appointment'; // a time that was said is never lost, whatever the AI calls it
+      if (attend && !from) return dated((d) => ({ type: 'event', ...base, day: d }));
+      if (attend) return dated((d) => ({ type: 'fixed', ...base, day: d, ...span() }));
       if (from?.check) check.push(from.check);
       const said = t.minutes_said && /\d|hour|minute|half/i.test(t.quote), minutes = Math.min(6000, Math.max(5, Math.round((t.minutes ?? GUESS) / 5) * 5));
       return dated((d) => ({ type: 'work', kind: t.kind === 'later' ? 'task' : t.kind as 'exam' | 'deadline' | 'task', ...base, minutes, ...(!said && { guessed: true }), day: d, ...(from && { time: from.time }) }));

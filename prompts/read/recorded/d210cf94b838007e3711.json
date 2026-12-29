@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\n  \"things\": [\n    {\n      \"title\": \"Chemistry exam\",\n      \"kind\": \"exam\",\n      \"day_words\": \"14 Jan\",\n      \"day_guess\": \"2027-01-14\",\n      \"from_words\": null,\n      \"to_words\": null,\n      \"minutes\": null,\n      \"minutes_said\": false,\n      \"scene\": \"desk\",\n      \"area\": \"Studies\",\n      \"parts\": [\n        \"chapters 3 to 6: bonding, equilibrium, acids, redox\"\n      ],\n      \"quote\": \"Chemistry exam on 14 Jan, chapters 3 to 6: bonding, equilibrium, acids, redox\",\n      \"unclear\": \"no\"\n    }\n  ]\n}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1104,
+  "completion_tokens": 287
+ }
+}

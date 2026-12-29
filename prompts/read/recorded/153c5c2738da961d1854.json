@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\n  \"things\": [\n    {\n      \"title\": \"learn Spanish\",\n      \"kind\": \"goal\",\n      \"day_words\": null,\n      \"day_guess\": null,\n      \"from_words\": null,\n      \"to_words\": null,\n      \"minutes\": null,\n      \"minutes_said\": false,\n      \"scene\": \"quiet\",\n      \"area\": \"Studies\",\n      \"parts\": [],\n      \"quote\": \"I want to learn Spanish\",\n      \"unclear\": \"no\"\n    }\n  ]\n}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 2110,
+  "completion_tokens": 236
+ }
+}

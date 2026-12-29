@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\n  \"things\": [\n    {\n      \"title\": \"Quiz\",\n      \"kind\": \"exam\",\n      \"day_words\": \"01/05/2027\",\n      \"day_guess\": \"2027-01-05\",\n      \"from_words\": null,\n      \"to_words\": null,\n      \"minutes\": null,\n      \"minutes_said\": false,\n      \"scene\": \"desk\",\n      \"area\": \"Studies\",\n      \"parts\": [],\n      \"quote\": \"Quiz 01/05/2027, final exam 01/25/2027\",\n      \"unclear\": \"no\"\n    },\n    {\n      \"title\": \"final exam\",\n      \"kind\": \"exam\",\n      \"day_words\": \"01/25/2027\",\n      \"day_guess\": \"2027-01-25\",\n      \"from_words\": null,\n      \"to_words\": null,\n      \"minutes\": null,\n      \"minutes_said\": false,\n      \"scene\": \"desk\",\n      \"area\": \"Studies\",\n      \"parts\": [],\n      \"quote\": \"Quiz 01/05/2027, final exam 01/25/2027\",\n      \"unclear\": \"no\"\n    }\n  ]\n}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1867,
+  "completion_tokens": 380
+ }
+}

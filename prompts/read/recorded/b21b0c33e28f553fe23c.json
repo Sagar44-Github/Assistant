@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\n  \"things\": [\n    {\n      \"title\": \"Lena's place\",\n      \"kind\": \"event\",\n      \"day_words\": \"Saturday\",\n      \"day_guess\": \"2027-01-02\",\n      \"from_words\": \"7 pm\",\n      \"to_words\": null,\n      \"minutes\": null,\n      \"minutes_said\": false,\n      \"scene\": \"friends\",\n      \"area\": \"Hobbies\",\n      \"parts\": [],\n      \"quote\": \"7 pm at Lena's place\",\n      \"unclear\": \"no\"\n    }\n  ]\n}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1877,
+  "completion_tokens": 281
+ }
+}

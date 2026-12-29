@@ -22,6 +22,7 @@ describe('what the AI found is checked by code', () => {
   it('a class every week, an appointment, and a doctor in the quiet room', () => {
     expect(one('Physics Mon and Wed 10-11:30 am', { title: 'Physics', kind: 'weekly', day_words: 'Mon and Wed', from_words: '10', to_words: '11:30 am' })?.item).toMatchObject({ type: 'fixed', weekdays: [1, 3], from: '10:00', to: '11:30' });
     expect(one('Dr. Rao 4pm tomorrow', { title: 'Dr. Rao', kind: 'appointment', day_words: 'tomorrow', from_words: '4pm', scene: 'chem' })).toMatchObject({ item: { type: 'fixed', scene: 'quiet', from: '16:00', to: '17:00' }, check: ['I guessed when it ends.'] });
+    expect(one('7 pm at lena', { title: 'lena', kind: 'event', day_guess: '2027-01-02', from_words: '7 pm' })?.item).toMatchObject({ type: 'fixed', title: 'Lena', from: '19:00' });
     expect(one('Fishing on the 12th', { title: 'Fishing', kind: 'appointment', day_words: 'the 12th' })?.item).toEqual({ type: 'event', title: 'Fishing', scene: 'desk', day: '2027-01-12' });
   });
   it('nothing twice, nothing empty, and never more than a page of it', () => {
