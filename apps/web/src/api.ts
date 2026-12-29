@@ -24,6 +24,8 @@ export const api = {
   plan: async () => Plan.parse(await call('GET', '/plan')),
   /** The same key sent twice counts once. */
   change: async (ops: Op[], key: string, yes?: number) => z.union([Changed, Proposal]).parse(await call('POST', '/changesets', { ops, yes }, { 'idempotency-key': key })),
+  /** Only what it would do. Nothing changes. */
+  dry: async (ops: Op[]) => Proposal.parse(await call('POST', '/changesets', { ops, dry: true }, { 'idempotency-key': crypto.randomUUID() })),
   undo: async (id: string) => Changed.parse(await call('POST', '/undo', { id })),
   health: async () => Health.parse(await call('GET', '/health')),
   devices: async () => z.array(Device).parse(await call('GET', '/devices')),

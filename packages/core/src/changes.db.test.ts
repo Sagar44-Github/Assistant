@@ -314,6 +314,24 @@ describe('when life changes', () => {
     p = (await u.send(...p.overload!.days.map((d): Op => ({ op: 'day.change', change: { kind: 'longer', ...d } })))).plan;
     expect(p.overflow).toEqual([]);
   });
+  it('when it does not fit, one thing gets a later end, or the one that is not protected, and undo brings the old ends back', async () => {
+    const u = await person(); await u.add(work('Essay', '2026-12-30', 500)); await u.add({ ...work('Exam', '2026-12-30', 120), kind: 'exam' } as NewItem);
+    const { plan } = await u.add(work('Report', '2026-12-30', 500)), end = (p: Plan, title: string) => p.items.find((i) => i.title === title)!.day, essay = plan.items.find((i) => i.title === 'Essay')!.id, report = plan.items.find((i) => i.title === 'Report')!.id;
+    expect(plan.overflow.length).toBeGreaterThan(0);
+    for (const [keep, stays, waits] of [[[essay], 'Essay', 'Report'], [[report], 'Report', 'Essay']] as const) {
+      const before = await u.all(), op: Op = { op: 'ends.later', keep: [...keep] }, asked = await u.ask([op]) as Proposal;
+      expect(asked).toMatchObject({ left: 0 });
+      expect(plain(asked.ask)).toMatch(new RegExp(`^${waits} gets until `));
+      expect(await u.all()).toEqual(before); // asking changes nothing
+      const r = await u.send(op);
+      expect(r.plan.overflow).toEqual([]);
+      expect([end(r.plan, stays), end(r.plan, 'Exam')]).toEqual(['2026-12-30', '2026-12-30']);
+      expect(end(r.plan, waits) > '2026-12-30').toBe(true);
+      await u.undo(r);
+      expect((await u.all()).plan.items).toEqual(before.plan.items);
+    }
+    await expect(u.ask([{ op: 'ends.later', keep: [essay, report] }])).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
   it('any change and its undo give back exactly the same plan, in a random life', async () => {
     const u = await person(); await u.add(work('First', '2027-01-20', 120)); let seed = 11;
     const any = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n; }, day = (n: number) => `2027-01-${String(1 + any(n)).padStart(2, '0')}`;

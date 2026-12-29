@@ -6,7 +6,7 @@ Claude: read this at the start of a session and update it after every finished s
 
 ## Next step
 
-Phase 4: the next open slice in the phase file, 4.5 (Priorities) or 4.8 (Too full). Folders have no slice yet, ask the user where they belong.
+Phase 4: the next open slice in the phase file, 4.5 (Priorities) or 4.14 (Why today). Folders have no slice yet, ask the user where they belong.
 
 Still open and needs the user: the accounts and the phone, steps 1 to 8 in `docs/08-free-setup.md`, section 3. Then slices 1.10 to 1.14 and the exit gates of Phases 1 and 2. Phase 3 closes when the user has typed in their real days, classes and a real week and says that the plan is sensible.
 
@@ -15,6 +15,12 @@ Still open and needs the user: the accounts and the phone, steps 1 to 8 in `docs
 - Name of the app, and which phone it is tested on
 
 ## Log
+
+### Slice 4.8, Too full (30 December 2026)
+
+- `/today/full`, reached by "See options" on Today and Week. The camera stands at the front door, where the tasks without a room wait. Three ways: longer days (with the new bedtime), a later end, or the user turns on what must stay in time. An exam never waits.
+- Each way is tried out by the real planner first (`dry: true`) and says what it does and what would still not fit. One yes is enough (`agree` in `changes.ts`).
+- New change `ends.later` (`laterEnds` in `planning.ts`). `replan` reads the life of the user through `think` now, so a trial uses exactly the same numbers.
 
 ### Slice 4.6, Week (30 December 2026)
 

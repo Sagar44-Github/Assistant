@@ -121,7 +121,7 @@ it('nothing is cut off with very large text on a small phone', async () => {
   await page.goto(`${URL_}/today`);
   await throwIn(page);
   expect(await page.evaluate(() => [...document.querySelectorAll('dialog[open] *')].every((e) => e.getBoundingClientRect().right <= innerWidth + 1))).toBe(true);
-  for (const path of ['/today', '/week', '/settings', '/start', '/routine']) {
+  for (const path of ['/today', '/today/full', '/week', '/settings', '/start', '/routine']) {
     await page.goto(URL_ + path);
     await page.getByRole('heading', { level: 1 }).waitFor();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('main *:not(.which *)')].every((e) => e.getBoundingClientRect().right <= innerWidth + 1))).toBe(true);
@@ -290,6 +290,39 @@ it('Week: a task goes to another day by a tap or by its handle, and says before 
   await line(page, /^Taken back: “Paint the fence is/);
   await day(3).click();
   await handle.waitFor();
+  expect(complaints).toEqual([]);
+  await context.close();
+});
+
+it('Too full: three ways out, each says first what it does', async () => {
+  const { page, complaints, context } = await open({ timezoneId: morning() });
+  await signIn(page);
+  await throwIn(page);
+  await page.getByLabel('What is it called?').fill('Build the shed');
+  await page.getByLabel('How long does it take?').selectOption('1800');
+  await page.getByRole('button', { name: 'Put it in my plan' }).click();
+  await line(page, /found no room in time/);
+  await page.getByRole('button', { name: 'See options' }).click();
+  await page.getByRole('heading', { name: /too much$/ }).waitFor();
+  const way = (name: string) => page.getByRole('button', { name, exact: true }).click(), yes = page.getByRole('button', { name: 'Do it like this' });
+  await way('Longer days');
+  await healthy(page);
+  await way('I choose');
+  await page.getByRole('switch', { name: /^Build the shed/ }).click();
+  await page.getByRole('switch', { name: /^Build the shed.*Stays in time$/ }).waitFor();
+  await page.getByText(/^Now nothing may wait|would still find no room\.$/).waitFor();
+  await healthy(page);
+  await way('Later end');
+  await page.getByText(/^Build the shed gets until /).waitFor();
+  await page.getByText('Then everything fits.').waitFor();
+  await yes.click();
+  await page.getByRole('heading', { name: 'Everything fits' }).waitFor(); // one yes is enough, no second question
+  await line(page, /^Build the shed gets until /);
+  // the other tests need free days
+  await page.evaluate(async () => {
+    const { items } = await (await fetch('/v1/plan')).json(), id = items.find((i: { title: string }) => i.title === 'Build the shed').id;
+    await fetch('/v1/changesets', { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'assistant', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify({ ops: [{ op: 'item.progress', id, percent: 100 }] }) });
+  });
   expect(complaints).toEqual([]);
   await context.close();
 });

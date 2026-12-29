@@ -457,7 +457,7 @@ Replans are triggered by change sets, the rollover job, the inbox commit, and th
 
 `routine.blocks.set` is `routine.set` in the code, for the weekdays or for the weekend. Something that comes every week is an item of type fixed with `weekdays` (0 is Sunday) instead of an `rrule`.
 
-In the code, `routine.exception.add` and `routine.stretch.add` are one operation, `day.change`, and its opposite is `day.back`. A change that needs a yes is tried out and taken back completely. The answer is a proposal with the number of the plan. The same request with that number as `yes` really does it, so no proposal is ever stored.
+In the code, `routine.exception.add` and `routine.stretch.add` are one operation, `day.change`, and its opposite is `day.back`. `decision.overload.resolve` is `ends.later { keep }`: what is not kept gets a later end, as little as possible, and an exam never does. With `dry: true` a change only says what it would do. A change that needs a yes is tried out and taken back completely. The answer is a proposal with the number of the plan. The same request with that number as `yes` really does it, so no proposal is ever stored.
 
 Inverse operations are generated at apply time from the real before-state, never guessed from the payload.
 

@@ -36,6 +36,7 @@ export function createBuilding(host, { effects = 'full', onTap, onReady, onLost,
   // One thing and its window. What is not there today has its room ready on the top floor, dark.
   function aim() {
     if (!tower.ready) return;
+    if (eye === 'door') { tower.unvisit(); return tower.look2('door'); } // who found no room waits there
     const mine = eye ? [...tower.units.values()].filter((U) => U.id.startsWith(`${eye.id}/`)) : [], event = !!eye && tower.event?.id === eye.id;
     if (mine.some((U) => U.id === tower.zoom)) return;
     if (mine.length || !eye?.task) tower.unvisit(); else tower.visit(eye);

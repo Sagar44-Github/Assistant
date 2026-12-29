@@ -39,11 +39,9 @@ function times(i: ItemRow, n: Pick<Now, 'tz' | 'today' | 'routine'>) {
 export const dayOf = (i: ItemRow, n: Pick<Now, 'tz' | 'today' | 'routine'>) => (i.type === 'goal' ? n.today : i.day ?? wakingDay((i.dueAt ?? times(i, n).startAt)!, n).day);
 const kept = inArray(planEntries.status, ['done', 'missed']), overlap = (from: number, to: number, a: number, b: number) => Math.max(0, Math.min(to, b) - Math.max(from, a));
 
-/** Makes the plan new from now on. What is done stays, what was missed is planned again. */
-export async function replan(tx: Tx, n: Now) {
-  const { userId, tz, today } = n, life = (d: number) => usual(n.routine, addDays(today, d));
-  const slipped = await tx.update(planEntries).set({ status: 'missed' }).where(and(lt(planEntries.planDate, today), eq(planEntries.status, 'planned'))).returning({ id: planEntries.itemId, kind: planEntries.kind });
-  const before = await runtime(tx), missed = before?.planDay === today ? before.report.missed : [...new Set(slipped.filter((e) => e.kind !== 'goal').map((e) => e.id))];
+/** The user's life in the numbers of the planner. `more`: so many days further than the plan needs. */
+async function think(tx: Tx, n: Now, more = 0) {
+  const { tz, today } = n, life = (d: number) => usual(n.routine, addDays(today, d));
   const old = await tx.select().from(planEntries).where(eq(planEntries.status, 'planned')).orderBy(asc(planEntries.planDate), asc(planEntries.sliceIdx));
   const changes = (await tx.select().from(dayChanges).where(gte(dayChanges.until, today)).orderBy(asc(dayChanges.id))).map((c) => c.change);
   const open = await tx.select().from(items).where(eq(items.status, 'open')).orderBy(asc(items.id));
@@ -55,14 +53,14 @@ export async function replan(tx: Tx, n: Now) {
   // Minute 0 of today is now. The time before is gone, together with the work that was done in it.
   const start = (d: number) => { const { wake, sleep } = life(d); return d === 0 ? Math.min(sleep, Math.max(wake, Math.ceil(n.minute / 5) * 5)) : wake; };
   const minuteIn = (at: Date, d: number) => { const w = wall(at, tz); return daysBetween(addDays(today, d), w.day) * 1440 + w.minute - start(d); };
-  const work: ItemInput[] = open.filter((i) => i.type === 'work').map((i) => {
+  const asWork = (i: ItemRow): ItemInput => {
     const deadlineDay = daysBetween(today, dayOf(i, n)), p = past.get(i.id);
     return {
       id: i.id, kind: i.kind!, remaining: Math.ceil(i.leftMin! / 5) * 5, deadlineDay, ...(i.dueAt && { deadlineMin: Math.max(0, minuteIn(i.dueAt, deadlineDay)) }),
       categoryRank: 1, categoriesTotal: 1, daysSinceProgress: Math.max(0, daysBetween(p?.doneOn ?? wakingDay(i.createdAt, n).day, today)), missedMin7d: p?.missed ?? 0,
       ...(p?.doneOn === today && { notBefore: 1 }), // its part of today is done. More of it is offered, never forced (EAR-1).
     };
-  });
+  }, work = open.filter((i) => i.type === 'work').map(asWork);
   // What the user put on a day stays there, but never more than is left to do. After the end only when the user said yes to that (PINNED_LATE), not when the end came earlier later on.
   const base = (id: string) => (past.get(id)?.slice ?? -1) + 1, on = (e: { planDate: string }) => daysBetween(today, e.planDate), byId = new Map(work.map((w) => [w.id, w])), left = new Map(work.map((w) => [w.id, w.remaining]));
   const known = (e: (typeof old)[number]): Placed => ({ itemId: e.itemId, day: on(e), kind: e.kind, ordinal: e.sliceIdx - base(e.itemId), minutes: e.plannedMin, reason: e.reason });
@@ -84,7 +82,7 @@ export async function replan(tx: Tx, n: Now) {
   const busy = [...things.filter((t) => t.i.type === 'fixed' && !t.i.weekdays).map((t) => ({ startAt: t.i.startAt!, endAt: t.i.endAt! })), ...away];
   const weekly = things.filter((t) => t.i.weekdays).map(({ i }) => ({ days: i.weekdays!, first: wall(i.startAt!, tz), len: (i.endAt!.getTime() - i.startAt!.getTime()) / 60_000 }));
   // one week more than the last end, because a task that can wait may slip that far
-  const far = Math.max(0, ...work.map((w) => w.deadlineDay), ...frozen.map((f) => f.day)) + 1 + CONFIG.maxSlipDays, all = Array.from({ length: Math.max(far, WEEKS) }, (_, day) => {
+  const reach = (l: ItemInput[]) => Math.max(0, ...l.map((w) => w.deadlineDay), ...frozen.map((f) => f.day)) + 1 + CONFIG.maxSlipDays, far = reach(work), all = Array.from({ length: Math.max(far, WEEKS) + more }, (_, day) => {
     const from = start(day), { sleep, blocks } = life(day), wakeLen = sleep - from, fixed: { start: number; end: number }[] = [];
     // a fixed thing that passes midnight may reach into the next day, and two at the same time count once
     const taken = [
@@ -99,6 +97,36 @@ export async function replan(tx: Tx, n: Now) {
     }
     return { day, wakeLen, fixed, blocks: blocks.filter((b) => b.kind !== 'away').reduce((sum, b) => { const a = b.at - from, z = a + b.len; return sum + overlap(0, wakeLen, a, z) - fixed.reduce((s, f) => s + overlap(a, z, f.start, f.end), 0); }, 0), events: things.filter((t) => t.i.type === 'event' && t.d === day).map((t) => ({ id: t.i.id, penalty: ALL_DAY })), exceptionFactor: factor(addDays(today, day)), stretch: Math.min(CONFIG.stretchMax, changes.reduce((s, c) => s + (c.kind === 'longer' && c.day === addDays(today, day) ? c.minutes : 0), 0)) };
   });
+  return { old, past, base, start, frozen, goals, known, open, asWork, work, all, far, reach };
+}
+
+const LATER = 30;
+/** Too full: later ends, each as little as possible, until everything has a place. What is kept, and every exam, keeps its end (OVL-1). */
+export async function laterEnds(tx: Tx, n: Now, keep: string[]) {
+  const { old, frozen, goals, known, open, asWork, all, reach } = await think(tx, n, LATER), rows = open.filter((i) => i.type === 'work'), stays = new Set([...keep, ...rows.filter((i) => i.kind === 'exam').map((i) => i.id)]), previous = old.filter((e) => e.kind !== 'goal').map(known);
+  const moved = (i: ItemRow, by: number): ItemRow => { if (!by) return i; const w = i.dueAt && wall(i.dueAt, n.tz); return { ...i, day: i.day && addDays(i.day, by), dueAt: w && moment(addDays(w.day, by), w.minute, n.tz) }; };
+  const by = new Map<string, number>(), attempt = () => { const work = rows.map((i) => asWork(moved(i, by.get(i.id) ?? 0))), r = plan({ days: all.slice(0, reach(work)), items: [...work, ...goals], config: CONFIG, frozen, previous }); return { work, ...r, left: r.overflow.reduce((s, o) => s + o.minutes, 0) }; };
+  let now = attempt();
+  for (let round = 0; now.left && round < LATER * 4; round++) {
+    const short = new Set(now.overflow.map((o) => o.itemId)), until = Math.max(...now.work.filter((w) => short.has(w.id)).map((w) => w.deadlineDay)), may = now.work.filter((w) => !stays.has(w.id) && (by.get(w.id) ?? 0) < LATER);
+    // first what found no room itself. When only kept things are left, what stands in their way.
+    const own = may.filter((w) => short.has(w.id)), give = own.length ? own : may.filter((w) => now.entries.some((e) => e.itemId === w.id && e.day <= until && !frozen.some((f) => f.itemId === e.itemId && f.day === e.day)));
+    const next = give.sort((a, b) => +by.has(b.id) - +by.has(a.id) || b.deadlineDay - a.deadlineDay || (a.id < b.id ? -1 : 1))[0]; // one after the other, so nobody waits longer than needed
+    if (!next) break;
+    by.set(next.id, (by.get(next.id) ?? 0) + Math.max(0, -next.deadlineDay) + 1);
+    now = attempt();
+  }
+  // whoever gave way for nothing keeps the old end
+  for (const [id, days] of [...by]) { by.delete(id); if (attempt().left > now.left) by.set(id, days); }
+  return rows.filter((i) => by.has(i.id)).map((was) => ({ was, now: moved(was, by.get(was.id)!) }));
+}
+
+/** Makes the plan new from now on. What is done stays, what was missed is planned again. */
+export async function replan(tx: Tx, n: Now) {
+  const { userId, tz, today } = n;
+  const slipped = await tx.update(planEntries).set({ status: 'missed' }).where(and(lt(planEntries.planDate, today), eq(planEntries.status, 'planned'))).returning({ id: planEntries.itemId, kind: planEntries.kind });
+  const before = await runtime(tx), missed = before?.planDay === today ? before.report.missed : [...new Set(slipped.filter((e) => e.kind !== 'goal').map((e) => e.id))];
+  const { old, past, base, start, frozen, goals, known, work, all, far } = await think(tx, n);
   const days = all.slice(0, far), result = plan({ days, items: [...work, ...goals], config: CONFIG, frozen, previous: old.filter((e) => e.kind !== 'goal').map(known) });
   const entries = result.entries.filter((e) => e.kind !== 'event' && !(e.kind === 'goal' && e.day === 0 && past.get(e.itemId)?.doneOn === today));
 

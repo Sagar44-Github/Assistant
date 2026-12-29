@@ -78,6 +78,8 @@ export const Op = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('entry.move'), id: z.uuid(), day: day.nullable() }),
   z.strictObject({ op: z.literal('day.change'), change: DayChange }),
   z.strictObject({ op: z.literal('day.back'), id: z.uuid() }),
+  /** Too full: what is not in `keep` gets a later end, as little as possible, until everything fits. An exam always keeps its day. */
+  z.strictObject({ op: z.literal('ends.later'), keep: z.array(z.uuid()).max(100) }),
   z.strictObject({ op: z.literal('routine.set'), part: z.enum(['week', 'weekend']), day: UsualDay }),
   z.strictObject({ op: z.literal('settings.update'), timezone: z.string().max(60).refine(isTimeZone) }),
 ]);
@@ -86,7 +88,7 @@ export type Op = z.infer<typeof Op>;
 export type InverseOp = Extract<Op, { op: 'item.archive' | 'entry.done' | 'day.back' | 'settings.update' }> | { op: 'item.restore'; id: string; status: 'open' | 'done' }
   | { op: 'item.put' | 'entry.put' | 'day.put'; id: string; row: Record<string, unknown> } | { op: 'routine.put'; routine: Routine | null };
 /** `yes` is the number of the plan the user saw when they agreed. It counts for no other plan. */
-export const NewChange = z.strictObject({ ops: z.array(Op).min(1).max(20), yes: z.int().optional() });
+export const NewChange = z.strictObject({ ops: z.array(Op).min(1).max(20), yes: z.int().optional(), /** Only say what it would do. Nothing changes. */ dry: z.boolean().optional() });
 
 // ---------- the plan as the app sees it ----------
 /** `day` is the waking day it belongs to. */
@@ -108,7 +110,7 @@ export type Plan = z.infer<typeof Plan>;
 export const Changed = z.object({ id: z.uuid(), summary: z.string(), plan: Plan });
 export type Changed = z.infer<typeof Changed>;
 /** Too big to happen without a yes. Nothing was changed yet. */
-export const Proposal = z.object({ ask: z.string(), seq: z.int() });
+export const Proposal = z.object({ ask: z.string(), seq: z.int(), /** Minutes that would still find no room */ left: z.int() });
 export type Proposal = z.infer<typeof Proposal>;
 
 // ---------- the planner's reasons, in words ----------

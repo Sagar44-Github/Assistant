@@ -2,7 +2,7 @@ import { randomUUIDv7 } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { and, auditLog, changeSets, dayChanges, type Db, desc, eq, inArray, items, ne, type PlanBefore, planEntries, sql, type Tx, users } from '@app/db';
 import { addDays, AppError, type Changed, changeWords, clock, daysBetween, dayWords, everyWeek, type InverseOp, mins, minuteOf, moment, names, type NewItem, type Op, type Plan, type Proposal, repeats, SCENES, type Scene, USUAL, usualProblem, wall } from '@app/domain';
-import { dayOf, followTheDay, here, lock, meets, type Now, picture, putBack, remind, replan, runtime, view } from './planning.ts';
+import { dayOf, followTheDay, here, laterEnds, lock, meets, type Now, picture, putBack, remind, replan, runtime, view } from './planning.ts';
 
 // The only place that changes what belongs to the user. Each change knows its exact opposite, and one line says what happened.
 
@@ -48,8 +48,9 @@ function smallWords(was: ItemRow, row: typeof items.$inferInsert, tz: string) {
 
 const itemOf = async (tx: Tx, id: string) => { const [i] = await tx.select().from(items).where(eq(items.id, id)); if (!i) throw new AppError('NOT_FOUND'); return i; };
 const meanwhile = () => new AppError('CHANGED_MEANWHILE', 'This changed in the meantime. Look again.');
+const NOTHING = 'Nothing else can wait here. A longer day may help, or less work.';
 /** What it was about, so the summary can speak of it after the plan is made. */
-type Did = { back: InverseOp; id?: string; words?: string | undefined; /** It stands at the same time as these */ clash?: string[]; /** After its end */ late?: boolean };
+type Did = { back: InverseOp | InverseOp[]; id?: string; words?: string | undefined; /** It stands at the same time as these */ clash?: string[]; /** After its end */ late?: boolean };
 /** A row that was kept as text gets its real dates back. */
 const real = (row: Record<string, unknown>) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, k.endsWith('At') && typeof v === 'string' ? new Date(v) : v]));
 
@@ -141,6 +142,12 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
       if (!c) throw meanwhile();
       return { back: { op: 'day.put', id: c.id, row: { change: c.change, until: c.until } }, words: `Your usual time counts again ${dayWords([c.change.kind === 'less' ? c.change.from : c.change.day, n.today].sort()[1]!, n.today)}.` };
     }
+    case 'ends.later': {
+      const given = await laterEnds(tx, n, op.keep);
+      if (!given.length) return { back: [], words: NOTHING };
+      for (const { was, now: { day, dueAt } } of given) await tx.update(items).set({ day, dueAt }).where(eq(items.id, was.id));
+      return { back: given.map(({ was: { id, day, dueAt } }) => ({ op: 'item.put', id, row: { day, dueAt } })), words: `${names(given.map(({ was, now }) => `${was.title} gets until ${dayWords(dayOf(now, n), n.today).replace(/^on /, '')}`))}.` };
+    }
     case 'day.put':
       await tx.insert(dayChanges).values({ ...(op.row as Pick<typeof dayChanges.$inferInsert, 'change' | 'until'>), id: op.id, userId: n.userId });
       return { back: op };
@@ -189,7 +196,7 @@ function effects(before: PlanBefore | null, p: Plan, full: string[], mine: Set<s
 }
 /** Thrown to take everything back: nothing may stay before the user said yes. */
 class Ask extends Error { proposal: Proposal; constructor(p: Proposal) { super('needs a yes'); this.proposal = p; } }
-const ALWAYS = new Set<Op['op']>(['item.archive', 'day.change', 'day.back', 'routine.set']), SMALL = new Set<Op['op']>(['entry.done', 'item.progress', 'settings.update']);
+const ALWAYS = new Set<Op['op']>(['item.archive', 'day.change', 'day.back', 'routine.set', 'ends.later']), SMALL = new Set<Op['op']>(['entry.done', 'item.progress', 'settings.update']);
 
 export function createChanges({ db, now }: { db: Db; now: () => Date }) {
   const locked = <T>(userId: string, work: (tx: Tx, n: Now) => Promise<T>) => db.asUser(userId, async (tx) => {
@@ -203,7 +210,7 @@ export function createChanges({ db, now }: { db: Db; now: () => Date }) {
     plan: (userId: string) => locked(userId, view),
 
     /** All of it or nothing. The same key a second time gives the first answer and changes nothing. Something big only says what it would do, until `yes` names the plan it was asked for. */
-    apply: (userId: string, key: string, ops: Op[], yes?: number): Promise<Changed | Proposal> => locked<Changed | Proposal>(userId, async (tx, n) => {
+    apply: (userId: string, key: string, ops: Op[], yes?: number, dry?: boolean): Promise<Changed | Proposal> => locked<Changed | Proposal>(userId, async (tx, n) => {
       const [known] = await tx.select().from(changeSets).where(eq(changeSets.idempotencyKey, key));
       if (known && !isDeepStrictEqual(known.ops, ops)) throw new AppError('VALIDATION_FAILED', 'This key was already used for another change.');
       if (known) return { id: known.id, summary: known.summary, plan: await view(tx, n) };
@@ -213,13 +220,14 @@ export function createChanges({ db, now }: { db: Db; now: () => Date }) {
       // A tick moves nothing else: what is left keeps its time. Everything else makes the plan new.
       const plans = ops.some((o) => o.op !== 'entry.done'), then = await here(tx, userId, n.at), r = plans ? await replan(tx, then) : await runtime(tx);
       await remind(tx, then);
+      if (!dry && did.some((d) => d.words === NOTHING)) throw new AppError('VALIDATION_FAILED', NOTHING);
       const p = await view(tx, then), also = effects(planBefore, p, r!.report.full, new Set(did.flatMap((d) => d.id ?? []))), clash = did.flatMap((d) => d.clash ?? []);
       const summary = [...did.map((d) => d.words ?? placed(p, d.id!, then)), ...(clash.length ? [`That is at the same time as ${names(clash)}.`] : []), ...also.say, ...(!also.say.length && p.entries.length && ops.some((o) => o.op === 'routine.set') ? ['Everything stays on its day.'] : [])].join(' ');
-      if (yes !== seq && (ops.some((o) => ALWAYS.has(o.op)) || clash.length || did.some((d) => d.late) || (also.big && !ops.every((o) => SMALL.has(o.op))))) throw new Ask({ ask: summary, seq });
+      if (dry || (yes !== seq && (ops.some((o) => ALWAYS.has(o.op)) || clash.length || did.some((d) => d.late) || (also.big && !ops.every((o) => SMALL.has(o.op)))))) throw new Ask({ ask: summary, seq, left: p.overflow.reduce((s, o) => s + o.minutes, 0) });
 
       await tx.update(changeSets).set({ planBefore: null }).where(sql`${changeSets.planBefore} is not null`);
       const id = randomUUIDv7();
-      await tx.insert(changeSets).values({ id, userId, proposedBy: 'ui', idempotencyKey: key, ops, inverseOps: did.map((d) => d.back).reverse(), summary, planBefore: plans ? planBefore : null, planSeqAfter: r!.planSeq, createdAt: n.at });
+      await tx.insert(changeSets).values({ id, userId, proposedBy: 'ui', idempotencyKey: key, ops, inverseOps: did.flatMap((d) => d.back).reverse(), summary, planBefore: plans ? planBefore : null, planSeqAfter: r!.planSeq, createdAt: n.at });
       await tx.insert(auditLog).values({ id: randomUUIDv7(), userId, action: 'changed', meta: { changeSet: id, what: [...new Set(ops.map((o) => o.op))].join(' ') } });
       return { id, summary, plan: p };
     }).catch((e: unknown) => { if (e instanceof Ask) return e.proposal; throw e; }),

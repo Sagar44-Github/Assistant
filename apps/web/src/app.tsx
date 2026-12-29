@@ -6,6 +6,7 @@ import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } fr
 import { registerSW } from 'virtual:pwa-register';
 import { ApiError, api } from './api.ts';
 import { useChange, usePlan } from './changes.ts';
+import { Full } from './full.tsx';
 import { Life } from './life.tsx';
 import { type Effects, forget, go, lastUser, useEffects, useMinutes, useOnline, usePath } from './device.ts';
 import { Choose, EFFECTS, Nobody, Settings, SignIn, Start, type Step, useSteps } from './pages.tsx';
@@ -17,7 +18,7 @@ import { Week } from './week.tsx';
 
 // A place gets its sign when it is built, so nothing leads nowhere
 const PLACES: Place[] = [{ href: '/today', name: 'Today', icon: 'today' }, { href: '/week', name: 'Week', icon: 'week' }], MORE: Place[] = [{ href: '/routine', name: 'Routine', icon: 'routine' }, { href: '/settings', name: 'Settings', icon: 'set' }], FIRST: Place = { href: '/start', name: 'Getting started', icon: 'start' };
-const NAMES: Record<string, string> = { '/today': 'Today', '/week': 'Week', '/settings': 'Settings', '/start': 'Getting started', '/routine': 'Routine' };
+const NAMES: Record<string, string> = { '/today': 'Today', '/today/full': 'Too full', '/week': 'Week', '/settings': 'Settings', '/start': 'Getting started', '/routine': 'Routine' };
 const ROOMS: Record<Step, string> = { sign: 'desk', push: 'call', home: 'read' };
 const known = Me.safeParse(lastUser.read());
 
@@ -36,7 +37,7 @@ export function App() {
   const was = useRef(path);
   useEffect(() => { if (was.current !== path) document.querySelector('main')?.focus({ preventScroll: true }); was.current = path; }, [path]);
 
-  const plan = usePlan(!!me), { send, question } = useChange(say), thing = path.startsWith('/items/') ? path.slice(7) : null, look = (id: string) => go(`/items/${id}`), limit = useRef<HTMLButtonElement>(null), [slip, throwIn] = useState<Slip | null>(null), [visit, show] = useState<Visit | null>(null), street = useRef<HTMLDivElement>(null), house = useRef<(k: number) => void>(null), cord = useRef<(dy: number | null) => void>(null), [life, change] = useState(false), tz = me?.timezone ?? 'UTC';
+  const plan = usePlan(!!me), { send, agree, question } = useChange(say), thing = path.startsWith('/items/') ? path.slice(7) : null, look = (id: string) => go(`/items/${id}`), limit = useRef<HTMLButtonElement>(null), [slip, throwIn] = useState<Slip | null>(null), [visit, show] = useState<Visit | null>(null), street = useRef<HTMLDivElement>(null), house = useRef<(k: number) => void>(null), cord = useRef<(dy: number | null) => void>(null), [life, change] = useState(false), tz = me?.timezone ?? 'UTC';
   // The days follow the time of this phone, also on a journey
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone, moved = !!me && user.isFetchedAfterMount && me.timezone !== zone, asked = useRef(false);
   useEffect(() => { if (moved && !asked.current) { asked.current = true; void send({ op: 'settings.update', timezone: zone }).catch(() => {}); } }, [moved, zone, send]);
@@ -60,7 +61,7 @@ export function App() {
   const lit = path === '/start' ? steps.join() : '';
   const day = useMemo<Day>(() => ({ ...building(path === '/start' || !me ? undefined : plan.data, tz, now, !online), ...(lit && { tasks: (lit.split(',') as Step[]).map((s, i) => ({ id: s, type: 'task' as const, min: 45, scene: ROOMS[s], done: false, u: 0, by: 1200 + i })) }) }), [lit, path, me, plan.data, tz, now, online]);
 
-  const { scene, type } = plan.data?.items.find((i) => i.id === thing) ?? {}, eye = useMemo<Eye>(() => (thing && scene ? { id: thing, scene, task: type === 'work' } : null), [thing, scene, type]);
+  const { scene, type } = plan.data?.items.find((i) => i.id === thing) ?? {}, door = path === '/today/full' && !!plan.data?.overflow.length, eye = useMemo<Eye>(() => (door ? 'door' : thing && scene ? { id: thing, scene, task: type === 'work' } : null), [door, thing, scene, type]);
   // the words on the brass line go where the line goes
   const onLine = useCallback((y: number | null) => { const e = limit.current; if (!e) return; e.hidden = y === null; if (y !== null) e.style.transform = `translateY(${Math.round(y)}px)`; }, []);
 
@@ -72,6 +73,7 @@ export function App() {
     : path === '/start' ? <Start {...common} me={me} steps={steps} />
     : path === '/settings' ? <Settings {...common} me={me} effects={effects} onEffects={(v) => { setFlat(false); choose(v); }} onSignedOut={() => { forget(); q.clear(); location.assign('/start'); }} />
     : path === '/routine' && plan.data ? <Routine {...common} plan={plan.data} tz={tz} send={send} cordRef={cord} words={level === 'off'} onWindow={show} onOpen={look} onWeekly={() => throwIn('weekly')} />
+    : path === '/today/full' && plan.data ? <Full {...common} plan={plan.data} tz={tz} agree={agree} />
     : path === '/week' && plan.data ? <Week {...common} plan={plan.data} tz={tz} send={send} rowRef={street} tapRef={house} onVisit={show} onOpen={look} />
     : thing && plan.data ? <One {...common} plan={plan.data} id={thing} tz={tz} send={send} onChange={throwIn} />
     : <Today {...common} plan={plan.data} tz={tz} now={now} steps={steps} send={send} limitRef={limit} onOpen={look} onThrow={() => throwIn('new')} onLife={() => change(true)} {...(plan.isError && { onAgain: () => void plan.refetch() })} />;
@@ -87,7 +89,7 @@ export function App() {
     <div onClick={follow}>
       {level !== 'off' && <Picture day={day} visit={visit} eye={eye} onLine={onLine} onStreet={onStreet} onCord={(dy) => cord.current?.(dy)} hole={hole} effects={level} hidden={!!me && path === '/settings'} onTap={tap} onImpossible={() => setFlat(true)} />}
       <div key={me ? path : 'door'}>{page}</div>
-      {me && path !== '/start' && <Bar places={PLACES} more={steps.length < 3 ? [...MORE, FIRST] : MORE} current={thing ? '/today' : path} onThrow={() => throwIn('new')} />}
+      {me && path !== '/start' && <Bar places={PLACES} more={steps.length < 3 ? [...MORE, FIRST] : MORE} current={thing || path === '/today/full' ? '/today' : path} onThrow={() => throwIn('new')} />}
       {plan.data && <><ThrowIn slip={slip} day={plan.data.day} tz={tz} send={send} onClose={() => throwIn(null)} /><Life open={life} plan={plan.data} send={send} onClose={() => change(false)} /></>}
       <Sheet title="Is that all right?" open={!!question} onClose={() => question?.answer(false)}><p>{question?.ask}</p><div className="actions"><Button look="main" data-first="" onClick={() => question?.answer(true)}>Yes, do it</Button><Button onClick={() => question?.answer(false)}>No, leave it</Button></div></Sheet>
       <Toast message={message} onGone={() => setMessage(null)} />

@@ -35,18 +35,22 @@ export function useChange(say: Say) {
     question,
     /** Fails with an ApiError. When nobody answered, the same change sent again keeps its key, so it can never happen twice. */
     /** False when the user was asked first and said no. */
-    async send(...ops: Op[]): Promise<boolean> {
+    send: (...ops: Op[]) => ask(ops),
+    /** The user already read what it does, for the plan with this number. If the plan is another one by now, the question comes. */
+    agree: (seq: number, ...ops: Op[]) => ask(ops, seq),
+  };
+  async function ask(ops: Op[], agreed?: number): Promise<boolean> {
       const body = JSON.stringify(ops), key = unsure.current?.body === body ? unsure.current.key : crypto.randomUUID();
       unsure.current = null;
       try {
-        for (let yes: number | undefined; ;) {
+        for (let yes = agreed; ;) {
           const c = await there.mutateAsync({ ops, key, ...(yes !== undefined && { yes }) });
           if (!('ask' in c)) return true;
           if (!(await new Promise<boolean>((done) => put({ ask: c.ask, answer: (y) => { put(null); done(y); } })))) return false;
           yes = c.seq; // the yes counts for this plan. If it changed in the meantime, the question comes again.
         }
       } catch (e) { if (e instanceof ApiError && e.code === 'OFFLINE') unsure.current = { body, key }; throw e; }
-    },
-  };
+  }
 }
 export type Send = ReturnType<typeof useChange>['send'];
+export type Agree = ReturnType<typeof useChange>['agree'];

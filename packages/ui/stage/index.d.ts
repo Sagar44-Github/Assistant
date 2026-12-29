@@ -43,8 +43,8 @@ export type Building = {
   visit(to: Visit | null): Promise<void>;
   /** The free place on the screen, in pixels. The words lie around it on the dark part. */
   place(hole: { x: number; y: number; w: number; h: number }): void;
-  /** One thing: the camera flies across the street to its window. `task`: work, which has a dark room when it is not planned for today. null: back to the whole building. */
-  look(at: { id: string; scene: string; task: boolean } | null): void;
+  /** One thing: the camera flies across the street to its window. `task`: work, which has a dark room when it is not planned for today. 'door': the front door, where waits what found no room. null: back to the whole building. */
+  look(at: { id: string; scene: string; task: boolean } | 'door' | null): void;
   /** Another page without this picture is open. */
   pause(yes: boolean): void;
   effects(level: 'full' | 'light'): void;
