@@ -1,0 +1,1 @@
+ALTER TABLE "notifications" ADD COLUMN "delivered_to" uuid[] DEFAULT '{}' NOT NULL;

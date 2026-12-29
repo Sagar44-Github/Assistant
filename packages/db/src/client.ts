@@ -23,7 +23,7 @@ export type Db = ReturnType<typeof createDb>;
  * `asUser` is for everything that belongs to a user, `system` holds the few questions that cannot know the user yet.
  */
 export function createDb(url: string, { max = 5, onError = () => {} }: { max?: number; onError?: (e: Error) => void } = {}) {
-  const pool = new pg.Pool({ ...connection(url), max, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 10_000 });
+  const pool = new pg.Pool({ ...connection(url), max, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 10_000, query_timeout: 20_000 });
   pool.on('error', onError);
   const db = drizzle(pool, { schema });
   const one = async <T>(q: ReturnType<typeof sql>) => (await db.execute<{ v: T | null }>(q)).rows[0]?.v ?? null;
@@ -34,6 +34,8 @@ export function createDb(url: string, { max = 5, onError = () => {} }: { max?: n
     }),
     system: {
       ping: () => db.execute(sql`select 1`).then(() => undefined),
+      /** True for the owner of the database. The app must never run as the owner, because then the walls between users are gone. */
+      seesEverything: () => one<boolean>(sql`select rolsuper or rolbypassrls as v from pg_roles where rolname = current_user`),
       /** Whose session is this? Only for a session that is still valid. */
       sessionUser: (tokenHash: Buffer, at: Date) => one<string>(sql`select system.session_user(${tokenHash}, ${at.toISOString()}) as v`),
       identityUser: (provider: string, subject: string) => one<string>(sql`select system.identity_user(${provider}, ${subject}) as v`),

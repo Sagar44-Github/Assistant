@@ -73,6 +73,7 @@ export const notifications = pgTable('notifications', {
   payload: jsonb().$type<PushPayload>().notNull(),
   status: text({ enum: ['pending', 'sending', 'sent', 'suppressed', 'failed', 'cancelled'] }).notNull().default('pending'),
   attempts: smallint().notNull().default(0),
+  deliveredTo: uuid('delivered_to').array().notNull().default(sql`'{}'`), // devices that have it. A new try goes only to the others.
   claimedAt: time('claimed_at'),
   sentAt: time('sent_at'),
   readAt: time('read_at'),

@@ -8,7 +8,7 @@ import cookies from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import files from '@fastify/static';
-import fastify, { type FastifyServerOptions, LogController } from 'fastify';
+import fastify, { type FastifyRequest, type FastifyServerOptions, LogController } from 'fastify';
 import { z } from 'zod';
 import { auth, me } from './auth.ts';
 import { problems, read, sendProblem } from './problem.ts';
@@ -44,7 +44,10 @@ export async function buildApp({ config, db, identity, google, notifications, ti
     referrerPolicy: { policy: 'no-referrer' },
   });
   app.addHook('onRequest', async (_req, reply) => { reply.header('permissions-policy', 'camera=(self), microphone=(), geolocation=(), payment=()'); });
-  await app.register(rateLimit, { max: 300, timeWindow: '1 minute', allowList: (req) => !req.url.startsWith('/v1') && !req.url.startsWith('/internal') });
+  // The big files need no sign-in, and 5 GB a month is all there is. One phone needs about 70 of them, once.
+  // shortcut: counted per address and in memory, use a total for all addresses if somebody ever attacks with many
+  const file = (req: FastifyRequest) => req.routeOptions.url?.startsWith('/assets/') ?? false, counted = /^\/(v1|internal|assets|readyz)/;
+  await app.register(rateLimit, { max: (req) => (file(req) ? 250 : 300), timeWindow: (req) => (file(req) ? 86_400_000 : 60_000), keyGenerator: (req) => `${file(req) ? 'file ' : ''}${req.ip}`, allowList: (req) => !counted.test(req.routeOptions.url ?? req.url) });
 
   // Another website can make the browser send a form here, with the cookie. It cannot add this header or fake where it comes from.
   app.addHook('onRequest', async (req) => {

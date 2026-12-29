@@ -15,6 +15,10 @@ try { config = loadConfig(process.env); } catch (e) {
 
 const now = () => new Date();
 const db = createDb(config.DATABASE_URL, { onError: (e) => app.log.error({ kind: e.name }, 'database connection lost') });
+if (await db.system.seesEverything()) {
+  console.error('The app cannot start. DATABASE_URL must use the role "app", not the owner of the database.');
+  process.exit(1);
+}
 const push = createPusher({ subject: config.PUBLIC_URL.startsWith('https:') ? config.PUBLIC_URL : 'https://example.com', publicKey: config.VAPID_PUBLIC_KEY, privateKey: config.VAPID_PRIVATE_KEY });
 const notifications = createNotifications({ db, now, push, dataKey: config.DATA_KEY });
 const tick = createTick({ db, notifications, now, onError: (job, e) => app.log.error({ job, kind: e instanceof Error ? e.name : 'unknown', code: (e as { cause?: { code?: string } }).cause?.code }, 'job failed') });

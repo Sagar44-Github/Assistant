@@ -222,7 +222,7 @@ The application connects as a role without the right to bypass RLS. A separate m
 | --- | --- | --- |
 | inbox\_sources | id, user\_id, kind (text, pdf, image, share), status, text\_payload, file\_id, sha256, extracted (jsonb), error | index(user\_id, status) |
 | messages | id, user\_id, role (user, assistant, system\_event), content (jsonb), change\_set\_id, llm\_call\_id | index(user\_id, created\_at) |
-| notifications | id, user\_id, device\_id, kind, level, item\_id, entry\_id, dedupe\_key, scheduled\_for, ttl\_s, payload (jsonb), status (pending, sending, sent, suppressed, failed, cancelled), attempts, claimed\_at, sent\_at, read\_at, error. Phase 1 has no device\_id, item\_id and entry\_id yet. | unique(user\_id, dedupe\_key) where status in (pending, sending), index(scheduled\_for) where status = pending |
+| notifications | id, user\_id, device\_id, kind, level, item\_id, entry\_id, dedupe\_key, scheduled\_for, ttl\_s, payload (jsonb), status (pending, sending, sent, suppressed, failed, cancelled), attempts, delivered\_to, claimed\_at, sent\_at, read\_at, error. Phase 1 has no device\_id, item\_id and entry\_id yet. | unique(user\_id, dedupe\_key) where status in (pending, sending), index(scheduled\_for) where status = pending |
 
 **Operations**
 

@@ -37,6 +37,6 @@ export async function callMe(pushKey: string): Promise<Calls> {
 
 export async function stayQuiet(devices: Device[]) {
   const sub = await here(), device = devices.find((d) => d.endpoint === sub?.endpoint);
+  await sub?.unsubscribe(); // first the phone itself, so it is silent even when the server cannot be reached
   if (device) await api.removeDevice(device.id);
-  await sub?.unsubscribe();
 }

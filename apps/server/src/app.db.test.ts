@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { loadConfig } from '@app/config';
 import { createGoogle, createIdentity, createNotifications } from '@app/core';
+import { Device, TestReminder } from '@app/domain';
 import type { PushResult, Subscription } from '@app/notify';
 import { fakeClock, testDatabase } from '@app/testkit';
 import { startFakeGoogle } from '@app/testkit/google';
@@ -14,7 +15,7 @@ import { createTick } from './jobs/tick.ts';
 
 const ME = 'me@example.com', FRIEND = 'friend@example.com', STRANGER = 'stranger@example.com', URL_ = 'http://localhost:3000';
 const clock = fakeClock(), log: string[] = [], pushed: { to: Subscription; message: string; ttlS: number }[] = [];
-let answer: PushResult = 'sent', t: Awaited<ReturnType<typeof testDatabase>>, google: Awaited<ReturnType<typeof startFakeGoogle>>, app: FastifyInstance, tick: ReturnType<typeof createTick>;
+let answer: PushResult | ((to: Subscription) => Promise<PushResult>) = 'sent', t: Awaited<ReturnType<typeof testDatabase>>, google: Awaited<ReturnType<typeof startFakeGoogle>>, app: FastifyInstance, tick: ReturnType<typeof createTick>;
 const problemsOfJobs: string[] = [];
 
 beforeAll(async () => {
@@ -27,7 +28,7 @@ beforeAll(async () => {
   mkdirSync(join(webRoot, 'assets'));
   writeFileSync(join(webRoot, 'index.html'), '<!doctype html><title>the app</title>');
   writeFileSync(join(webRoot, 'assets', 'a-123.js'), 'let a');
-  const { now } = clock, notifications = createNotifications({ db: t.db, now, dataKey: config.DATA_KEY, push: async (to, message, { ttlS }) => { pushed.push({ to, message, ttlS }); return answer; } });
+  const { now } = clock, notifications = createNotifications({ db: t.db, now, dataKey: config.DATA_KEY, push: async (to, message, { ttlS }) => { pushed.push({ to, message, ttlS }); return typeof answer === 'function' ? answer(to) : answer; } });
   tick = createTick({ db: t.db, notifications, now, onError: (job) => problemsOfJobs.push(job) });
   app = await buildApp({
     config, db: t.db, notifications, tick: () => void tick.minute(), startedAt: now(), webRoot,
@@ -66,6 +67,12 @@ describe('the address', () => {
     expect((await app.inject('/assets/a-123.js')).headers['cache-control']).toContain('immutable');
     expect((await app.inject('/assets/old.js')).statusCode).toBe(404);
     expect((await app.inject('/../package.json')).statusCode).toBe(404);
+  });
+  it('nobody can use up the free traffic with the big files', async () => {
+    const remoteAddress = from(), get = () => app.inject({ url: '/assets/a-123.js', remoteAddress });
+    for (let i = 0; i < 250; i++) expect((await get()).statusCode).toBe(200);
+    expect(code(await get())).toBe('RATE_LIMITED');
+    expect((await app.inject({ url: '/today', remoteAddress })).statusCode).toBe(200);
   });
   it('answers every problem in the same form', async () => {
     const r = await app.inject('/v1/nothing-here');
@@ -180,6 +187,26 @@ describe('reminders', () => {
     expect(pushed).toHaveLength(1); // the second tick came too soon
     answer = 'sent'; clock.add({ seconds: 31 }); await minute();
     expect(await u.last()).toMatchObject({ status: 'sent' });
+  });
+  it('the app understands the answers when the switch and the test are used', async () => {
+    const u = await fresh();
+    Device.parse((await u.add()).json());
+    expect(TestReminder.parse((await u.test()).json()).status).toBe('pending');
+  });
+  it('a busy phone gets it later, and the other device does not get it twice', async () => {
+    const u = await fresh(); await u.add(); await u.add(device(2)); await u.test(0);
+    answer = async (to) => (to.endpoint === device(2).endpoint ? 'retry' : 'sent'); await minute();
+    expect(await u.last()).toMatchObject({ status: 'pending' });
+    answer = 'sent'; clock.add({ seconds: 31 }); await minute();
+    expect(pushed.map((p) => p.to.endpoint).sort()).toEqual([device(1), device(2), device(2)].map((d) => d.endpoint));
+    expect(await u.last()).toMatchObject({ status: 'sent' });
+  });
+  it('one that is moved while it is on its way still comes at the new time', async () => {
+    const u = await fresh(); await u.add(); await u.test(0);
+    answer = async () => { await u.test(60); return 'sent'; }; await minute();
+    expect(await u.last()).toMatchObject({ status: 'pending' });
+    answer = 'sent'; clock.add({ seconds: 61 }); await minute();
+    expect(pushed).toHaveLength(2);
   });
   it('finishes what a server left behind that was switched off in the middle', async () => {
     const u = await fresh(); await u.add(); await u.test(0);

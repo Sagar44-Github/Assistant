@@ -24,13 +24,16 @@ export function sendProblem(req: FastifyRequest, reply: FastifyReply, code: Prob
   return reply.code(status).type('application/problem+json').header('cache-control', 'no-store').send(body);
 }
 
+/** Where an error happened. The message comes out first, because a line of a note could look like a place in the code. */
+export const places = (e: Error) => e.stack?.replace(e.message, '').split('\n').filter((l) => /^\s+at .*:\d+:\d+\)?$/.test(l)).slice(0, 8);
+
 export function problems(app: FastifyInstance) {
   app.setErrorHandler((e: Error & { statusCode?: number; code?: string }, req, reply) => {
     const code = codeOf(e);
     // Messages of errors can hold what the user wrote (a database repeats the value), so only the kind and the place are logged.
     if (code === 'INTERNAL') {
       const cause = e.cause as { code?: string } | undefined;
-      req.log.error({ traceId: req.id, kind: e.name, code: e.code ?? cause?.code, at: e.stack?.split('\n').filter((l) => l.trimStart().startsWith('at ')).slice(0, 8) }, 'request failed');
+      req.log.error({ traceId: req.id, kind: e.name, code: e.code ?? cause?.code, at: places(e) }, 'request failed');
     }
     return sendProblem(req, reply, code, e instanceof AppError ? e.detail : undefined);
   });

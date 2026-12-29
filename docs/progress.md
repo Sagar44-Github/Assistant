@@ -19,6 +19,7 @@ Phase 1 is built and tested on this computer. What is left needs the user: the a
 - The app runs: `node tools/dev.ts`, <http://localhost:5173>. Sign-in with a stand-in for Google, Today (empty), Getting started, Settings, the building behind it. `node tools/check.ts` passes, with a test of the finished app in a real browser.
 - Backup, restore, timer, deploy and checks are written. Copy and restore were done for real with the local database.
 - Not proved: anything on GitHub, Render, Supabase, real Google, and push on a real phone.
+- `data-guard` found eight problems (wrong message after switching reminders on, lost reminders with two devices, open door for traffic, and others). All fixed, five of them with a test. Check once after the first deploy: `req.ip` behind Render's proxies, and if Supabase logs the `alter role` line.
 - New decision D40 (smaller tools). Nothing is pushed.
 
 ### Phase 0 closed (29 December 2026)
