@@ -48,7 +48,7 @@ Do them in this order. Everything Claude has to prepare is ready.
 | 6 | You | Render: New, Blueprint, choose the repository. It reads `render.yaml` and asks for the values (explained in `.env.example`). No card. Copy the **Deploy Hook** into GitHub as the secret `RENDER_DEPLOY_HOOK`. |
 | 7 | You | Supabase, SQL editor: run `infra/supabase-timer.sql` with your two values. |
 | 8 | You | Phone: open the address in Chrome, sign in, add it to the home screen, switch messages on, send a test, close the app, screen off. |
-| 9 | You, in Phase 6 | Groq account and key, **Data Controls**, **Zero Data Retention** on, before any real data goes in. |
+| 9 | You, in Phase 6 | Groq account at <https://console.groq.com>, no card. First **Settings, Data Controls**: switch **Zero Data Retention** on. Then **API Keys**, make a key and type it yourself as one line `AI_KEY=...` into the file `.env.local` in the project folder. Git never sees that file. Later the same line goes into the settings of Render. |
 
 ### The timer
 

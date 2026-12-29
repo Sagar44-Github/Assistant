@@ -522,6 +522,8 @@ complete({
 }): Promise<LlmResult>
 ```
 
+In the code it is smaller: `complete({ prompt, text, images, schema, book })`. It gives back data or one of four reasons (`off`, `full`, `down`, `unclear`). The count over all users is `system.llm_used`, which only gives back two numbers. The AI copies the words of a date and the code reads them, so `dateTime` in 12.3 is never taken from the model as it is.
+
 It owns model routing, timeouts, retries, prompt caching, token accounting, validation, redaction and logging. It speaks the OpenAI-compatible chat format, which most free providers support, so changing provider means changing configuration. Model identifiers come from configuration, never from code (**verify** the current IDs and limits at build time).
 
 The gateway also **counts requests and tokens per minute and per day** in `llm_calls`, reads the provider's rate-limit headers, and queues or refuses a call before the free limit is broken.

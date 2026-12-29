@@ -194,6 +194,19 @@ export const dayChanges = pgTable('day_changes', {
   createdAt: created(),
 }, (t) => [owner(t.userId), index('day_changes_user').on(t.userId, t.until)]);
 
+/** One line for each question to the AI. Only numbers, never a word of what was asked or answered. */
+export const llmCalls = pgTable('llm_calls', {
+  id: uuid().primaryKey(),
+  userId: user(),
+  prompt: text().notNull(), // which question in which version, for example read/v1
+  model: text().notNull(),
+  status: smallint().notNull(), // what the provider said. 0: it did not answer.
+  tokensIn: integer('tokens_in').notNull(),
+  tokensOut: integer('tokens_out').notNull(),
+  ms: integer().notNull(),
+  createdAt: created(),
+}, (t) => [owner(t.userId), index('llm_calls_user').on(t.userId, t.createdAt), index('llm_calls_model').on(t.model, t.createdAt)]);
+
 export const auditLog = pgTable('audit_log', {
   id: uuid().primaryKey(),
   userId: user(),

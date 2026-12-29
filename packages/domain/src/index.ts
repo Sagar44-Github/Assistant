@@ -5,6 +5,7 @@ export * from './calls.ts';
 export * from './glance.ts';
 export * from './plan.ts';
 export * from './time.ts';
+export * from './when.ts';
 
 // ---------- errors: one list for the server and the app ----------
 export const PROBLEMS = {

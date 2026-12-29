@@ -1,12 +1,12 @@
 # Progress
 
-**Current phase: 5**
+**Current phase: 6**
 
 Claude: read this at the start of a session and update it after every finished slice. Newest entry on top. Keep entries short. Move anything older than the current phase into one summary line for its phase.
 
 ## Next step
 
-All slices of Phases 4 and 5 are built. Their exit gates are open: they need several real days with a real phone. Next is Phase 6, from its first slice on.
+Phase 6 has begun: 6.1, 6.2 and 6.5 are done, 6.3 and 6.4 are built and wait for the Groq key (`AI_KEY` in `.env.local`, then `node tools/ai-eval.ts`, fix the prompt, `--keep`). Next is 6.6. Phases 4 and 5 are built, their exit gates need several real days with a real phone.
 
 **Build slices in the order of their numbers** (the user complained about jumping around). **Few tests, no repeated rounds** (the user complained about that several times). Folders have no slice yet, ask the user where they belong.
 
@@ -17,6 +17,13 @@ Still open and needs the user: the accounts and the phone, steps 1 to 8 in `docs
 - Name of the app, and which phone it is tested on
 
 ## Log
+
+### Phase 6, the reading part: 6.1 to 6.5 (30 December 2026)
+
+- `packages/llm` is the only way to the AI: it counts (`llm_calls`, migration 0009), waits, stops before the free limit, takes the small model when the big one is used up, and never throws.
+- `packages/core/src/read.ts` reads a text. The AI only copies words, `when.ts` turns them into days and times. What is not certain says why (`Candidate.check`). Nothing is saved.
+- Cases are in `prompts/read/cases.json`. Answers are kept in `prompts/read/recorded`, so a run can stop at the limit and go on later.
+- Not proved: not one real answer of the AI has been seen yet, because there is no key. Not connected with the app before 6.6.
 
 ### Rest of Phase 4: 4.5, 4.7, 4.9 to 4.13, 4.15, built, not closed (30 December 2026)
 

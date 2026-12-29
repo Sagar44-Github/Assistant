@@ -1,7 +1,7 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { testDatabase } from '@app/testkit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { auditLog, authIdentities, changeSets, dayChanges, devices, items, notifications, planEntries, sessions, sql, userRuntime, users } from './index.ts';
+import { auditLog, authIdentities, changeSets, dayChanges, llmCalls, devices, items, notifications, planEntries, sessions, sql, userRuntime, users } from './index.ts';
 
 let t: Awaited<ReturnType<typeof testDatabase>>;
 beforeAll(async () => { t = await testDatabase(); });
@@ -61,9 +61,10 @@ describe('one user cannot reach another', () => {
     await tx.insert(planEntries).values({ ...row(), itemId: item.id, planDate: '2026-12-29', sliceIdx: 0, plannedMin: 5 });
     await tx.insert(userRuntime).values({ userId: id, planSeq: 1, planDay: '2026-12-29', capacityMin: 0, overflow: [], nextRolloverAt: now });
     await tx.insert(changeSets).values({ ...row(), proposedBy: 'ui', idempotencyKey: row().id, ops: [], inverseOps: [], summary: 'x', planSeqAfter: 1 });
+    await tx.insert(llmCalls).values({ ...row(), prompt: 'x', model: 'm', status: 200, tokensIn: 3, tokensOut: 2, ms: 1 });
     await tx.insert(dayChanges).values({ ...row(), change: { kind: 'longer', day: '2026-12-29', minutes: 30 }, until: '2026-12-29' });
   });
-  const tables = ['audit_log', 'auth_identities', 'change_sets', 'day_changes', 'devices', 'items', 'notifications', 'plan_entries', 'sessions', 'user_runtime', 'users'] as const;
+  const tables = ['audit_log', 'auth_identities', 'change_sets', 'day_changes', 'devices', 'items', 'llm_calls', 'notifications', 'plan_entries', 'sessions', 'user_runtime', 'users'] as const;
   const key = (name: string) => sql.raw(name === 'users' ? 'id' : 'user_id');
   beforeAll(async () => { await fill(a); await fill(b); });
 
@@ -77,7 +78,7 @@ describe('one user cannot reach another', () => {
     expect(await see(a)).toEqual([a]);
     expect(await see(b)).toEqual([b]);
   });
-  it.each(tables.filter((n) => n !== 'audit_log'))('%s: cannot change or delete a row of somebody else', async (name) => {
+  it.each(tables.filter((n) => !['audit_log', 'llm_calls'].includes(n)))('%s: cannot change or delete a row of somebody else', async (name) => {
     await t.db.asUser(a, async (tx) => {
       expect((await tx.execute(sql`update ${sql.identifier(name)} set created_at = now() where ${key(name)} = ${b}`)).rowCount).toBe(0);
       expect((await tx.execute(sql`delete from ${sql.identifier(name)} where ${key(name)} = ${b}`)).rowCount).toBe(0);
@@ -86,6 +87,9 @@ describe('one user cannot reach another', () => {
   it('cannot write a row in the name of somebody else', async () => {
     const write = t.db.asUser(a, (tx) => tx.insert(devices).values({ id: randomUUIDv7(), userId: b, label: 'x', pushEndpoint: 'y', pushKeys: Buffer.from('x') }));
     await expect(write).rejects.toMatchObject({ cause: { message: expect.stringContaining('row-level security') } });
+  });
+  it('the count of the AI limit sees everybody, but only as two numbers', async () => {
+    expect(await t.db.system.llmUsed('m', new Date(0))).toEqual({ requests: 2, tokens: 10 }); expect(await t.db.system.llmUsed('other', new Date(0))).toEqual({ requests: 0, tokens: 0 });
   });
   it('the history cannot be rewritten', async () => {
     await expect(t.db.asUser(a, (tx) => tx.execute(sql`delete from audit_log`))).rejects.toMatchObject({ cause: { message: expect.stringContaining('permission denied') } });

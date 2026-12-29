@@ -75,6 +75,10 @@ const NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday',
 export const everyWeek = (days: number[]) => { const l = [1, 2, 3, 4, 5, 6, 0].filter((d) => days.includes(d)); return l.length === 7 ? 'every day' : l.join() === '1,2,3,4,5' ? 'Monday to Friday' : `every ${names(l.map((d) => NAMES[d]!))}`; };
 export type NewItem = z.infer<typeof NewItem>;
 
+/** Something the app found in a text or a file. It is only a suggestion until the user says yes (CAP-4). */
+export const Candidate = z.strictObject({ item: NewItem, /** What the user should look at, in words. Empty: it was clear. */ check: z.array(z.string()), /** Where it comes from */ quote: z.string(), unclear: z.enum(['no', 'kind', 'day']) });
+export type Candidate = z.infer<typeof Candidate>;
+
 // ---------- changes. Nothing else may change what belongs to the user. ----------
 export const Op = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('item.create'), item: NewItem }),

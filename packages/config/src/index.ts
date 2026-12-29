@@ -16,6 +16,11 @@ const about = {
   VAPID_PUBLIC_KEY: 'Public key for push messages',
   VAPID_PRIVATE_KEY: 'Private key for push messages',
   OIDC_ISSUER: 'Who confirms the sign-in. Only different from Google in local tests.',
+  AI_KEY: 'The key from Groq. Without it the app works, but nothing is read by itself.',
+  AI_URL: 'Where the AI answers',
+  AI_MAIN: 'The model for long texts and the chat',
+  AI_LIGHT: 'The model for short texts, and the one that steps in when the main one is used up',
+  AI_VISION: 'The model that reads photos',
 } as const;
 
 const schema = z.object({
@@ -33,7 +38,12 @@ const schema = z.object({
   VAPID_PRIVATE_KEY: z.base64url().min(40),
   OIDC_ISSUER: z.url().default('https://accounts.google.com')
     .refine((v) => v.startsWith('https:') || on(new URL(v).hostname), 'must start with https://'),
-}) satisfies z.ZodType<Record<keyof typeof about, unknown>>;
+  AI_KEY: z.string().min(20).optional(),
+  AI_URL: z.url().default('https://api.groq.com/openai/v1').refine((v) => v.startsWith('https:') || on(new URL(v).hostname), 'must start with https://'),
+  AI_MAIN: z.string().default('openai/gpt-oss-120b'),
+  AI_LIGHT: z.string().default('openai/gpt-oss-20b'),
+  AI_VISION: z.string().default('qwen/qwen3.8-27b'),
+}) satisfies z.ZodType<Record<Exclude<keyof typeof about, 'AI_KEY'>, unknown> & { AI_KEY?: unknown }>;
 
 export type Config = z.output<typeof schema>;
 
