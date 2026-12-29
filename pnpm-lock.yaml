@@ -185,9 +185,6 @@ importers:
 
   .:
     devDependencies:
-      '@axe-core/playwright':
-        specifier: 4.14.1
-        version: 4.14.1(playwright-core@1.66.1)
       '@storybook/react-vite':
         specifier: 11.1.0
         version: 11.1.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(storybook@11.1.0(@types/react@19.3.4)(react@19.3.1))(typescript@6.0.3)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(terser@5.51.4)(tsx@4.23.16))
@@ -291,7 +288,25 @@ importers:
       workbox-strategies:
         specifier: 7.4.1
         version: 7.4.1
+      workbox-window:
+        specifier: 7.4.1
+        version: 7.4.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
+      '@app/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@app/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@app/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
+      '@axe-core/playwright':
+        specifier: 4.14.1
+        version: 4.14.1(playwright-core@1.66.1)
       '@types/react':
         specifier: 19.3.4
         version: 19.3.4
@@ -301,6 +316,9 @@ importers:
       '@vitejs/plugin-react':
         specifier: 6.4.0
         version: 6.4.0(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(terser@5.51.4)(tsx@4.23.16))
+      playwright:
+        specifier: 1.66.1
+        version: 1.66.1
       vite:
         specifier: 8.4.6
         version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(terser@5.51.4)(tsx@4.23.16)
@@ -403,6 +421,9 @@ importers:
         specifier: 0.188.0
         version: 0.188.0
     devDependencies:
+      '@storybook/react-vite':
+        specifier: 11.1.0
+        version: 11.1.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(storybook@11.1.0(@types/react@19.3.4)(react@19.3.1))(typescript@6.0.3)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(terser@5.51.4)(tsx@4.23.16))
       '@types/react':
         specifier: 19.3.4
         version: 19.3.4
@@ -412,6 +433,9 @@ importers:
       '@types/three':
         specifier: 0.188.0
         version: 0.188.0
+      vite:
+        specifier: 8.4.6
+        version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(terser@5.51.4)(tsx@4.23.16)
 
 packages:
 

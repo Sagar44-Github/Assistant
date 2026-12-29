@@ -1,6 +1,22 @@
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": { "lib": ["es2024"], "types": ["node"] },
-  "include": ["*.ts", "tools/*.ts", "infra/**/*.ts", "apps/server/**/*.ts", "packages/*/**/*.ts"],
-  "exclude": ["**/node_modules", "packages/ui"]
+  "compilerOptions": {
+    "lib": [
+      "es2024"
+    ],
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "*.ts",
+    "tools/*.ts",
+    "infra/**/*.ts",
+    "apps/server/**/*.ts",
+    "packages/*/**/*.ts"
+  ],
+  "exclude": [
+    "**/node_modules",
+    "packages/ui"
+  ]
 }

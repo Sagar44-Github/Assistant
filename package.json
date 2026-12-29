@@ -11,7 +11,7 @@
     "dev:built": "node tools/dev.ts --built",
     "check": "node tools/check.ts",
     "lint": "eslint . --max-warnings 0",
-    "typecheck": "tsc -p tsconfig.json && tsc -p apps/web && tsc -p apps/web/tsconfig.sw.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p packages/ui && tsc -p apps/web && tsc -p apps/web/tsconfig.sw.json",
     "test": "vitest run",
     "build": "pnpm --filter @app/web build",
     "start": "node --env-file-if-exists=.env apps/server/src/main.ts",
@@ -20,7 +20,6 @@
     "storybook": "storybook dev -p 6006 -c packages/ui/.storybook --no-open"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.14.1",
     "@storybook/react-vite": "11.1.0",
     "@types/node": "^24.19.5",
     "drizzle-kit": "0.31.11",

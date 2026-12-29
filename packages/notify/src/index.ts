@@ -1,4 +1,4 @@
-import webpush from 'web-push';
+import * as webpush from 'web-push'; // version 4 has only named exports, its types still promise a default
 
 export type Subscription = { endpoint: string; keys: { p256dh: string; auth: string } };
 /** sent: the push service took it. gone: this device does not exist any more. retry: try again soon. failed: never try again. */
@@ -30,3 +30,6 @@ export function createPusher(vapid: { subject: string; publicKey: string; privat
     }
   };
 }
+
+/** A fresh pair of keys for a new installation. */
+export const newPushKeys = () => webpush.generateVAPIDKeys();

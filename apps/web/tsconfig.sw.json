@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": [
+      "es2024",
+      "webworker"
+    ],
+    "types": [],
+    "exactOptionalPropertyTypes": false
+  },
+  "include": [
+    "src/sw.ts"
+  ],
+  "exclude": []
+}

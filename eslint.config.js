@@ -8,14 +8,14 @@ const apart = 'http and jobs never import each other. main.ts connects them.';
 export default ts.config(
   { ignores: ['**/node_modules/', '**/dist/', '.cache/', '.claude/', 'archive/', 'design-lab/', 'storybook-static/', 'packages/ui/stage/**/*.js', 'packages/db/migrations/', 'tools/skills.mjs'] },
   ...ts.configs.recommended,
-  { files: ['**/*.{ts,tsx}'], languageOptions: { parserOptions: { projectService: true } }, rules: {
+  { files: ['**/*.{ts,tsx}'], languageOptions: { parserOptions: { projectService: { allowDefaultProject: ['apps/web/src/sw.ts'] } } }, rules: {
     '@typescript-eslint/no-floating-promises': 'error', // a forgotten "await" loses errors without a sound
     '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: { attributes: false, arguments: false } }],
     '@typescript-eslint/no-non-null-assertion': 'off',
     eqeqeq: ['error', 'always', { null: 'ignore' }],
     'no-console': ['error', { allow: ['error'] }],
   } },
-  { files: ['tools/**', 'packages/db/src/cli.ts', 'infra/**'], rules: { 'no-console': 'off' } },
+  { files: ['tools/**', 'packages/db/src/cli.ts', 'infra/**', '**/scripts/**'], rules: { 'no-console': 'off' } },
   { files: ['**/*.tsx', 'apps/web/**/*.ts'], ...hooks.configs.flat.recommended },
 
   // The rules of the house, so nobody has to remember them

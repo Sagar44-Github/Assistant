@@ -1,0 +1,4 @@
+/* Storybook puts the parts into its own box */
+#storybook-root { height: 100%; }
+.shelf { padding: 24px 20px; display: grid; gap: 24px; justify-items: start; }
+.shelf > ul { width: 100%; }

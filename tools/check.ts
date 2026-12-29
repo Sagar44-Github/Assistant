@@ -8,9 +8,11 @@ const tsc = bin('typescript', 'bin/tsc');
 const parts: [string, string[]][] = [
   ['lint', [bin('eslint', 'bin/eslint.js'), '.', '--max-warnings', '0']],
   ['types, server', [tsc, '-p', 'tsconfig.json']],
+  ['types, interface', [tsc, '-p', 'packages/ui']],
   ['types, web', [tsc, '-p', 'apps/web']],
   ['types, service worker', [tsc, '-p', 'apps/web/tsconfig.sw.json']],
-  ['tests', [bin('vitest', 'vitest.mjs'), 'run']],
+  ['tests', [bin('vitest', 'vitest.mjs'), 'run', '--project', 'unit', '--project', 'database']],
+  ['app in a browser', [bin('vitest', 'vitest.mjs'), 'run', '--project', 'browser']],
 ];
 const results = await Promise.all(parts.map(([name, args]) => new Promise<boolean>((done) => {
   const start = Date.now(), out: Buffer[] = [], p = spawn(process.execPath, args, { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, FORCE_COLOR: '0' } });

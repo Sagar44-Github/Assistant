@@ -1,0 +1,49 @@
+/* Made by packages/ui/scripts/tokens.ts from docs/design/tokens.json. Do not change it here. */
+:root {
+  --night: #07090d;
+  --panel: #13161b;
+  --ink: #f0e9dc;
+  --soft: #b9b2a5;
+  --quiet: #96907f;
+  --line: #ffffff1c;
+  --lamp: #ffcb8a;
+  --on-lamp: #1b1206;
+  --brass: #d0a768;
+  --alarm: #f08562;
+  --font: Barlow, 'Segoe UI', sans-serif;
+  --weight-light: 300;
+  --weight-normal: 400;
+  --weight-strong: 500;
+  --text-note: 0.84375rem/1.4 var(--font);
+  --text-small: 0.90625rem/1.35 var(--font);
+  --text-body: 1rem/1.4 var(--font);
+  --text-field: 1.0625rem/1.25 var(--font);
+  --text-row: 1.09375rem/1.25 var(--font);
+  --text-section: 1.3125rem/1.2 var(--font);
+  --text-part: 1.5625rem/1.2 var(--font);
+  --text-title: 1.8125rem/1.12 var(--font);
+  --pad: 20px;
+  --row-gap: 12px;
+  --group-gap: 24px;
+  --touch: 48px;
+  --row: 54px;
+  --task-row: 58px;
+  --bar: 68px;
+  --column: 300px;
+  --radius: 3px;
+  --radius-sheet: 6px;
+  --out: cubic-bezier(.2, .8, .2, 1);
+  --ms-press: 0ms;
+  --ms-tick: 150ms;
+  --ms-row-back: 220ms;
+  --ms-sheet: 250ms;
+  --ms-picture-in: 380ms;
+  --ms-leave: 300ms;
+  --ms-arrive: 620ms;
+  --ms-light-off: 3000ms;
+  --ms-undo-shown: 6000ms;
+  --ms-message-shown: 4200ms;
+  --ms-push-shown: 9000ms;
+  --ms-long-press: 480ms;
+}
+@media (min-width: 1000px) { :root { --pad: 28px; --column: 372px; } }

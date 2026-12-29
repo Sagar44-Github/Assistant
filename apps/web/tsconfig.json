@@ -1,0 +1,27 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "lib": [
+      "es2024",
+      "dom",
+      "dom.iterable"
+    ],
+    "types": [
+      "vite/client",
+      "vite-plugin-pwa/client",
+      "node"
+    ]
+  },
+  "include": [
+    "src",
+    "test",
+    "scripts",
+    "vite.config.ts"
+  ],
+  "exclude": [
+    "src/sw.ts"
+  ]
+}

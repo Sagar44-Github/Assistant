@@ -1,0 +1,53 @@
+import { useEffect, useState, useSyncExternalStore } from 'react';
+
+// What this phone knows and remembers. All of it works without a connection.
+
+// ---------- where we are ----------
+const PATHS = ['/today', '/settings', '/start'];
+const listen = (...events: string[]) => (f: () => void) => { for (const e of events) addEventListener(e, f); return () => { for (const e of events) removeEventListener(e, f); }; };
+const onMove = listen('popstate');
+export function go(to: string, replace = false) {
+  if (to === location.pathname + location.search) return;
+  history[replace ? 'replaceState' : 'pushState'](null, '', to);
+  dispatchEvent(new PopStateEvent('popstate'));
+}
+export const usePath = () => { const p = useSyncExternalStore(onMove, () => location.pathname); return PATHS.includes(p) ? p : '/today'; };
+
+// ---------- effects: full, light (it stands still), off (only words) ----------
+export type Effects = 'full' | 'light' | 'off';
+const stored = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
+export const remember = (key: string, value: string | null) => { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch { /* private window: then it only counts until the app is closed */ } };
+export function useEffects() {
+  const [chosen, choose] = useState<Effects | null>(() => { const v = stored('effects'); return v === 'full' || v === 'light' || v === 'off' ? v : null; });
+  // Many phones and computers ask for less movement by accident, so the app asks once (D37)
+  const asks = chosen === null && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return { effects: chosen ?? (asks ? 'light' : 'full'), asks, choose: (v: Effects) => { remember('effects', v); choose(v); } } as const;
+}
+
+// ---------- the time and the connection ----------
+const minutes = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+export function useMinutes() {
+  const [now, tell] = useState(minutes);
+  useEffect(() => { const t = setInterval(() => tell(minutes()), 10_000); return () => clearInterval(t); }, []);
+  return now;
+}
+const onLine = listen('online', 'offline');
+export const useOnline = () => useSyncExternalStore(onLine, () => navigator.onLine);
+
+// ---------- the home screen ----------
+type InstallEvent = Event & { prompt(): Promise<{ outcome: 'accepted' | 'dismissed' }> };
+let offer: InstallEvent | null = null, installed = matchMedia('(display-mode: standalone)').matches;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); offer = e as InstallEvent; dispatchEvent(new Event('install-changed')); });
+addEventListener('appinstalled', () => { installed = true; offer = null; dispatchEvent(new Event('install-changed')); });
+const onInstall = listen('install-changed');
+export const useInstalled = () => useSyncExternalStore(onInstall, () => installed);
+/** Says false when the browser has no question of its own. Then the user has to use its menu. */
+export async function install() {
+  if (!offer) return false;
+  const o = offer; offer = null;
+  await o.prompt();
+  return true;
+}
+
+// ---------- who was here last, so the app opens without a connection ----------
+export const lastUser = { read: () => { try { return JSON.parse(stored('me') ?? 'null') as unknown; } catch { return null; } }, write: (me: unknown) => remember('me', me ? JSON.stringify(me) : null) };
