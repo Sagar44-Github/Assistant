@@ -43,6 +43,13 @@
       "when": 1798567439363,
       "tag": "0005_routine",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798569798173,
+      "tag": "0006_one_task",
+      "breakpoints": true
     }
   ]
 }

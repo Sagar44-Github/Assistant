@@ -106,6 +106,8 @@ export const items = pgTable('items', {
   weekdays: smallint().array(), // fixed: comes every week on these days, 0 is Sunday. start_at is then the first time.
   effortMin: integer('effort_min'),
   leftMin: integer('left_min'), // whole minutes, so nothing is lost by rounding
+  guessed: boolean().notNull().default(false), // nobody said yet that the effort is right (EFF-2)
+  notes: text(),
   status: text({ enum: ['open', 'done', 'archived'] }).notNull().default('open'),
   completedAt: time('completed_at'),
   createdAt: created(),
@@ -147,6 +149,7 @@ export type Overflow = { itemId: string; minutes: number }[];
 export type Report = {
   risks: Record<string, number>; notToday: { itemId: string; code: string; day: string | null; by: string[] }[]; overload: { days: { day: string; minutes: number }[]; enough: boolean; choose: boolean } | null;
   /** Days that hold more than they can, because the user put it there */ full: string[]; /** Not done on the days before */ missed: string[];
+  /** The limit of each day from today, as far as the plan looks */ caps?: number[];
 };
 /** One row for each user: what is true for the current plan as a whole. */
 export const userRuntime = pgTable('user_runtime', {

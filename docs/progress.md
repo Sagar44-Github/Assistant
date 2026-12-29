@@ -6,7 +6,7 @@ Claude: read this at the start of a session and update it after every finished s
 
 ## Next step
 
-Phase 4, slice 4.3: the page of one task, edited in place. Then 4.5 and so on in the order of the phase file.
+Phase 4: the next open slice in the phase file, 4.5 (Priorities) or 4.6 (Week).
 
 Still open and needs the user: the accounts and the phone, steps 1 to 8 in `docs/08-free-setup.md`, section 3. Then slices 1.10 to 1.14 and the exit gates of Phases 1 and 2. Phase 3 closes when the user has typed in their real days, classes and a real week and says that the plan is sensible.
 
@@ -15,6 +15,12 @@ Still open and needs the user: the accounts and the phone, steps 1 to 8 in `docs
 - Name of the app, and which phone it is tested on
 
 ## Log
+
+### Slice 4.3, One task (30 December 2026)
+
+- Every fact is changed right on the page of the thing: due, planned day, how long, how firm, window, notes, name, day and time of an appointment. "It is" opens everything at once, also what kind of thing it is. "Why is it here?" lists the reasons and the parts with their days.
+- The calendar shows with a light how full each day is (`caps` in the plan). "I do not know yet" in Throw in makes a guess, which is shown as a guess until the user says it is right.
+- New columns `items.notes` and `items.guessed` (migration 0006). All of it goes through the correction that was already there, so it can be undone.
 
 ### Slices 4.1 and 4.2, the way between places and Today (29 December 2026)
 

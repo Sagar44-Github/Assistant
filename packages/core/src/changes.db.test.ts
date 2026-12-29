@@ -125,6 +125,7 @@ describe('taking back', () => {
     ['several at once', (p) => [{ op: 'entry.done', id: entry(p, 'Essay'), done: true }, { op: 'item.archive', id: id(p, 'Essay') }, { op: 'item.create', item: work('Gift', '2026-12-30', 45) }]],
     ['a new estimate and another day', (p) => [{ op: 'item.update', id: id(p, 'Report'), item: work('Report', '2027-01-02', 300) }]],
     ['work that turns out to be an event', (p) => [{ op: 'item.update', id: id(p, 'Essay'), item: { type: 'event', title: 'Essay', scene: 'desk', day: '2027-01-03' } }]],
+    ['a note, another name and another window', (p) => [{ op: 'item.update', id: id(p, 'Report'), item: { ...work('My report', '2027-01-04', 600), scene: 'report', notes: 'Ask for the numbers' } }]],
     ['a part of the work', (p) => [{ op: 'item.progress', id: id(p, 'Report'), percent: 60 }]],
     ['moving a part', (p) => [{ op: 'entry.move', id: p.entries.find((e) => e.itemId === id(p, 'Report') && !e.done)!.id, day: '2027-01-04' }]],
     ['a sick day', () => [{ op: 'day.change', change: { kind: 'less', from: '2026-12-29', to: '2026-12-30', percent: 0, ease: 2 } }]],
@@ -138,6 +139,18 @@ describe('taking back', () => {
     u.clock.add({ seconds: 5 });
     expect((await u.undo(c)).summary).toMatch(/^Taken back: /);
     expect(await u.all()).toEqual(before);
+  });
+  it('changes one fact and says only that. What is not mentioned stays.', async () => {
+    const u = await person(), essay = { ...work('Essay', '2026-12-30', 60), guessed: true } as NewItem, { plan } = await u.add(essay), one = plan.items[0]!.id, edit = async (more: object) => { const r = await u.send({ op: 'item.update', id: one, item: { ...essay, ...more } as NewItem }); return [plain(r.summary), r.plan.items[0]!] as const; };
+    expect(plan.items[0]).toMatchObject({ guessed: true, notes: null });
+    expect(plan.caps[0]).toBe(plan.capacity);
+    expect(plan.caps.length).toBeGreaterThan(1);
+    expect((await edit({ notes: 'Two pages' }))[0]).toBe('The note on Essay is saved.');
+    expect((await edit({ guessed: false }))).toMatchObject(['Essay takes 1 h.', { guessed: false, notes: 'Two pages' }]);
+    expect((await edit({ guessed: false, scene: 'write' }))[0]).toBe('In the window of Essay: Writing.');
+    expect((await edit({ guessed: false, scene: 'write', title: 'Long essay' }))[0]).toBe('Essay is called Long essay now.');
+    expect((await edit({ guessed: false, scene: 'write', title: 'Long essay', minutes: 90 }))).toMatchObject([expect.stringMatching(/^Long essay is /) as string, { minutes: 90, notes: 'Two pages' }]);
+    expect((await edit({ guessed: false, scene: 'write', title: 'Long essay', minutes: 90, notes: '' }))).toMatchObject(['The note on Long essay is gone.', { notes: null }]);
   });
   it('works only for the last change, and only once', async () => {
     const u = await person(), first = await u.add(work('Essay', '2026-12-29', 60)), second = await u.add(work('Gift', '2026-12-29', 30));

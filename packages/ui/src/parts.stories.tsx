@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useRef, useState } from 'react';
 import { type Building, type Day, createBuilding } from '../stage/index.js';
-import { Bar, Button, Field, type Hole, Icon, ICONS, LightSwitch, Page, Picks, Row, Sheet, Toast } from './index.ts';
+import { Bar, Button, Calendar, Fact, Field, type Hole, Icon, ICONS, LightSwitch, Page, Picks, Row, Sheet, Toast } from './index.ts';
 
 export default { title: 'Parts' } satisfies Meta;
 type Story = StoryObj;
@@ -27,6 +27,10 @@ function Question() {
   const [open, ask] = useState(true), [answer, say] = useState('nothing yet');
   return <div className="shelf"><p>Your answer: {answer}</p><Button look="main" onClick={() => ask(true)}>Ask again</Button><Sheet title="Clear my day?" open={open} onClose={() => { ask(false); say('nothing happens'); }}><p>Everything that can wait moves to the next days.</p><div className="actions"><Button look="main" onClick={() => { ask(false); say('yes'); }}>Clear my day</Button><Button onClick={() => { ask(false); say('no'); }}>Leave it</Button></div></Sheet></div>;
 }
+const Days = () => { const [day, choose] = useState('2026-12-30'); return <Calendar day={day} today="2026-12-29" first="2026-12-29" last="2027-03-31" fill={(d) => { const n = (+d.slice(8) * 7) % 13; return { share: n / 10, full: n > 10, words: `${n} of 10 h planned` }; }} onChoose={choose} />; };
+export const Calendars: Story = { render: () => <div className="shelf"><Days /></div> };
+export const Facts: Story = { render: () => <div className="shelf"><ul className="facts"><Fact name="Due" value="Friday, 5 PM" onOpen={() => {}} /><Fact name="Takes" value="1 h" note="my guess" lamp onOpen={() => {}} /><Fact name="Notes" value="Ask for the numbers of last year, and do not forget the second page with the long table of sources" onOpen={() => {}} /></ul></div> };
+
 export const Sheets: Story = { render: () => <Question /> };
 
 function Lines() {

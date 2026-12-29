@@ -215,6 +215,48 @@ it('Today by hand: push a row aside, hold it, and see how the day adds up', asyn
   await context.close();
 });
 
+it('One task: every fact is changed right on its page', async () => {
+  const { page, complaints, context } = await open({ timezoneId: morning() });
+  await signIn(page);
+  await throwIn(page);
+  await page.getByLabel('What is it called?').fill('Write the letter');
+  await page.getByLabel('How long does it take?').selectOption('I do not know yet');
+  await page.getByRole('button', { name: 'Put it in my plan' }).click();
+  await line(page, /^Write the letter is today/);
+  await page.getByRole('button', { name: /^Write the letter/ }).click();
+  const fact = (name: RegExp) => page.locator('.facts').getByRole('button', { name }), day = async (n: number) => { await page.getByRole('button', { name: 'Today', exact: true }).click(); await page.getByRole('button', { name: 'Next month' }).click(); await page.getByRole('button', { name: new RegExp(`^\\w+,? ${n} `) }).click(); };
+  await fact(/^Takes 1\sh my guess/).waitFor();
+  await page.getByRole('button', { name: 'Your guess is right' }).click();
+  await line(page, /^Write the letter takes 1\sh\./);
+  await healthy(page);
+  await fact(/^Due/).click();
+  await day(15);
+  await healthy(page);
+  await page.getByRole('button', { name: 'That day' }).click();
+  await line(page, /^Write the letter is /);
+  await fact(/^Planned for/).click();
+  await day(10);
+  await page.getByRole('button', { name: 'Move it' }).click();
+  await line(page, /^Write the letter is .* now, and stays there\./);
+  await fact(/^Planned for .* you put it there/).waitFor();
+  await fact(/^Notes/).click();
+  await page.getByLabel('Only you see them').fill('Two pages');
+  await page.getByRole('button', { name: 'Save it' }).click();
+  await line(page, 'The note on Write the letter is saved.');
+  await fact(/^In the window/).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Writing' }).click();
+  await line(page, 'In the window of Write the letter: Writing.');
+  await page.getByRole('button', { name: 'Change the name' }).click();
+  await page.getByLabel('Name').fill('Write to grandma');
+  await page.keyboard.press('Enter');
+  await page.getByRole('heading', { name: 'Write to grandma' }).waitFor();
+  await fact(/^Notes Two pages/).waitFor(); // nothing else was lost on the way
+  await page.getByRole('button', { name: '50 %' }).click();
+  await fact(/^Takes 1\sh 30\smin to go/).waitFor();
+  expect(complaints).toEqual([]);
+  await context.close();
+});
+
 it('the usual day: a later bedtime, a class every week, and both are still there afterwards', async () => {
   const { page, complaints, context } = await open({ timezoneId: morning() });
   await signIn(page);

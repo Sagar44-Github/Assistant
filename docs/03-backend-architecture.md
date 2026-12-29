@@ -211,7 +211,7 @@ The application connects as a role without the right to bypass RLS. A separate m
 
 As built in Phase 2 (migration 0003), columns are added when a slice needs them:
 
-- `items`: type work, event or fixed; `day` for a thing without a time or `due_at` with one, never both; `start_at` and `end_at` for fixed things; `effort_min` and `left_min` instead of a percentage, so that a finished part is exactly its minutes. A check in the table keeps the shape of each type.
+- `items`: type work, event or fixed; `day` for a thing without a time or `due_at` with one, never both; `start_at` and `end_at` for fixed things; `effort_min` and `left_min` instead of a percentage, so that a finished part is exactly its minutes; `guessed` while nobody said that the effort is right (instead of `effort_est_source`); `notes` (instead of `description`). A corrected effort has both numbers in its change set, so there is no table `effort_corrections` until something learns from it. A check in the table keeps the shape of each type.
 - `plan_entries`: without `plan_version_id`, `pinned`, `order_idx` and `reason_code`.
 - `change_sets`: applied or undone. The idempotency key is a column here, there is no table of its own. `plan_before` holds the plan before the newest change, so an undo puts back exactly the same plan.
 - `user_runtime`: also `plan_day`, `capacity_min` (the limit of today) and `overflow`.

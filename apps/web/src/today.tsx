@@ -1,17 +1,18 @@
-import { addDays, clock, dayWords, type Entry, everyWeek, type Item, KINDS as FIRM, longDay, mins, names, type NewItem, type Op, type Plan, SCENES, type Scene, wall, why, whyNotToday } from '@app/domain';
+import { addDays, clock, dayWords, type Entry, type Item, KINDS as FIRM, longDay, mins, names, type NewItem, type Op, type Plan, SCENES, type Scene, wall } from '@app/domain';
 import { Button, Field, Page, Picks, Row, Sheet, Steps, type Swipe } from '@app/ui';
 import type { Day } from '@app/ui/stage';
 import { type FormEvent, type ReactNode, type Ref, useState } from 'react';
 import type { Send } from './changes.ts';
-import { back, go, remember, stored } from './device.ts';
+import { go, remember, stored } from './device.ts';
 import { type Common, hello, Offline, said, type Step } from './pages.tsx';
 
-const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
+export const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 export const time = (iso: string, tz: string) => clock(wall(new Date(iso), tz).minute), passed = (iso: string | null) => !!iso && Date.parse(iso) <= Date.now(), over = (e: Entry) => !e.done && passed(e.by);
+export const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const first = (a: Entry, b: Entry) => (a.by ?? '').localeCompare(b.by ?? '') || a.part - b.part;
 /** 4 PM to 5 PM, or nothing when it has no time */
 export const span = (i: Item, tz: string) => (i.at && i.end ? `${time(i.at, tz)} to ${time(i.end, tz)}` : '');
-const due = (i: Item, day: string, tz: string) => `due ${dayWords(i.day, day)}${i.at ? `, ${time(i.at, tz)}` : ''}`;
+export const due = (i: Item, day: string, tz: string) => `due ${dayWords(i.day, day)}${i.at ? `, ${time(i.at, tz)}` : ''}`;
 
 /** The plan as everything on the page needs it. */
 function look(p: Plan) {
@@ -97,44 +98,21 @@ export function Today({ plan, tz, now, steps, limitRef, onHole, say, send, onOpe
   );
 }
 
-// ---------- one thing, everything I know about it. The camera stands at its window. ----------
-export function One({ plan, id, tz, say, send, onHole, onChange }: Common & { plan: Plan; id: string; tz: string; send: Send; onChange(i: Item): void }) {
-  const i = plan.items.find((x) => x.id === id), up = <Button className="up" onClick={back}>Back</Button>;
-  if (!i) return <Page onHole={onHole} head={<>{up}<h1>This is gone</h1><p className="small">It is done, or it was deleted.</p></>} />;
-  const change = (op: Op, then?: () => void) => void send(op).then((ok) => { if (ok) then?.(); }).catch((e) => say(said(e))), mine = plan.entries.filter((e) => e.itemId === i.id && e.kind !== 'goal'), next = mine.find((e) => !e.done), not = plan.notToday.find((x) => x.itemId === i.id);
-  const none = plan.overflow.find((o) => o.itemId === i.id), when = cap(dayWords(i.day, plan.day));
-  return (
-    <Page onHole={onHole} head={<>{up}<h1>{i.title}</h1><p className="small">{i.type === 'work' ? `${cap(due(i, plan.day, tz))}. It takes ${mins(i.minutes!)}${i.left !== i.minutes ? `, ${i.left ? `${mins(i.left!)} to go` : 'all of it is done'}` : ''}.` : i.type === 'fixed' ? `${i.weekdays ? cap(everyWeek(i.weekdays)) : when}, ${span(i, tz)}. I never move it.` : i.type === 'goal' ? 'A little of it, on every day that has time left. It never pushes anything away.' : `${when}. It is one thing on its day.`}</p><Offline /></>}>
-      {none && <p className="alarm">{mins(none.minutes)} found no room before that.</p>}
-      {not && <p>Not today: {whyNotToday(not, plan)}</p>}
-      <ul className="list">{mine.map((e) => <Row key={e.id} name={cap(dayWords(e.day, plan.day))} note={e.done ? 'Done, the light is off' : `${mins(e.minutes)}, ${e.by ? `by ${time(e.by, tz)}` : 'as soon as you can'}. ${why(e)}`} done={e.done} />)}</ul>
-      {i.type === 'work' && next && <div className="fields">
-        <Field name="Do the next part on"><input type="date" key={next.day} defaultValue={next.day} min={plan.day} {...(i.kind !== 'task' && i.day >= plan.day && { max: i.day })} onBlur={(e) => { const day = e.target.value; if (day && day !== next.day) change({ op: 'entry.move', id: next.id, day }); }} /></Field>
-        <Field name="How much is done?"><select value={Math.floor((1 - i.left! / i.minutes!) * 10) * 10} onChange={(e) => change({ op: 'item.progress', id: i.id, percent: +e.target.value })}>{Array.from({ length: 11 }, (_, n) => <option key={n} value={n * 10}>{n === 10 ? 'All of it' : n ? `${n * 10}%` : 'Nothing yet'}</option>)}</select></Field>
-        {next.pinned && <Button onClick={() => change({ op: 'entry.move', id: next.id, day: null })}>Choose the day for me</Button>}
-      </div>}
-      <div className="actions">
-        {next?.day === plan.day && <Button look="main" onClick={() => change({ op: 'entry.done', id: next.id, done: true })}>Done, light off</Button>}
-        <Button look="other" onClick={() => onChange(i)}>Change it</Button>
-        <Button onClick={() => change({ op: 'item.archive', id: i.id }, back)}>Delete</Button>
-      </div>
-    </Page>
-  );
-}
-
 // ---------- throw something in, by hand ----------
-const LONG = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480, 600, 900, 1200, 1800, 2400];
+export const LONG = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480, 600, 900, 1200, 1800, 2400];
+const GUESS = 60; // shortcut: the same guess for everything, until the AI reads what it is about (Phase 5)
 const KINDS = [['do', 'Something to do'], ['day', 'Something that happens'], ['goal', 'A goal']] as const;
-const FIRMNESS: Record<(typeof FIRM)[number], string> = { deadline: 'It must be done by then', exam: 'It is an exam: I learn for it', task: 'It may wait a few days' };
+export const FIRMNESS: Record<(typeof FIRM)[number], string> = { deadline: 'It must be done by then', exam: 'It is an exam: I learn for it', task: 'It may wait a few days' };
 /** Something new, something new that comes every week, or the thing that is corrected. */
 export type Slip = 'new' | 'weekly' | Item;
 const WEEK = [[1, 'Mo', 'Monday'], [2, 'Tu', 'Tuesday'], [3, 'We', 'Wednesday'], [4, 'Th', 'Thursday'], [5, 'Fr', 'Friday'], [6, 'Sa', 'Saturday'], [0, 'Su', 'Sunday']] as const;
+export const WeekDays = ({ days }: { days: number[] }) => <fieldset className="picks week"><legend className="unseen">On which days</legend>{WEEK.map(([d, short, long]) => <label key={d}><input type="checkbox" className="unseen" name="on" value={d} aria-label={long} defaultChecked={days.includes(d)} /><span aria-hidden="true">{short}</span></label>)}</fieldset>;
 export function ThrowIn({ slip, ...rest }: { slip: Slip | null; day: string; tz: string; send: Send; onClose(): void }) {
   const was = slip && typeof slip === 'object' ? slip : undefined;
   return <Sheet title={was ? 'Change it' : slip === 'weekly' ? 'Every week' : 'Throw something in'} open={!!slip} onClose={rest.onClose}><Paper {...rest} weekly={slip === 'weekly'} {...(was && { was })} /></Sheet>;
 }
 function Paper({ was, weekly, day, tz, send, onClose }: { was?: Item; weekly: boolean; day: string; tz: string; send: Send; onClose(): void }) {
-  const at = was?.at ? wall(new Date(was.at), tz) : null, date = at?.day ?? (was && was.type !== 'goal' ? was.day : day), hhmm = (m: number | undefined) => (m === undefined ? '' : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
+  const at = was?.at ? wall(new Date(was.at), tz) : null, date = at?.day ?? (was && was.type !== 'goal' ? was.day : day);
   const [kind, choose] = useState<'do' | 'day' | 'goal'>(weekly ? 'day' : !was || was.type === 'work' ? 'do' : was.type === 'goal' ? 'goal' : 'day'), [again, repeat] = useState(weekly || !!was?.weekdays), [wrong, tell] = useState(''), [busy, wait] = useState(false);
   const put = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -142,7 +120,7 @@ function Paper({ was, weekly, day, tz, send, onClose }: { was?: Item; weekly: bo
     if (!from !== !to) return tell('Give it a start and an end, or neither of them.');
     if (kind === 'day' && again && !days.length) return tell('Choose at least one day of the week.');
     if (kind === 'day' && again && !from) return tell('What comes every week needs a start and an end.');
-    const item: NewItem = kind === 'goal' ? { type: 'goal', ...base } : kind === 'do' ? { type: 'work', kind: v('firm') as (typeof FIRM)[number], ...what, minutes: +v('minutes'), ...(v('time') && { time: v('time') }) } : from ? { type: 'fixed', ...what, from, to, ...(again && { weekdays: days }) } : { type: 'event', ...what };
+    const item: NewItem = kind === 'goal' ? { type: 'goal', ...base } : kind === 'do' ? { type: 'work', kind: v('firm') as (typeof FIRM)[number], ...what, minutes: +v('minutes') || GUESS, guessed: !+v('minutes') || (!!was?.guessed && +v('minutes') === was.minutes), ...(v('time') && { time: v('time') }) } : from ? { type: 'fixed', ...what, from, to, ...(again && { weekdays: days }) } : { type: 'event', ...what };
     wait(true); tell('');
     try { if (await send(was ? { op: 'item.update', id: was.id, item } : { op: 'item.create', item })) return onClose(); } catch (x) { tell(said(x)); }
     wait(false); // what was typed stays
@@ -152,19 +130,19 @@ function Paper({ was, weekly, day, tz, send, onClose }: { was?: Item; weekly: bo
     <form className="form" onSubmit={(e) => void put(e)}>
       {!weekly && <Picks name="What is it?" list={KINDS} chosen={kind} onChoose={(k) => { choose(k); tell(''); }} />}
       <Field name="What is it called?"><input name="title" required pattern=".*\S.*" maxLength={200} autoComplete="off" enterKeyHint="done" data-first="" defaultValue={was?.title} /></Field>
-      {kind === 'day' && again && <fieldset className="picks week"><legend className="unseen">On which days</legend>{WEEK.map(([d, short, long]) => <label key={d}><input type="checkbox" className="unseen" name="on" value={d} aria-label={long} defaultChecked={(was?.weekdays ?? [new Date(date).getUTCDay()]).includes(d)} /><span aria-hidden="true">{short}</span></label>)}</fieldset>}
+      {kind === 'day' && again && <WeekDays days={was?.weekdays ?? [new Date(date).getUTCDay()]} />}
       <div className="fields">
         {kind !== 'goal' && !(kind === 'day' && again) && <Field name={kind === 'do' ? 'Due on' : 'Day'}><input name="day" type="date" required min={date < day ? date : day} max={addDays(day, 730)} defaultValue={date} /></Field>}
         {kind === 'goal' ? window : kind === 'do' ? <>
-          <Field name="Due at, if it has a time"><input name="time" type="time" defaultValue={hhmm(was?.type === 'work' ? at?.minute : undefined)} /></Field>
-          <Field name="How long does it take?"><select name="minutes" defaultValue={was?.minutes ?? 30}>{[...new Set([...LONG, was?.minutes ?? 30])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{mins(m)}</option>)}</select></Field>
+          <Field name="Due at, if it has a time"><input name="time" type="time" defaultValue={was?.type === 'work' && at ? hhmm(at.minute) : ''} /></Field>
+          <Field name="How long does it take?"><select name="minutes" defaultValue={was?.minutes ?? 30}><option value="">I do not know yet</option>{[...new Set([...LONG, was?.minutes ?? 30])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{mins(m)}</option>)}</select></Field>
           <Field name="How firm is the day?"><select name="firm" defaultValue={was?.kind ?? 'deadline'}>{Object.entries(FIRMNESS).map(([k, words]) => <option key={k} value={k}>{words}</option>)}</select></Field>
           {window}
         </> : <>
           {window}
           {!weekly && <Field name="How often?"><select value={again ? 'week' : 'once'} onChange={(e) => repeat(e.target.value === 'week')}><option value="once">Once</option><option value="week">Every week</option></select></Field>}
-          <Field name={again ? 'From' : 'From, if it has a time'}><input name="from" type="time" defaultValue={hhmm(was?.type === 'fixed' ? at?.minute : undefined)} /></Field>
-          <Field name="Until"><input name="to" type="time" defaultValue={hhmm(was?.end ? wall(new Date(was.end), tz).minute : undefined)} /></Field>
+          <Field name={again ? 'From' : 'From, if it has a time'}><input name="from" type="time" defaultValue={was?.type === 'fixed' && at ? hhmm(at.minute) : ''} /></Field>
+          <Field name="Until"><input name="to" type="time" defaultValue={was?.end ? hhmm(wall(new Date(was.end), tz).minute) : ''} /></Field>
         </>}
       </div>
       {wrong && <p className="alarm" role="alert">{wrong}</p>}

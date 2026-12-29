@@ -132,6 +132,8 @@ You never open "a screen". You go somewhere: across the street, up to a window, 
 | **Choice** | Thin border, `lamp` border when chosen |
 | **Facts** | Label small, value below, two columns. Tap a value to change it. |
 | **Sheet** | For every question. Esc, a tap outside or "back" always means: nothing happens. |
+| **Fact** | A small name, the value under it, and maybe a note ("my guess" in lamp light). Two in a row. A tap asks for exactly this one thing in a sheet. |
+| **Calendar** | A month. The light under a day shows how full it is, red when it holds too much. Under it one line says it in words. Choosing a day changes nothing until the yes. |
 | **Calendar** | The light under a day shows how full it is. A day where it would not fit has an `alarm` line. |
 | **Proposal** | What changes, one row each: name, new day, and the price if there is one. Then "Change it" and "Leave it". |
 | **Message after a change** | One line and "Undo", 6 seconds. It never covers what is needed next. |

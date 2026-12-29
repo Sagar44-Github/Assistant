@@ -1,7 +1,7 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { and, auditLog, changeSets, dayChanges, type Db, desc, eq, inArray, items, ne, type PlanBefore, planEntries, sql, type Tx, users } from '@app/db';
-import { addDays, AppError, type Changed, changeWords, clock, daysBetween, dayWords, everyWeek, type InverseOp, mins, minuteOf, moment, names, type NewItem, type Op, type Plan, type Proposal, repeats, USUAL, usualProblem, wall } from '@app/domain';
+import { addDays, AppError, type Changed, changeWords, clock, daysBetween, dayWords, everyWeek, type InverseOp, mins, minuteOf, moment, names, type NewItem, type Op, type Plan, type Proposal, repeats, SCENES, type Scene, USUAL, usualProblem, wall } from '@app/domain';
 import { dayOf, followTheDay, here, lock, meets, type Now, picture, putBack, remind, replan, runtime, view } from './planning.ts';
 
 // The only place that changes what belongs to the user. Each change knows its exact opposite, and one line says what happened.
@@ -10,16 +10,16 @@ const FAR = 730, at = (d: Date, tz: string) => clock(wall(d, tz).minute);
 const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
 type ItemRow = typeof items.$inferSelect;
-const EMPTY = { kind: null, day: null, dueAt: null, startAt: null, endAt: null, weekdays: null, effortMin: null, leftMin: null };
+const EMPTY = { kind: null, day: null, dueAt: null, startAt: null, endAt: null, weekdays: null, effortMin: null, leftMin: null, guessed: false };
 /** `was`: the same thing before it was corrected. An end that is over already may stay as it is. */
 function newRow(i: NewItem, n: Now, was?: ItemRow, weekly = false): typeof items.$inferInsert {
-  const row = { ...EMPTY, id: was?.id ?? randomUUIDv7(), userId: n.userId, type: i.type, title: i.title, scene: i.scene, createdAt: was?.createdAt ?? n.at };
+  const row = { ...EMPTY, id: was?.id ?? randomUUIDv7(), userId: n.userId, type: i.type, title: i.title, scene: i.scene, notes: (i.notes ?? was?.notes) || null, createdAt: was?.createdAt ?? n.at };
   if (i.type === 'goal') return row;
   if (i.type === 'fixed' && i.weekdays) { // from today or later, on the first day it is on
     const days = [...new Set(i.weekdays)].sort();
     let first = i.day > n.today ? i.day : n.today;
     while (!repeats(days, first)) first = addDays(first, 1);
-    return { ...newRow({ type: 'fixed', title: i.title, scene: i.scene, day: first, from: i.from, to: i.to }, n, was, true), weekdays: days };
+    return { ...newRow({ type: 'fixed', title: i.title, scene: i.scene, day: first, from: i.from, to: i.to, notes: i.notes }, n, was, true), weekdays: days };
   }
   const when = (t: string) => moment(i.day, minuteOf(t), n.tz), same = !!was && i.day === (was.day ?? wall((was.dueAt ?? was.startAt)!, n.tz).day);
   if (i.day > addDays(n.today, FAR)) throw new AppError('VALIDATION_FAILED', 'That is more than two years away.');
@@ -28,7 +28,7 @@ function newRow(i: NewItem, n: Now, was?: ItemRow, weekly = false): typeof items
   if (i.type === 'work') {
     const dueAt = i.time ? when(i.time) : null;
     if (dueAt && dueAt <= n.at && dueAt.getTime() !== was?.dueAt?.getTime()) throw new AppError('VALIDATION_FAILED', 'That time is already over.');
-    return { ...row, kind: i.kind ?? 'deadline', ...(dueAt ? { dueAt } : { day: i.day }), effortMin: i.minutes, leftMin: i.minutes };
+    return { ...row, kind: i.kind ?? 'deadline', ...(dueAt ? { dueAt } : { day: i.day }), effortMin: i.minutes, leftMin: i.minutes, guessed: !!i.guessed };
   }
   if (i.from === i.to) throw new AppError('VALIDATION_FAILED', 'It starts and ends at the same time.');
   const endAt = i.to > i.from ? when(i.to) : moment(i.day, minuteOf(i.to) + 1440, n.tz); // until after midnight
@@ -36,10 +36,20 @@ function newRow(i: NewItem, n: Now, was?: ItemRow, weekly = false): typeof items
   return { ...row, startAt: when(i.from), endAt };
 }
 
+/** Only its name, its note or its picture changed: then the plan is not worth a word. */
+function smallWords(was: ItemRow, row: typeof items.$inferInsert, tz: string) {
+  const same = (k: string, a: unknown, b: unknown) => k === 'leftMin' || isDeepStrictEqual(a, b) || (!!row.weekdays && a instanceof Date && b instanceof Date && wall(a, tz).minute === wall(b, tz).minute); // every week: another first day is no news
+  const other = Object.entries(row).filter(([k, v]) => !same(k, v, was[k as keyof ItemRow])).map(([k]) => k);
+  if (!other.length || other.some((k) => !['title', 'notes', 'scene', 'guessed'].includes(k))) return undefined;
+  if (other.includes('title')) return `${was.title} is called ${row.title} now.`;
+  if (other.includes('notes')) return row.notes ? `The note on ${row.title} is saved.` : `The note on ${row.title} is gone.`;
+  return other.includes('scene') ? `In the window of ${row.title}: ${SCENES[row.scene as Scene]}.` : `${row.title} takes ${mins(row.effortMin!)}.`;
+}
+
 const itemOf = async (tx: Tx, id: string) => { const [i] = await tx.select().from(items).where(eq(items.id, id)); if (!i) throw new AppError('NOT_FOUND'); return i; };
 const meanwhile = () => new AppError('CHANGED_MEANWHILE', 'This changed in the meantime. Look again.');
 /** What it was about, so the summary can speak of it after the plan is made. */
-type Did = { back: InverseOp; id?: string; words?: string; /** It stands at the same time as these */ clash?: string[] };
+type Did = { back: InverseOp; id?: string; words?: string | undefined; /** It stands at the same time as these */ clash?: string[] };
 /** A row that was kept as text gets its real dates back. */
 const real = (row: Record<string, unknown>) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, k.endsWith('At') && typeof v === 'string' ? new Date(v) : v]));
 
@@ -70,7 +80,7 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
       // what is done already counts, also when the estimate changes. Both numbers stay in the change set, so estimates can learn from it (EFF-3).
       const leftMin = row.type === 'work' ? Math.max(0, row.effortMin! - (i.type === 'work' ? i.effortMin! - i.leftMin! : 0)) : null, over = leftMin === 0;
       await tx.update(items).set({ ...row, leftMin, status: over ? 'done' : 'open', completedAt: over ? i.completedAt ?? n.at : null }).where(eq(items.id, id));
-      return { back: { op: 'item.put', id, row: i }, id, clash: await clashes(tx, n, row), ...(over && { words: `${row.title} is done.` }) };
+      return { back: { op: 'item.put', id, row: i }, id, clash: await clashes(tx, n, row), words: smallWords(i, row, n.tz) ?? (over ? `${row.title} is done.` : undefined) };
     }
     case 'item.progress': {
       const i = await itemOf(tx, op.id), { leftMin, status, completedAt } = i;

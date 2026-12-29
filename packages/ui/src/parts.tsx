@@ -30,6 +30,9 @@ export const Steps = ({ percent, onChoose }: { percent: number; onChoose(percent
   <div className="steps" role="group" aria-label="How much of it is done?">{[0, 25, 50, 75, 100].map((s) => <button key={s} type="button" className={percent >= s - 2 ? 'on' : undefined} aria-pressed={Math.abs(percent - s) < 3} onClick={() => onChoose(s)}>{s === 0 ? 'Start' : s === 100 ? 'Done' : `${s} %`}</button>)}</div>
 );
 
+/** One fact, and the way to change it, right where it stands. */
+export const Fact = ({ name, value, note, lamp, onOpen }: { name: string; value: string; note?: string | undefined; lamp?: boolean; onOpen(): void }) => <li><button type="button" onClick={onOpen}><span>{name}</span><b>{value}</b>{note && <span className={lamp ? 'lamp' : undefined}>{note}</span>}</button></li>;
+
 /** One sheet for every question. Esc, the back button, or a tap outside always means: nothing happens. `data-first` on a part gives it the focus (autoFocus comes too early for a dialog). */
 export function Sheet({ title, open, onClose, children }: { title: string; open: boolean; onClose(): void; children: ReactNode }) {
   const box = useRef<HTMLDialogElement>(null);

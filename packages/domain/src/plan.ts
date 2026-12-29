@@ -13,14 +13,16 @@ const title = z.string().trim().min(1).max(200), day = z.iso.date(), time = z.st
 export const minuteOf = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3);
 
 export const KINDS = ['exam', 'deadline', 'task'] as const;
+/** Left out: the note stays as it is. Empty: it goes. */
+const notes = z.string().trim().max(600).optional();
 /** One thing, the way the user says it: with days and times on the wall. */
 export const NewItem = z.discriminatedUnion('type', [
   /** exam: study before it, with revision at the end. deadline: must be done by then. task: may wait a little when there is no room. */
-  z.strictObject({ type: z.literal('work'), kind: z.enum(KINDS).optional(), title, scene, minutes: z.int().min(5).max(6000).multipleOf(5), day, time: time.optional() }),
-  z.strictObject({ type: z.literal('event'), title, scene, day }),
+  z.strictObject({ type: z.literal('work'), kind: z.enum(KINDS).optional(), title, scene, minutes: z.int().min(5).max(6000).multipleOf(5), /** Nobody said yet that the minutes are right */ guessed: z.boolean().optional(), day, time: time.optional(), notes }),
+  z.strictObject({ type: z.literal('event'), title, scene, day, notes }),
   /** `weekdays`: every week on these days, 0 is Sunday. `day` is then the first day it can be on. */
-  z.strictObject({ type: z.literal('fixed'), title, scene, day, from: time, to: time, weekdays: z.array(z.int().min(0).max(6)).min(1).max(7).optional() }),
-  z.strictObject({ type: z.literal('goal'), title, scene }),
+  z.strictObject({ type: z.literal('fixed'), title, scene, day, from: time, to: time, weekdays: z.array(z.int().min(0).max(6)).min(1).max(7).optional(), notes }),
+  z.strictObject({ type: z.literal('goal'), title, scene, notes }),
 ]);
 
 /** Life changes: less time for some days (and slowly back to normal), away for a part of a day, or a longer day. The reason is never asked. */
@@ -88,13 +90,13 @@ export const NewChange = z.strictObject({ ops: z.array(Op).min(1).max(20), yes: 
 
 // ---------- the plan as the app sees it ----------
 /** `day` is the waking day it belongs to. */
-export const Item = z.object({ id: z.uuid(), type: z.enum(['work', 'event', 'fixed', 'goal']), kind: z.enum(KINDS).nullable(), /** 0 fine, 1 one day left, 2 tight, 3 does not fit */ risk: z.int(), title: z.string(), scene, day, at: when.nullable(), end: when.nullable(), /** It comes every week on these days. `day`, `at` and `end` are the next time. */ weekdays: z.array(z.int()).nullable(), minutes: z.int().nullable(), left: z.int().nullable() });
+export const Item = z.object({ id: z.uuid(), type: z.enum(['work', 'event', 'fixed', 'goal']), kind: z.enum(KINDS).nullable(), /** 0 fine, 1 one day left, 2 tight, 3 does not fit */ risk: z.int(), title: z.string(), scene, day, at: when.nullable(), end: when.nullable(), /** It comes every week on these days. `day`, `at` and `end` are the next time. */ weekdays: z.array(z.int()).nullable(), minutes: z.int().nullable(), left: z.int().nullable(), guessed: z.boolean(), notes: z.string().nullable() });
 export type Item = z.infer<typeof Item>;
 /** `by` is empty when it should be done as soon as possible. */
 export const Entry = z.object({ id: z.uuid(), itemId: z.uuid(), day, minutes: z.int(), by: when.nullable(), done: z.boolean(), part: z.int(), parts: z.int(), kind: z.enum(['work', 'revision', 'goal']), pinned: z.boolean(), reason: z.string() });
 export type Entry = z.infer<typeof Entry>;
 export const Plan = z.object({
-  day, seq: z.int(), /** The limit of today, with what is already done. */ capacity: z.int(), items: z.array(Item), entries: z.array(Entry), overflow: z.array(z.object({ itemId: z.uuid(), minutes: z.int() })),
+  day, seq: z.int(), /** The limit of today, with what is already done. */ capacity: z.int(), /** The limit of each day from today, for about two months */ caps: z.array(z.int()), items: z.array(Item), entries: z.array(Entry), overflow: z.array(z.object({ itemId: z.uuid(), minutes: z.int() })),
   /** Why something open is not on today. `day`: when it begins. `by`: what has the room instead. */
   notToday: z.array(z.object({ itemId: z.uuid(), code: z.string(), day: day.nullable(), by: z.array(z.uuid()) })),
   /** Too much: longer days that would help, and if they are enough. `choose`: only things with a hard end are left. */

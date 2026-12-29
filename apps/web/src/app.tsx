@@ -11,7 +11,8 @@ import { type Effects, forget, go, lastUser, useEffects, useMinutes, useOnline, 
 import { Choose, EFFECTS, Nobody, Settings, SignIn, Start, type Step, useSteps } from './pages.tsx';
 import { type Eye, Picture } from './picture.tsx';
 import { Routine } from './routine.tsx';
-import { building, One, type Slip, ThrowIn, Today } from './today.tsx';
+import { One } from './one.tsx';
+import { building, type Slip, ThrowIn, Today } from './today.tsx';
 
 // A place gets its sign when it is built, so nothing leads nowhere
 const PLACES: Place[] = [{ href: '/today', name: 'Today', icon: 'today' }], MORE: Place[] = [{ href: '/routine', name: 'Routine', icon: 'routine' }, { href: '/settings', name: 'Settings', icon: 'set' }], FIRST: Place = { href: '/start', name: 'Getting started', icon: 'start' };
