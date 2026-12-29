@@ -36,9 +36,12 @@ main:focus-visible { outline: 0; }
 .page :is(a, button, input, .foot, .list) { pointer-events: auto; }
 .head { display: grid; gap: 5px; padding: calc(14px + env(safe-area-inset-top, 0px)) var(--pad) 12px; text-shadow: 0 1px 14px #000a; }
 .head .button { justify-self: start; margin-top: 5px; }
+.head .up { margin: -10px 0 -4px; }
+.limit { position: absolute; top: -40px; right: 0; padding: 14px 10px 14px 24px; font: var(--text-note); line-height: 20px; color: var(--brass); white-space: nowrap; text-shadow: 0 0 6px #000, 0 0 2px #000; }
 .date { font: var(--text-small); color: var(--soft); }
 .foot { padding: 0 var(--pad) 14px; max-height: 58dvh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .page.bare .foot { padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+.page.scene .foot { max-height: 43dvh; padding-bottom: 22px; mask-image: linear-gradient(#000 calc(100% - 22px), transparent); }
 .foot > * + * { margin-top: var(--row-gap); }
 .page.words { grid-template-rows: auto minmax(0, 1fr); }
 .page.words .hole { display: none; }
@@ -53,7 +56,25 @@ main:focus-visible { outline: 0; }
 
 .list li { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; border-top: 1px solid var(--line); }
 .list li:first-child, .list .part + li { border-top: 0; }
-.list .with-switch { grid-template-columns: var(--touch) minmax(0, 1fr); }
+.list .with-switch { display: grid; grid-template-columns: var(--touch) minmax(0, 1fr); align-items: center; }
+.list li:has(> .slide) { position: relative; overflow: hidden; touch-action: pan-y; }
+.slide { transition: transform var(--ms-row-back) var(--out); }
+/* what happens when the row is let go now */
+.under { position: absolute; inset-block: 0; pointer-events: none; display: grid; align-items: center; opacity: 0; font: var(--text-small); color: var(--soft); }
+.under.left { inset-inline-end: 0; }
+[data-go=right] > .under.right, [data-go=left] > .under.left { opacity: 1; }
+[data-far] > .under { color: var(--lamp); }
+.steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding-bottom: 6px; }
+.steps button { min-height: var(--touch); padding-top: 12px; position: relative; text-align: center; font: var(--text-note); color: var(--soft); }
+.steps button::before { content: ''; position: absolute; inset: 6px 0 auto; height: 4px; background: var(--line); }
+.steps .on { color: var(--ink); }
+.steps .on::before { background: var(--lamp); }
+/* how the day adds up */
+.adds { display: grid; gap: 10px; }
+.adds li { display: grid; grid-template-columns: minmax(0, 1fr) 30% 5.2em; gap: 12px; align-items: center; }
+.adds i { height: 8px; background: var(--lamp); }
+.adds .off { background: var(--quiet); }
+.adds b { font: var(--text-small); text-align: end; }
 .list .name { width: 100%; min-height: var(--row); padding: 8px 0; display: grid; align-content: center; }
 .list .with-switch .name { min-height: var(--task-row); }
 .list b { font: var(--text-row); }
@@ -121,9 +142,13 @@ main:focus-visible { outline: 0; }
 .switch[aria-checked=true] i::after { background: linear-gradient(#5f5a51 0 46%, #8d867a 54% 100%); box-shadow: inset 0 0 0 1px #0006; }
 
 .bar { position: fixed; left: 0; right: 0; bottom: 0; height: var(--nav); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(var(--touch), 1fr); padding: 0 4px env(safe-area-inset-bottom, 0px); background: linear-gradient(transparent, color-mix(in srgb, var(--night) 90%, transparent) 30%); z-index: 4; }
-.bar > * { display: grid; justify-items: center; align-content: center; gap: 3px; font: var(--text-note); white-space: nowrap; color: var(--quiet); }
+.bar > :not(.more) { display: grid; justify-items: center; align-content: center; gap: 3px; font: var(--text-note); white-space: nowrap; color: var(--quiet); }
 .bar [aria-current] { color: var(--ink); }
 .bar .slot { color: var(--lamp); }
+.more { position: fixed; inset: auto 8px calc(var(--nav) - 4px) auto; min-width: 214px; padding: 4px 0; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-sheet); transition: opacity var(--ms-tick), transform var(--ms-sheet) var(--out); }
+@starting-style { .more:popover-open { opacity: 0; transform: translateY(12px); } }
+.more a { display: grid; grid-template-columns: 26px 1fr; align-items: center; gap: 14px; min-height: 50px; padding: 0 16px; font: var(--text-body); }
+.more [aria-current] { color: var(--lamp); }
 .bar :focus-visible { outline-offset: -3px; }
 .bar [aria-current] .lit { fill: var(--lamp); stroke: none; }
 
@@ -150,8 +175,10 @@ main:focus-visible { outline: 0; }
   .hole { grid-area: 1 / 2 / -1 / 3; }
   .foot { grid-area: 2 / 1; align-self: end; max-height: calc(100% - var(--nav)); margin-bottom: var(--nav); }
   .page.bare .foot { margin-bottom: 0; }
+  .page.scene .foot { max-height: calc(100% - var(--nav)); }
   .page.words .foot { grid-area: 1 / 2 / -1 / 3; align-self: stretch; max-height: none; max-width: 680px; margin: 0; padding-top: 22px; }
   .bar { width: var(--column); right: auto; }
+  .more { left: 8px; right: auto; width: calc(var(--column) - 16px); }
   .toast { left: calc(50% + var(--column) / 2); bottom: 20px; max-width: calc(100vw - var(--column) - 24px); }
   .sheet { margin: auto; border-radius: var(--radius-sheet); border: 1px solid var(--line); }
 }
@@ -159,10 +186,11 @@ main:focus-visible { outline: 0; }
 /* ---------- effects off: only words, one page to scroll. Light: nothing slides, it only fades ---------- */
 [data-effects=off] .page { display: block; overflow-y: auto; pointer-events: auto; bottom: var(--nav); }
 [data-effects=off] .page.bare { bottom: 0; }
-[data-effects=off] .hole { display: none; }
+[data-effects=off] :is(.hole, .limit) { display: none; }
+[data-effects=off] .page.scene .foot { max-height: none; mask-image: none; }
 [data-effects=off] :is(.head, .foot) { max-width: 680px; margin: 0 auto; max-height: none; overflow: visible; }
 [data-effects=off] .bar { width: 100%; }
 [data-effects=off] .toast { left: 50%; bottom: calc(var(--nav) + 10px); }
-:is([data-effects=light], [data-effects=off]) :is(.sheet, .toast) { transition: opacity var(--ms-tick); }
+:is([data-effects=light], [data-effects=off]) :is(.sheet, .toast, .more) { transition: opacity var(--ms-tick); }
 :is([data-effects=light], [data-effects=off]) .toast { transform: translate(-50%, 0); }
 @starting-style { :is([data-effects=light], [data-effects=off]) .sheet[open] { transform: none; } }

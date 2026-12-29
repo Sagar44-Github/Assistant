@@ -53,6 +53,7 @@ const healthy = async (page: Page) => {
 /** A place on earth where it is ten in the morning now, so there is always enough day left for the test. */
 const morning = () => { const off = ((10 - new Date().getUTCHours() + 36) % 24) - 12; return off ? `Etc/GMT${off > 0 ? '-' : '+'}${Math.abs(off)}` : 'Etc/GMT'; };
 const throwIn = (page: Page) => page.getByRole('navigation').getByRole('button', { name: 'Throw in' }).click();
+const more = async (page: Page, place: string) => { await page.getByRole('button', { name: 'More' }).click(); await page.getByRole('link', { name: place }).click(); };
 const line = (page: Page, text: string | RegExp) => page.getByRole('status').filter({ hasText: text }).waitFor();
 const worker = (c: BrowserContext, page: Page) => page.evaluate(async () => { await navigator.serviceWorker.ready; if (!navigator.serviceWorker.controller) await new Promise((r) => { navigator.serviceWorker.addEventListener('controllerchange', r); setTimeout(r, 3000); }); }).then(() => c);
 
@@ -63,9 +64,11 @@ it('a stranger stays outside, the owner comes in, and signing out closes the doo
   await healthy(page);
   await signIn(page);
   await page.getByRole('heading', { name: 'An empty building' }).waitFor();
+  await page.getByRole('button', { name: 'More' }).click();
   await healthy(page);
   await page.getByRole('link', { name: 'Settings' }).click();
   await page.getByText('All lamps are fine.').waitFor();
+  expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('MAIN'); // the keys begin at the top of the new page
   expect(new URL(page.url()).pathname).toBe('/settings');
   await healthy(page);
   await page.goBack();
@@ -74,7 +77,7 @@ it('a stranger stays outside, the owner comes in, and signing out closes the doo
   await page.getByText('One floor has light.').waitFor();
   await healthy(page);
   await page.getByRole('button', { name: 'To your building' }).click();
-  await page.getByRole('link', { name: 'Settings' }).click();
+  await more(page, 'Settings');
   await page.getByRole('button', { name: /Sign out/ }).click();
   await healthy(page);
   await page.getByRole('dialog').getByRole('button', { name: 'Sign out' }).click();
@@ -157,8 +160,13 @@ it('the whole loop: throw something in, see its time, tick it, take it back, tic
   await page.getByLabel('Day').fill(next.toISOString().slice(0, 10));
   await page.getByRole('button', { name: 'Put it in my plan' }).click();
   await line(page, /^Fishing is on 12 /);
+  await page.getByRole('button', { name: '1 thing on other days' }).click();
   await page.getByRole('button', { name: /^Fishing On 12 / }).click();
-  await page.getByRole('dialog').getByText('It is one thing on its day.').waitFor();
+  await page.getByText('It is one thing on its day.').waitFor();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('heading', { name: 'All lights are off' }).waitFor();
+  await page.goForward();
+  await page.getByRole('heading', { name: 'Fishing' }).waitFor();
   await healthy(page);
   const plan = await page.evaluate(async () => (await fetch('/v1/plan')).json()) as { items: { id: string; title: string }[]; entries: { itemId: string }[] }, fishing = plan.items.filter((i) => i.title === 'Fishing');
   expect(fishing).toHaveLength(1);
@@ -167,7 +175,42 @@ it('the whole loop: throw something in, see its time, tick it, take it back, tic
   await page.getByRole('button', { name: 'Delete' }).click();
   await page.getByRole('button', { name: 'Yes, do it' }).click();
   await line(page, 'Fishing is deleted.');
+  await page.getByRole('heading', { name: 'All lights are off' }).waitFor(); // and it goes back by itself
   expect(await page.getByText('Fishing', { exact: true }).count()).toBe(0);
+  expect(complaints).toEqual([]);
+  await context.close();
+});
+
+it('Today by hand: push a row aside, hold it, and see how the day adds up', async () => {
+  const { page, complaints, context } = await open({ timezoneId: morning() });
+  await signIn(page);
+  await throwIn(page);
+  await page.getByLabel('What is it called?').fill('Sort the photos');
+  await page.getByLabel('How firm is the day?').selectOption('It may wait a few days');
+  await page.getByRole('button', { name: 'Put it in my plan' }).click();
+  await line(page, /^Sort the photos is today/);
+  const row = page.getByRole('button', { name: /^Sort the photos/ }), hand = async (dx: number, rest = 0) => {
+    const b = (await row.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;
+    await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(rest); if (dx) await page.mouse.move(x + dx, y, { steps: 6 }); await page.mouse.up();
+  };
+  await hand(30); // too little: it goes back, and nothing is opened
+  expect(new URL(page.url()).pathname).toBe('/today');
+  await hand(0, 600);
+  await healthy(page);
+  await page.getByRole('group', { name: 'How much of it is done?' }).getByRole('button', { name: '50 %' }).click();
+  await line(page, /Sort the photos/);
+  await page.getByRole('heading', { name: /^15\smin of work left/ }).waitFor();
+  await hand(-200);
+  await line(page, /^Sort the photos is tomorrow now/);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await line(page, 'Taken back');
+  await page.getByRole('button', { name: /^How today adds up/ }).click();
+  await page.getByRole('heading', { name: /^15\smin of / }).waitFor();
+  await healthy(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await hand(200);
+  await line(page, 'Sort the photos is done.');
+  await page.getByRole('heading', { name: 'All lights are off' }).waitFor();
   expect(complaints).toEqual([]);
   await context.close();
 });

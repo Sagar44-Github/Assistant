@@ -1,5 +1,6 @@
 import { type ComponentProps, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Icon, type IconName } from './icon.tsx';
+import { Slide, type Swipe } from './swipe.tsx';
 import { ms } from './tokens.ts';
 
 /** `main`: one for each view. It says what happens. */
@@ -10,16 +11,24 @@ export const LightSwitch = ({ name, done, onChange }: { name: string; done: bool
   <button type="button" className="switch" role="switch" aria-checked={done} aria-label={`${name}: done`} onClick={() => onChange(!done)}><i /></button>
 );
 
-type RowProps = { name: string; note?: ReactNode; tone?: 'alarm' | 'lamp'; done?: boolean; current?: boolean; /** Makes the whole row a switch that is on or off. */ on?: boolean; disabled?: boolean; onOpen?(): void; onDone?(done: boolean): void };
-export function Row({ name, note, tone, done = false, current, on, disabled, onOpen, onDone }: RowProps) {
+type RowProps = { name: string; note?: ReactNode; tone?: 'alarm' | 'lamp'; done?: boolean; current?: boolean; /** Makes the whole row a switch that is on or off. */ on?: boolean; disabled?: boolean; onOpen?(): void; onDone?(done: boolean): void; swipe?: Swipe; /** Opens below the row. */ children?: ReactNode };
+export function Row({ name, note, tone, done = false, current, on, disabled, onOpen, onDone, swipe, children }: RowProps) {
   const words = <><b>{name}</b>{note !== undefined && <span className={tone}>{note}</span>}</>;
   return (
-    <li className={`${onDone ? 'with-switch' : ''} ${done ? 'is-done' : ''}`} aria-current={current || undefined}>
-      {onDone && <LightSwitch name={name} done={done} onChange={onDone} />}
-      {onOpen ? <button type="button" className="name" disabled={disabled} onClick={onOpen} {...(on === undefined ? {} : { role: 'switch', 'aria-checked': on })}>{words}</button> : <div className="name">{words}</div>}
-    </li>
+    <Slide {...swipe} className={done ? 'is-done' : undefined} aria-current={current || undefined}>
+      <div className={onDone ? 'with-switch' : undefined}>
+        {onDone && <LightSwitch name={name} done={done} onChange={onDone} />}
+        {onOpen ? <button type="button" className="name" disabled={disabled} onClick={onOpen} {...(on === undefined ? {} : { role: 'switch', 'aria-checked': on })}>{words}</button> : <div className="name">{words}</div>}
+      </div>
+      {children}
+    </Slide>
   );
 }
+
+/** How far something is, in five steps. */
+export const Steps = ({ percent, onChoose }: { percent: number; onChoose(percent: number): void }) => (
+  <div className="steps" role="group" aria-label="How much of it is done?">{[0, 25, 50, 75, 100].map((s) => <button key={s} type="button" className={percent >= s - 2 ? 'on' : undefined} aria-pressed={Math.abs(percent - s) < 3} onClick={() => onChoose(s)}>{s === 0 ? 'Start' : s === 100 ? 'Done' : `${s} %`}</button>)}</div>
+);
 
 /** One sheet for every question. Esc, the back button, or a tap outside always means: nothing happens. `data-first` on a part gives it the focus (autoFocus comes too early for a dialog). */
 export function Sheet({ title, open, onClose, children }: { title: string; open: boolean; onClose(): void; children: ReactNode }) {
@@ -47,10 +56,16 @@ export function Toast({ message, onGone }: { message: Message | null; onGone(): 
 }
 
 export type Place = { href: string; name: string; icon: IconName };
-/** The mail slot sits in the middle, because throwing something in is what happens most. */
-export function Bar({ places, current, onThrow }: { places: Place[]; current: string; onThrow(): void }) {
-  const links = places.map((p) => <a key={p.href} href={p.href} aria-current={p.href === current ? 'page' : undefined}><Icon name={p.icon} /><span>{p.name}</span></a>), middle = Math.ceil(places.length / 2);
-  return <nav className="bar" aria-label="Pages">{links.slice(0, middle)}<button type="button" className="slot" onClick={onThrow}><Icon name="slot" /><span>Throw in</span></button>{links.slice(middle)}</nav>;
+/** The mail slot sits in the middle, because throwing something in is what happens most. `more`: the places behind the last sign. */
+export function Bar({ places, more, current, onThrow }: { places: Place[]; more: Place[]; current: string; onThrow(): void }) {
+  const box = useRef<HTMLDivElement>(null), id = useId(), link = (p: Place) => <a key={p.href} href={p.href} aria-current={p.href === current ? 'page' : undefined}><Icon name={p.icon} /><span>{p.name}</span></a>, middle = Math.ceil(places.length / 2);
+  return (
+    <nav className="bar" aria-label="Pages">
+      {places.slice(0, middle).map(link)}<button type="button" className="slot" onClick={onThrow}><Icon name="slot" /><span>Throw in</span></button>{places.slice(middle).map(link)}
+      <button type="button" popoverTarget={id} aria-current={more.some((p) => p.href === current) || undefined}><Icon name="more" /><span>More</span></button>
+      <div ref={box} id={id} popover="auto" className="more" onClick={() => box.current?.hidePopover()}>{more.map(link)}</div>
+    </nav>
+  );
 }
 
 /** One question of a form: the words above, the field of the phone below. */
@@ -62,15 +77,15 @@ export function Picks<T extends string>({ name, list, chosen, onChoose }: { name
 }
 
 export type Hole = { x: number; y: number; w: number; h: number };
-/** Words above, the free place for the picture, and below what you can do. `words`: a page without a picture. */
-export function Page({ head, children, look = '', onHole }: { head: ReactNode; children?: ReactNode; look?: 'bare' | 'words' | ''; onHole?(hole: Hole): void }) {
+/** Words above, the free place for the picture, and below what you can do. `words`: a page without a picture. `scene`: the picture gets more than the list. */
+export function Page({ head, children, look = '', onHole }: { head: ReactNode; children?: ReactNode; look?: 'bare' | 'words' | 'scene' | ''; onHole?(hole: Hole): void }) {
   const hole = useRef<HTMLDivElement>(null), foot = useRef<HTMLDivElement>(null), tell = useRef(onHole);
   useEffect(() => { tell.current = onHole; });
   useEffect(() => {
     const measure = () => {
       const r = hole.current!.getBoundingClientRect();
       document.documentElement.style.setProperty('--foot', look === 'words' ? '0px' : `${foot.current!.offsetHeight}px`);
-      tell.current?.({ x: r.left, y: r.top, w: r.width, h: r.height });
+      if (look !== 'words') tell.current?.({ x: r.left, y: r.top, w: r.width, h: r.height });
     };
     const watch = new ResizeObserver(measure);
     watch.observe(hole.current!); watch.observe(foot.current!); addEventListener('resize', measure);

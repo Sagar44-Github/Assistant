@@ -3,8 +3,10 @@ import { Stage } from './stage.js';
 import { Tower, trash } from './tower.js';
 import { day as shown } from './day.js';
 
+// Where a place lies on the free part of the screen, from the left and from below. The camera leaves towards it and comes back out of it.
+const PLACE = { routine: [0.88, 0.5], desk: [0.2, 0.1] };
 // The one canvas of the app and its one drawing loop. Words never wait for it, and it never changes data.
-export function createBuilding(host, { effects = 'full', onTap, onReady, onLost, onCord } = {}) {
+export function createBuilding(host, { effects = 'full', onTap, onReady, onLost, onCord, onLine } = {}) {
   const canvas = host.appendChild(document.createElement('canvas'));
   let stage; try { stage = new Stage(canvas); } catch (e) { canvas.remove(); throw e; }
   const env = reflections(stage.renderer), tower = new Tower(env), goal = { foot: 0.3, head: 0.9, side: 0 };
@@ -12,16 +14,41 @@ export function createBuilding(host, { effects = 'full', onTap, onReady, onLost,
   tower.still = still; tower.ready = false;
   // The Routine page looks at one window from outside. It is made when it is opened for the first time.
   let sill = null, want = null, was = tower, cord = null;
-  const world = () => (want && sill ? sill : tower);
+  // From place to place: one push of the camera, under a second, a touch skips it. `trip` leaves, `rest` arrives.
+  let trip = null, rest = null, later = null, leaving = false, eye = null;
+  const world = () => (trip ? trip.from : want && sill ? sill : tower);
+  function travel(place, home) {
+    if (still || paused || !L || (world() === tower && !tower.ready)) return false;
+    const s = L.stage, [x, y] = PLACE[place]; rest = null; trip = { from: world(), k: 0, home, at: [(s.x + x * s.w) / L.w, 1 - (s.y + s.h * (1 - y)) / L.h] }; return true;
+  }
+  function move(dt, u) {
+    if (trip && (trip.k = Math.min(1, trip.k + dt / 0.3)) === 1 && (leaving || !want || sill)) {
+      rest = { ...trip, k: 0 }; trip = null; if (leaving) { leaving = false; paused = true; rest.home = true; u.dim.value = 0; return; } // the next page has no picture
+      stage.cut = 0; if (later) { const h = later; later = null; put(h); }
+    }
+    if (trip) { const k = trip.k; u.push.value.set(...trip.at, trip.home ? 1 - 0.04 * k : 1 - 0.34 * k * k, 0.1 * k); u.dim.value = 1 - k * k; }
+    else if (rest) { rest.k = Math.min(1, rest.k + dt / 0.62); const k = 1 - (1 - rest.k) ** 3; u.push.value.set(...rest.at, rest.home ? 0.62 + 0.38 * k : 0.9 + 0.1 * k, 0.07 * (1 - k)); u.dim.value = 1; if (rest.k === 1) { rest = null; u.push.value.set(0.5, 0.5, 1, 0); } }
+  }
+  const settle = () => { trip = rest = null; stage.finish.u.push.value.set(0.5, 0.5, 1, 0); stage.finish.u.dim.value = 1; };
+  // One thing and its window. What is not there today has its room ready on the top floor, dark.
+  function aim() {
+    if (!tower.ready) return;
+    const mine = eye ? [...tower.units.values()].filter((U) => U.id.startsWith(`${eye.id}/`)) : [], event = !!eye && tower.event?.id === eye.id;
+    if (mine.some((U) => U.id === tower.zoom)) return;
+    if (mine.length || !eye?.task) tower.unvisit(); else tower.visit(eye);
+    if (!mine.length && !eye?.task) return tower.look2(event ? 'event' : 'all');
+    tower.focus((mine.find((U) => !U.t.done) ?? mine[0] ?? eye).id);
+  }
 
   // ---------- the loop: it stops when the app is hidden, and at level "light" as soon as nothing changes any more ----------
   const go = () => { cancelAnimationFrame(loop); if (!over && !paused) loop = requestAnimationFrame(frame); };
   const poke = () => { until = performance.now() + 2600; if (still) { last = performance.now(); go(); } };
   function frame(now, once) {
     const before = last, dt = clamp((now - last) / 1000, 0.001, 0.12), u = stage.finish.u; last = now; if (!L || over) return;
+    move(dt, u); if (paused) return;
     for (const k in goal) u[k].value = still || Math.abs(u[k].value - goal[k]) > 0.2 ? goal[k] : ease(u[k].value, goal[k], dt, 12);
     const w = world(); if (w !== was) { was = w; stage.cut = 0; }
-    if (w === sill || tower.ready) { T += dt; w.update(dt, T); stage.render(w, T);
+    if (w === sill || tower.ready) { T += dt; w.update(dt, T); stage.render(w, T); if (w === tower) onLine?.(trip || tower.zoom || tower.shot !== 'all' || !tower.front.userData.line.visible ? null : tower.place(tower.lineAt()));
       // too slow for this device: fewer pixels, never fewer things
       if (!once && !still && T > 3) { seen++; slow += now - before; if (seen === 50) { const avg = slow / seen; if (avg > 26 && avg < 200 && quality > 0.6) { quality -= 0.15; stage.size(L.w, L.h, quality); } seen = slow = 0; } } }
     if (!once && !document.hidden && (!still || now < until)) go();
@@ -31,38 +58,47 @@ export function createBuilding(host, { effects = 'full', onTap, onReady, onLost,
 
   // ---------- hands ----------
   const listen = new AbortController(), on = (el, type, f) => el.addEventListener(type, f, { passive: true, signal: listen.signal }); let down;
-  on(canvas, 'pointerdown', (e) => { if (world() === sill && sill.hit(e.clientX, e.clientY)) { cord = e.clientY; sill.pull(0); onCord?.(0); try { canvas.setPointerCapture(e.pointerId); } catch { /* the finger is already up */ } return; } down = [e.clientX, e.clientY]; });
+  on(canvas, 'pointerdown', (e) => { if (trip || rest) { if (trip) trip.k = 1; else rest.k = 1; poke(); return; } if (world() === sill && sill.hit(e.clientX, e.clientY)) { cord = e.clientY; sill.pull(0); onCord?.(0); try { canvas.setPointerCapture(e.pointerId); } catch { /* the finger is already up */ } return; } down = [e.clientX, e.clientY]; });
   const letGo = () => { if (cord === null) return; cord = null; sill.release(); onCord?.(null); poke(); };
   on(canvas, 'pointerup', letGo); on(canvas, 'pointercancel', letGo);
-  on(canvas, 'pointerup', (e) => { const d = down; down = null; if (!d || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 8 || world() === sill) return; if (tower.busy()) tower.skip(); else { const id = tower.hit(e.clientX, e.clientY); if (id) onTap?.(id); } poke(); });
+  on(canvas, 'pointerup', (e) => { const d = down; down = null; if (!d || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 8 || world() === sill) return; if (tower.busy()) tower.skip(); else { const id = tower.zoom ? null : tower.hit(e.clientX, e.clientY); if (id) onTap?.(id); } poke(); });
   on(window, 'pointermove', (e) => { if (cord !== null) { sill.pull(e.clientY - cord); onCord?.(e.clientY - cord); poke(); } else if (!still) world().point((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); });
   on(window, 'deviceorientation', (e) => { if (!still && e.gamma !== null) world().point(clamp(e.gamma / 25, -1, 1), clamp((e.beta - 45) / 35, -1, 1)); });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!over) onLost?.(); }, { signal: listen.signal });
+
+  // The free place on the screen, in pixels
+  function put(hole) {
+    const w = innerWidth, h = innerHeight, wide = w >= 600, n = { w, h, wide, stage: { x: hole.x, y: hole.y, w: Math.max(hole.w, 40), h: Math.max(hole.h, 40) } };
+    if (JSON.stringify(n) === JSON.stringify(L)) return;
+    const size = !L || L.w !== w || L.h !== h; L = n; if (size) stage.size(w, h, quality);
+    goal.side = wide ? hole.x / w : 0; goal.foot = wide ? -1 : 1 - (hole.y + hole.h) / h; goal.head = wide ? 1.2 : 1 - hole.y / h; sill?.layout(L);
+    if (size) tower.layout(L); else { tower.L = L; tower.go(); } poke(); if (!still) go();
+  }
 
   return {
     /** The day changed. On the first call the building is put up, floor by floor. */
     async show(day) {
       Object.assign(shown, day); poke();
-      if (started) return tower.sync(still, next);
-      started = true; tower.outside(7); await tower.sync(true, async () => { if (over) return new Promise(() => {}); if (!tower.ready) { tower.ready = true; if (L) tower.layout(L); go(); if (!want) onReady?.(); } await next(); }, true); poke(); go();
+      if (started) { await tower.sync(still, next); if (!over) { aim(); poke(); } return; }
+      started = true; tower.outside(7); await tower.sync(true, async () => { if (over) return new Promise(() => {}); if (!tower.ready) { tower.ready = true; if (L) tower.layout(L); go(); if (!want) onReady?.(); } await next(); }, true); if (!over) aim(); poke(); go();
     },
     /** One window with its blinds instead of the building, or null for the building. */
     async window(s) {
-      const fresh = world() !== sill; want = s; canvas.style.touchAction = s ? 'none' : '';
+      const fresh = !!s && !(want && sill); if (!s !== !want && !leaving) travel('routine', !s); want = s; canvas.style.touchAction = s ? 'none' : '';
       if (s && !sill) { const { Blinds } = await import('./blinds.js'); if (over) return; if (!sill) { sill = new Blinds(env); sill.still = still; if (L) sill.layout(L); } }
       if (want) { sill.plans = want.days; sill.show(want.side, want.minute, want.quick || fresh); if (fresh) { last = performance.now(); onReady?.(); } } poke(); go();
     },
     /** The free place on the screen, in pixels. The words lie around it on the dark part. */
-    place(hole) {
-      const w = innerWidth, h = innerHeight, wide = w >= 600, n = { w, h, wide, stage: { x: hole.x, y: hole.y, w: Math.max(hole.w, 40), h: Math.max(hole.h, 40) } };
-      if (JSON.stringify(n) === JSON.stringify(L)) return;
-      const size = !L || L.w !== w || L.h !== h; L = n; if (size) stage.size(w, h, quality);
-      goal.side = wide ? hole.x / w : 0; goal.foot = wide ? -1 : 1 - (hole.y + hole.h) / h; goal.head = wide ? 1.2 : 1 - hole.y / h; sill?.layout(L);
-      if (size) tower.layout(L); else { tower.L = L; tower.go(); } poke(); if (!still) go();
-    },
+    place(hole) { if (trip) later = hole; else put(hole); },
+    /** One thing: the camera flies across the street to its window. null: back to the whole building. */
+    look(at) { eye = at; aim(); poke(); if (!still) go(); },
     /** Another page without this picture is open. */
-    pause(yes) { paused = yes; if (yes) cancelAnimationFrame(loop); else seenAgain(); },
-    effects(level) { still = level === 'light'; tower.still = still; if (sill) sill.still = still; quality = still ? 0.8 : 1; if (L) stage.size(L.w, L.h, quality); poke(); go(); },
+    pause(yes) {
+      if (yes) { if (paused || leaving) return; if (travel('desk', false)) { leaving = true; go(); } else { paused = true; cancelAnimationFrame(loop); } return; }
+      if (leaving) { leaving = false; settle(); } else if (paused) { stage.cut = 0; stage.finish.u.dim.value = 1; }
+      paused = false; if (later) { const h = later; later = null; put(h); } seenAgain();
+    },
+    effects(level) { still = level === 'light'; tower.still = still; if (still) settle(); if (sill) sill.still = still; quality = still ? 0.8 : 1; if (L) stage.size(L.w, L.h, quality); poke(); go(); },
     stop() { over = true; cancelAnimationFrame(loop); listen.abort(); document.removeEventListener('visibilitychange', seenAgain); for (const S of [sill?.F.S, sill?.glass, ...(sill?.flats ?? []).map((f) => f.R.scene), tower.front, tower.glass, tower.sky.scene, ...[...tower.rooms, ...tower.pool.values(), tower.desk, tower.hall].map((r) => r?.scene)]) if (S) trash(S); env.dispose(); stage.composer.dispose(); stage.target.dispose(); stage.renderer.dispose(); stage.renderer.forceContextLoss(); canvas.remove(); },
   };
 }

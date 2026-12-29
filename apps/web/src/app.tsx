@@ -9,11 +9,13 @@ import { useChange, usePlan } from './changes.ts';
 import { Life } from './life.tsx';
 import { type Effects, forget, go, lastUser, useEffects, useMinutes, useOnline, usePath } from './device.ts';
 import { Choose, EFFECTS, Nobody, Settings, SignIn, Start, type Step, useSteps } from './pages.tsx';
-import { Picture } from './picture.tsx';
+import { type Eye, Picture } from './picture.tsx';
 import { Routine } from './routine.tsx';
 import { building, One, type Slip, ThrowIn, Today } from './today.tsx';
 
-const PLACES: Place[] = [{ href: '/today', name: 'Today', icon: 'today' }, { href: '/settings', name: 'Settings', icon: 'set' }];
+// A place gets its sign when it is built, so nothing leads nowhere
+const PLACES: Place[] = [{ href: '/today', name: 'Today', icon: 'today' }], MORE: Place[] = [{ href: '/routine', name: 'Routine', icon: 'routine' }, { href: '/settings', name: 'Settings', icon: 'set' }], FIRST: Place = { href: '/start', name: 'Getting started', icon: 'start' };
+const NAMES: Record<string, string> = { '/today': 'Today', '/settings': 'Settings', '/start': 'Getting started', '/routine': 'Routine' };
 const ROOMS: Record<Step, string> = { sign: 'desk', push: 'call', home: 'read' };
 const known = Me.safeParse(lastUser.read());
 
@@ -27,9 +29,12 @@ export function App() {
   const refused = user.error instanceof ApiError && user.error.code === 'UNAUTHENTICATED', me = refused ? undefined : user.data, steps = useSteps(!!me);
   useEffect(() => { if (me) lastUser.write(me); else if (refused) forget(); }, [me, refused]);
   useEffect(() => { if (refused && path !== '/start') go('/start', true); else if (me && location.pathname !== path) go(path, true); }, [refused, me, path]);
-  useEffect(() => { document.title = `${{ '/today': 'Today', '/settings': 'Settings', '/start': 'Getting started', '/routine': 'Routine' }[path]}, assistant`; }, [path]);
+  useEffect(() => { document.title = `${NAMES[path] ?? 'One thing'}, assistant`; }, [path]);
+  // on a new page the keys and the screen reader begin at its top
+  const was = useRef(path);
+  useEffect(() => { if (was.current !== path) document.querySelector('main')?.focus({ preventScroll: true }); was.current = path; }, [path]);
 
-  const plan = usePlan(!!me), { send, question } = useChange(say), [one, look] = useState<string | null>(null), [slip, throwIn] = useState<Slip | null>(null), [sill, show] = useState<Sill | null>(null), cord = useRef<(dy: number | null) => void>(null), [life, change] = useState(false), tz = me?.timezone ?? 'UTC';
+  const plan = usePlan(!!me), { send, question } = useChange(say), thing = path.startsWith('/items/') ? path.slice(7) : null, look = (id: string) => go(`/items/${id}`), limit = useRef<HTMLButtonElement>(null), [slip, throwIn] = useState<Slip | null>(null), [sill, show] = useState<Sill | null>(null), cord = useRef<(dy: number | null) => void>(null), [life, change] = useState(false), tz = me?.timezone ?? 'UTC';
   // The days follow the time of this phone, also on a journey
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone, moved = !!me && user.isFetchedAfterMount && me.timezone !== zone, asked = useRef(false);
   useEffect(() => { if (moved && !asked.current) { asked.current = true; void send({ op: 'settings.update', timezone: zone }).catch(() => {}); } }, [moved, zone, send]);
@@ -53,13 +58,18 @@ export function App() {
   const lit = path === '/start' ? steps.join() : '';
   const day = useMemo<Day>(() => ({ ...building(path === '/start' || !me ? undefined : plan.data, tz, now, !online), ...(lit && { tasks: (lit.split(',') as Step[]).map((s, i) => ({ id: s, type: 'task' as const, min: 45, scene: ROOMS[s], done: false, u: 0, by: 1200 + i })) }) }), [lit, path, me, plan.data, tz, now, online]);
 
+  const { scene, type } = plan.data?.items.find((i) => i.id === thing) ?? {}, eye = useMemo<Eye>(() => (thing && scene ? { id: thing, scene, task: type === 'work' } : null), [thing, scene, type]);
+  // the words on the brass line go where the line goes
+  const onLine = useCallback((y: number | null) => { const e = limit.current; if (!e) return; e.hidden = y === null; if (y !== null) e.style.transform = `translateY(${Math.round(y)}px)`; }, []);
+
   const common = { onHole: setHole, say };
   const page = !me ? (refused ? <SignIn now={now} problem={problem} onHole={setHole} /> : <Nobody onHole={setHole} {...(user.isError && { onAgain: () => void user.refetch() })} />)
     : path === '/start' ? <Start {...common} me={me} steps={steps} />
     : path === '/settings' ? <Settings {...common} me={me} effects={effects} onEffects={(v) => { setFlat(false); choose(v); }} onSignedOut={() => { forget(); q.clear(); location.assign('/start'); }} />
     : path === '/routine' && plan.data ? <Routine {...common} plan={plan.data} tz={tz} send={send} cordRef={cord} words={level === 'off'} onWindow={show} onOpen={look} onWeekly={() => throwIn('weekly')} />
-    : <Today {...common} plan={plan.data} tz={tz} now={now} steps={steps} send={send} onOpen={look} onThrow={() => throwIn('new')} onLife={() => change(true)} {...(plan.isError && { onAgain: () => void plan.refetch() })} />;
-  const tap = (id: string) => { if (!me) return; if (id === '@desk') go('/settings'); else if (path === '/start') go('/today'); else look(id === '@event' ? day.event?.id ?? null : id.split('/')[0]!); };
+    : thing && plan.data ? <One {...common} plan={plan.data} id={thing} tz={tz} send={send} onChange={throwIn} />
+    : <Today {...common} plan={plan.data} tz={tz} now={now} steps={steps} send={send} limitRef={limit} onOpen={look} onThrow={() => throwIn('new')} onLife={() => change(true)} {...(plan.isError && { onAgain: () => void plan.refetch() })} />;
+  const tap = (id: string) => { if (!me || thing) return; if (id === '@desk') go('/settings'); else if (path === '/start') go('/today'); else if (id !== '@event') look(id.split('/')[0]!); else if (day.event) look(day.event.id); };
 
   // links inside the app change the page without loading it again
   const follow = (e: MouseEvent) => {
@@ -69,10 +79,9 @@ export function App() {
   };
   return (
     <div onClick={follow}>
-      {level !== 'off' && <Picture day={day} sill={sill} onCord={(dy) => cord.current?.(dy)} hole={hole} effects={level} hidden={!!me && path === '/settings'} onTap={tap} onImpossible={() => setFlat(true)} />}
+      {level !== 'off' && <Picture day={day} sill={sill} eye={eye} onLine={onLine} onCord={(dy) => cord.current?.(dy)} hole={hole} effects={level} hidden={!!me && path === '/settings'} onTap={tap} onImpossible={() => setFlat(true)} />}
       <div key={me ? path : 'door'}>{page}</div>
-      {me && path !== '/start' && <Bar places={PLACES} current={path === '/routine' ? '/settings' : path} onThrow={() => throwIn('new')} />}
-      <One plan={plan.data} id={one} tz={tz} say={say} send={send} onChange={(i) => { look(null); throwIn(i); }} onClose={() => look(null)} />
+      {me && path !== '/start' && <Bar places={PLACES} more={steps.length < 3 ? [...MORE, FIRST] : MORE} current={thing ? '/today' : path} onThrow={() => throwIn('new')} />}
       {plan.data && <><ThrowIn slip={slip} day={plan.data.day} tz={tz} send={send} onClose={() => throwIn(null)} /><Life open={life} plan={plan.data} send={send} onClose={() => change(false)} /></>}
       <Sheet title="Is that all right?" open={!!question} onClose={() => question?.answer(false)}><p>{question?.ask}</p><div className="actions"><Button look="main" data-first="" onClick={() => question?.answer(true)}>Yes, do it</Button><Button onClick={() => question?.answer(false)}>No, leave it</Button></div></Sheet>
       <Toast message={message} onGone={() => setMessage(null)} />

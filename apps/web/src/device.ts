@@ -4,18 +4,21 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 
 // ---------- where we are ----------
 const PATHS = ['/today', '/settings', '/start', '/routine'];
+const known = (p: string) => PATHS.includes(p) || /^\/items\/[\w-]{1,64}$/.test(p);
 const listen = (...events: string[]) => (f: () => void) => { for (const e of events) addEventListener(e, f); return () => { for (const e of events) removeEventListener(e, f); }; };
 const onMove = listen('popstate');
 export function go(to: string, replace = false) {
   if (to === location.pathname + location.search) return;
-  history[replace ? 'replaceState' : 'pushState'](null, '', to);
+  history[replace ? 'replaceState' : 'pushState'](replace ? history.state : { in: true }, '', to);
   dispatchEvent(new PopStateEvent('popstate'));
 }
-export const usePath = () => { const p = useSyncExternalStore(onMove, () => location.pathname); return PATHS.includes(p) ? p : '/today'; };
+/** The same as the back button of the phone. Who came in from outside, from a message for example, goes to Today. */
+export const back = () => ((history.state as { in?: boolean } | null)?.in ? history.back() : go('/today', true));
+export const usePath = () => { const p = useSyncExternalStore(onMove, () => location.pathname); return known(p) ? p : '/today'; };
 
 // ---------- effects: full, light (it stands still), off (only words) ----------
 export type Effects = 'full' | 'light' | 'off';
-const stored = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
+export const stored = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 export const remember = (key: string, value: string | null) => { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch { /* private window: then it only counts until the app is closed */ } };
 export function useEffects() {
   const [chosen, choose] = useState<Effects | null>(() => { const v = stored('effects'); return v === 'full' || v === 'light' || v === 'off' ? v : null; });

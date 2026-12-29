@@ -35,7 +35,7 @@ function Lines() {
 }
 export const Toasts: Story = { render: () => <Lines /> };
 
-export const Bars: Story = { render: () => <Bar onThrow={() => {}} current="#week" places={[{ href: '#today', name: 'Today', icon: 'today' }, { href: '#week', name: 'Week', icon: 'week' }, { href: '#chat', name: 'Chat', icon: 'chat' }, { href: '#folders', name: 'Folders', icon: 'folders' }, { href: '#more', name: 'More', icon: 'more' }]} /> };
+export const Bars: Story = { render: () => <Bar more={[{ href: '/routine', name: 'Routine', icon: 'routine' }, { href: '/settings', name: 'Settings', icon: 'set' }]} onThrow={() => {}} current="#week" places={[{ href: '#today', name: 'Today', icon: 'today' }, { href: '#week', name: 'Week', icon: 'week' }, { href: '#chat', name: 'Chat', icon: 'chat' }, { href: '#folders', name: 'Folders', icon: 'folders' }]} /> };
 
 export const Icons: Story = { render: () => <div className="shelf"><ul className="list">{ICONS.map((i) => <li key={i} style={{ gridTemplateColumns: '48px 1fr' }}><Icon name={i} /><span className="name">{i}</span></li>)}</ul></div> };
 

@@ -1,13 +1,13 @@
 import { addDays, clock, dayWords, type Entry, everyWeek, type Item, KINDS as FIRM, longDay, mins, names, type NewItem, type Op, type Plan, SCENES, type Scene, wall, why, whyNotToday } from '@app/domain';
-import { Button, Field, Page, Picks, Row, Sheet } from '@app/ui';
+import { Button, Field, Page, Picks, Row, Sheet, Steps, type Swipe } from '@app/ui';
 import type { Day } from '@app/ui/stage';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, type Ref, useState } from 'react';
 import type { Send } from './changes.ts';
-import { go } from './device.ts';
+import { back, go, remember, stored } from './device.ts';
 import { type Common, hello, Offline, said, type Step } from './pages.tsx';
 
 const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
-export const time = (iso: string, tz: string) => clock(wall(new Date(iso), tz).minute), over = (e: Entry) => !e.done && !!e.by && Date.parse(e.by) < Date.now();
+export const time = (iso: string, tz: string) => clock(wall(new Date(iso), tz).minute), passed = (iso: string | null) => !!iso && Date.parse(iso) <= Date.now(), over = (e: Entry) => !e.done && passed(e.by);
 const first = (a: Entry, b: Entry) => (a.by ?? '').localeCompare(b.by ?? '') || a.part - b.part;
 /** 4 PM to 5 PM, or nothing when it has no time */
 export const span = (i: Item, tz: string) => (i.at && i.end ? `${time(i.at, tz)} to ${time(i.end, tz)}` : '');
@@ -34,57 +34,77 @@ export function building(p: Plan | undefined, tz: string, now: number, offline: 
   };
 }
 
-type Props = Common & { plan: Plan | undefined; tz: string; now: number; steps: Step[]; send: Send; onOpen(itemId: string): void; onThrow(): void; onLife(): void; onAgain?(): void };
-export function Today({ plan, tz, now, steps, onHole, say, send, onOpen, onThrow, onLife, onAgain }: Props) {
-  const [showDone, fold] = useState(false);
+type Props = Common & { plan: Plan | undefined; tz: string; now: number; steps: Step[]; send: Send; /** The words on the brass line of the picture */ limitRef: Ref<HTMLButtonElement>; onOpen(itemId: string): void; onThrow(): void; onLife(): void; onAgain?(): void };
+const things = (n: number) => (n === 1 ? '1 thing' : `${n} things`);
+export function Today({ plan, tz, now, steps, limitRef, onHole, say, send, onOpen, onThrow, onLife, onAgain }: Props) {
+  const [shown, fold] = useState({ done: false, later: false }), [sum, add] = useState(false), [held, hold] = useState<string | null>(null), [enough, stop] = useState(() => stored('enough'));
   if (!plan) return <Page onHole={onHole} head={<><h1>{onAgain ? 'I do not know your plan yet' : 'One moment'}</h1>{onAgain && <p className="small">{said('OFFLINE')}</p>}</>}>{onAgain && <Button look="main" onClick={onAgain}>Try again</Button>}</Page>;
 
-  const { item, today, open, done, goals, now: things, later, none } = look(plan), offer = plan.entries.find((e) => e.id === plan.offer), more = plan.overload, work = open.reduce((s, e) => s + e.minutes, 0), total = today.reduce((s, e) => s + e.minutes, 0), lead = open[0], name = (e: Entry) => item.get(e.itemId)!.title;
-  const [title, words] = !plan.items.length ? ['An empty building', 'Throw something in: a task, an appointment, a day to remember. I find the time for it.']
-    : none.length ? [<span key="x" className="alarm">{mins(none.reduce((s, o) => s + o.minutes, 0))} found no room</span>, `${names(none.map((o) => o.i.title))} ${none.length > 1 ? 'have' : 'has'} too little time before the end.`]
-    : lead ? [`${mins(work)} of work left`, over(lead) ? <span key="x" className="alarm">{name(lead)} should have been done by {time(lead.by!, tz)}.</span> : `${lead.by ? `${name(lead)} should be done by ${time(lead.by, tz)}` : `Start with ${name(lead)}`}.`]
-    : done.length ? ['All lights are off', 'Nothing is left for today.'] : ['All clear for today', 'Nothing has to be done.'];
+  const { item, today, open, done, goals, now: fixed, later, none } = look(plan), day = plan.day, more = plan.overload, lead = open[0], name = (e: Entry) => item.get(e.itemId)!.title;
+  const minutes = (l: Entry[]) => l.reduce((s, e) => s + e.minutes, 0), total = minutes(today), free = plan.capacity - total, off = [...done, ...goals.filter((e) => e.done)], extra = goals.filter((e) => !e.done);
+  const past = fixed.filter((i) => passed(i.end)), ahead = fixed.filter((i) => !past.includes(i)), tomorrow = plan.items.filter((i) => (i.type === 'event' || i.type === 'fixed') && i.day === addDays(day, 1)).sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))[0];
   const change = (...ops: Op[]) => void send(...ops).catch((x) => say(said(x))), tick = (e: Entry, yes: boolean) => change({ op: 'entry.done', id: e.id, done: yes });
+  const longer = { op: 'day.change', change: { kind: 'longer', day, minutes: 30 } } satisfies Op, offer = enough === day ? undefined : plan.entries.find((e) => e.id === plan.offer);
+
+  // The one thing to know right now. The first that is true wins: too full, falling behind, a deadline at risk.
+  const less = plan.changes.find(({ change: c }) => c.kind === 'less' && c.percent < 50 && c.from <= day && day <= c.to), made = plan.changes.reduce((s, { change: c }) => s + (c.kind === 'longer' && c.day === day ? c.minutes : 0), 0), tight = plan.items.filter((i) => i.type === 'work' && i.left && i.risk === 2).sort((a, b) => a.day.localeCompare(b.day))[0];
+  const risk = tight && <><span className="alarm">{tight.title} is at risk.</span> It is {due(tight, day, tz)}, and there is almost no room to spare.</>, look2 = tight && <Button onClick={() => onOpen(tight.id)}>Look at it</Button>, both = minutes(extra);
+  const [title, words, act]: [ReactNode, ReactNode, ReactNode?] = !plan.items.length ? ['An empty building', 'Throw something in: a task, an appointment, a day to remember. I find the time for it.', <Button key="x" look="main" onClick={onThrow}>Throw something in</Button>]
+    : none.length ? [<span key="x" className="alarm">{mins(none.reduce((s, o) => s + o.minutes, 0))} found no room</span>, `${names(none.map((o) => o.i.title))} ${none.length > 1 ? 'have' : 'has'} too little time before the end.${more && !more.enough ? ` Longer days are not enough. ${more.choose ? 'Something needs a later end, or less work.' : 'Something has to go.'}` : ''}`,
+      more?.enough && <Button key="x" look="main" onClick={() => change(...more.days.map((d) => ({ op: 'day.change' as const, change: { kind: 'longer' as const, day: d.day, minutes: d.minutes } })))}>Make it fit: {names(more.days.map((d) => `${mins(d.minutes)} more ${dayWords(d.day, day)}`))}</Button>]
+    : lead && over(lead) ? ['You are falling behind', `${name(lead)} should have been done by ${time(lead.by!, tz)}.`, <Button key="x" look="other" onClick={onLife}>Something changed?</Button>]
+    : less ? ['You have less time today', open.length ? `Only ${names([...new Set(open.map(name))])} could not wait.` : 'Everything could wait. Take care.', <Button key="x" look="other" onClick={() => change({ op: 'day.back', id: less.id })}>I have time again</Button>]
+    : lead ? [`${mins(minutes(open))} of work left`, risk ?? `${made ? `You made today ${mins(made)} longer. ` : ''}${free > 0 ? `${mins(free)} ${free === 1 ? 'is' : 'are'} free${both ? `, ${mins(both)} of it for ${names(extra.map(name))}` : ''}.` : 'The day is full to the line.'}`, risk && look2]
+    : off.length ? [extra.length ? 'Today is done' : 'All lights are off', risk ?? 'Nothing is left for today.', risk && look2] : ['All clear for today', risk ?? 'Nothing has to be done.', risk && look2];
+
   const row = (e: Entry) => {
-    const part = e.parts > 1 ? `, part ${e.part} of ${e.parts}` : '';
-    return <Row key={e.id} name={name(e)} note={e.done ? `Done, the light is off${part}` : `${mins(e.minutes)}${part}, ${e.by ? `${over(e) ? 'should be over since' : 'by'} ${time(e.by, tz)}` : 'as soon as you can'}`} done={e.done} {...(over(e) && { tone: 'alarm' as const })} onDone={(yes) => tick(e, yes)} onOpen={() => onOpen(e.itemId)} />;
+    const i = item.get(e.itemId)!, part = e.parts > 1 ? `, part ${e.part} of ${e.parts}` : '', goal = e.kind === 'goal', next = addDays(day, 1), percent = Math.round((1 - (i.left ?? 0) / (i.minutes || 1)) * 100);
+    const swipe: Swipe = { right: [e.done ? 'Light on' : 'Light off', () => tick(e, !e.done)], ...(!e.done && !goal && { ...((i.kind === 'task' || i.day >= next) && { left: ['Tomorrow', () => change({ op: 'entry.move', id: e.id, day: next })] as const }), hold: () => hold(held === i.id ? null : i.id) }) };
+    return (
+      <Row key={e.id} name={i.title} note={e.done ? `Done, the light is off${part}` : goal ? `${mins(e.minutes)}, if there is time` : `${mins(e.minutes)}${part}, ${e.by ? `${over(e) ? 'should be over since' : 'by'} ${time(e.by, tz)}` : 'as soon as you can'}`} done={e.done} {...(over(e) && { tone: 'alarm' as const })} onDone={(yes) => tick(e, yes)} onOpen={() => onOpen(i.id)} swipe={swipe}>
+        {held === i.id && !e.done && !goal && <Steps percent={percent} onChoose={(p) => { if (Math.abs(p - percent) < 3) return hold(null); if (p === 100) hold(null); change({ op: 'item.progress', id: i.id, percent: p }); }} />}
+      </Row>
+    );
   };
-  const part = (s: string) => <li className="part"><h2>{s}</h2></li>;
+  const group = (key: keyof typeof shown, words: string) => <li><Button aria-expanded={shown[key]} onClick={() => fold({ ...shown, [key]: !shown[key] })}>{words}</Button></li>;
   return (
-    <Page onHole={onHole} head={<><p className="date">{hello(now)}. {longDay(plan.day)}</p><h1>{title}</h1><p className="small">{words}</p>{plan.missed.length > 0 && <p className="small">{names(plan.missed.map((id) => item.get(id)?.title ?? ''))} {plan.missed.length > 1 ? 'were' : 'was'} not done before today. I planned {plan.missed.length > 1 ? 'them' : 'it'} again.</p>}<Offline />
-      {offer && <Button look="main" onClick={() => change({ op: 'entry.move', id: offer.id, day: plan.day })}>You are early. Take {name(offer)} now, {mins(offer.minutes)}</Button>}{!plan.items.length && <Button look="main" onClick={onThrow}>Throw something in</Button>}</>}>
-      <ul className="list">
-        {open.map(row)}
-        {things.map((i) => <Row key={i.id} name={i.title} note={span(i, tz) || 'Today'} onOpen={() => onOpen(i.id)} />)}
-        {goals.map((e) => <Row key={e.id} name={name(e)} note={e.done ? 'Done for today' : `${mins(e.minutes)}, if there is time`} done={e.done} onDone={(yes) => tick(e, yes)} onOpen={() => onOpen(e.itemId)} />)}
-        {done.length > 0 && <li><Button aria-expanded={showDone} onClick={() => fold(!showDone)}>{done.length === 1 ? '1 light' : `${done.length} lights`} already off</Button></li>}
-        {showDone && done.map(row)}
-        {total > 0 && <li className="line small">{mins(total)} planned today. Your limit is {mins(plan.capacity)}.</li>}
-        {plan.items.length > 0 && <Row name="Something changed?" note={plan.changes.length ? 'I plan around it' : 'Less time, away, or a longer day'} {...(plan.changes.length && { tone: 'lamp' as const })} onOpen={onLife} />}
-        {!plan.routine && <Row name="Your usual day" note="Tell me when you sleep and eat, and your classes" tone="lamp" onOpen={() => go('/routine')} />}
-        {steps.length < 3 && <Row name="Getting started" note={`${steps.length} of 3 floors have light`} tone="lamp" onOpen={() => go('/start')} />}
-        {none.length > 0 && part('Found no room')}
-        {more?.enough && <li><Button look="other" onClick={() => change(...more.days.map((d) => ({ op: 'day.change' as const, change: { kind: 'longer' as const, day: d.day, minutes: d.minutes } })))}>Make it fit: {names(more.days.map((d) => `${mins(d.minutes)} more ${dayWords(d.day, plan.day)}`))}</Button></li>}
-        {none.length > 0 && more && !more.enough && <li className="line small">Longer days are not enough. {more.choose ? 'Something needs a later end, or less work.' : 'Something has to go.'}</li>}
-        {none.map(({ i, minutes }) => <Row key={i.id} name={i.title} note={`${mins(minutes)} too little, ${due(i, plan.day, tz)}`} tone="alarm" onOpen={() => onOpen(i.id)} />)}
-        {later.length > 0 && part('Later')}
-        {later.map(({ i, day }) => <Row key={i.id} name={i.title} note={i.type === 'work' ? `${mins(i.left!)}${day === i.day ? '' : `, begins ${dayWords(day, plan.day)}`}, ${due(i, plan.day, tz)}` : [cap(dayWords(day, plan.day)), span(i, tz)].filter(Boolean).join(', ')} onOpen={() => onOpen(i.id)} />)}
-      </ul>
-    </Page>
+    <>
+      <Page look="scene" onHole={onHole} head={<><p className="date">{hello(now)}. {longDay(day)}</p><h1>{title}</h1><p className="small">{words}</p>{plan.missed.length > 0 && <p className="small">{names(plan.missed.map((id) => item.get(id)?.title ?? ''))} {plan.missed.length > 1 ? 'were' : 'was'} not done before today. I planned {plan.missed.length > 1 ? 'them' : 'it'} again.</p>}<Offline />
+        {act}{offer && <div className="actions"><Button look="main" onClick={() => change({ op: 'entry.move', id: offer.id, day })}>You are early. Take {name(offer)} now, {mins(offer.minutes)}</Button><Button onClick={() => { remember('enough', day); stop(day); }}>No, enough for today</Button></div>}</>}>
+        <ul className="list">
+          {open.map(row)}
+          {none.map(({ i, minutes: m }) => <Row key={i.id} name={i.title} note={`${mins(m)} found no room, ${due(i, day, tz)}`} tone="alarm" onOpen={() => onOpen(i.id)} />)}
+          {extra.map(row)}
+          {ahead.map((i) => <Row key={i.id} name={i.title} note={`${span(i, tz) || 'Today'}${passed(i.at) ? ', now' : ''}`} onOpen={() => onOpen(i.id)} />)}
+          {off.length > 0 && group('done', `${off.length === 1 ? '1 light' : `${off.length} lights`} already off`)}
+          {shown.done && off.map(row)}
+          {(past.length > 0 || tomorrow) && <li className="line small">{past.length > 0 && `${names(past.map((i) => i.title))} ${past.length > 1 ? 'are' : 'is'} over. `}{tomorrow && `Tomorrow: ${tomorrow.title}${tomorrow.at ? `, ${span(tomorrow, tz)}` : ''}.`}</li>}
+          {total > 0 && <Row name="How today adds up" note={`${mins(total)} planned. Your limit is ${mins(plan.capacity)}.`} onOpen={() => add(true)} />}
+          {plan.items.length > 0 && <Row name="Something changed?" note={plan.changes.length ? 'I plan around it' : 'Less time, away, or a longer day'} {...(plan.changes.length && { tone: 'lamp' as const })} onOpen={onLife} />}
+          {!plan.routine && <Row name="Your usual day" note="Tell me when you sleep and eat, and your classes" tone="lamp" onOpen={() => go('/routine')} />}
+          {steps.length < 3 && <Row name="Getting started" note={`${steps.length} of 3 floors have light`} tone="lamp" onOpen={() => go('/start')} />}
+          {later.length > 0 && group('later', `${things(later.length)} on other days`)}
+          {shown.later && later.map(({ i, day: on }) => <Row key={i.id} name={i.title} note={i.type === 'work' ? `${mins(i.left!)}${on === i.day ? '' : `, begins ${dayWords(on, day)}`}, ${due(i, day, tz)}` : [cap(dayWords(on, day)), span(i, tz)].filter(Boolean).join(', ')} onOpen={() => onOpen(i.id)} />)}
+        </ul>
+      </Page>
+      {total > 0 && plan.capacity > 0 && <button type="button" ref={limitRef} className="limit" hidden aria-hidden="true" tabIndex={-1} onClick={() => add(true)}>Your limit, {mins(plan.capacity)}</button>}
+      <Sheet title={`${mins(total + minutes(goals))} of ${mins(plan.capacity)}`} open={sum} onClose={() => add(false)}>
+        <ul className="adds">{[...today, ...goals].map((e) => <li key={e.id}><span>{name(e)}</span><i className={e.done ? 'off' : undefined} style={{ width: `${Math.min(100, (e.minutes / Math.max(plan.capacity, total, 1)) * 100)}%` }} /><b>{mins(e.minutes)}</b></li>)}</ul>
+        <p className="small">{free > both ? `${mins(free - both)} stay free on purpose, so a surprise does not break the day.` : free < 0 ? `That is ${mins(-free)} more than your limit.` : 'The day is full to the line.'}</p>
+        <div className="actions"><Button look="other" onClick={() => { add(false); change(longer); }}>30 min more today</Button><Button data-first="" onClick={() => add(false)}>Close</Button></div>
+      </Sheet>
+    </>
   );
 }
 
-// ---------- one thing, everything I know about it ----------
-export function One({ plan, id, tz, say, send, onChange, onClose }: { plan: Plan | undefined; id: string | null; tz: string; say: Common['say']; send: Send; onChange(i: Item): void; onClose(): void }) {
-  const i = plan?.items.find((x) => x.id === id);
-  return <Sheet title={i?.title ?? ''} open={!!i} onClose={onClose}>{plan && i && <Known key={i.id} {...{ plan, i, tz, say, send, onChange, onClose }} />}</Sheet>;
-}
-function Known({ plan, i, tz, say, send, onChange, onClose }: { plan: Plan; i: Item; tz: string; say: Common['say']; send: Send; onChange(i: Item): void; onClose(): void }) {
+// ---------- one thing, everything I know about it. The camera stands at its window. ----------
+export function One({ plan, id, tz, say, send, onHole, onChange }: Common & { plan: Plan; id: string; tz: string; send: Send; onChange(i: Item): void }) {
+  const i = plan.items.find((x) => x.id === id), up = <Button className="up" onClick={back}>Back</Button>;
+  if (!i) return <Page onHole={onHole} head={<>{up}<h1>This is gone</h1><p className="small">It is done, or it was deleted.</p></>} />;
   const change = (op: Op, then?: () => void) => void send(op).then((ok) => { if (ok) then?.(); }).catch((e) => say(said(e))), mine = plan.entries.filter((e) => e.itemId === i.id && e.kind !== 'goal'), next = mine.find((e) => !e.done), not = plan.notToday.find((x) => x.itemId === i.id);
   const none = plan.overflow.find((o) => o.itemId === i.id), when = cap(dayWords(i.day, plan.day));
   return (
-    <>
-      <p className="small">{i.type === 'work' ? `${cap(due(i, plan.day, tz))}. It takes ${mins(i.minutes!)}${i.left !== i.minutes ? `, ${i.left ? `${mins(i.left!)} to go` : 'all of it is done'}` : ''}.` : i.type === 'fixed' ? `${i.weekdays ? cap(everyWeek(i.weekdays)) : when}, ${span(i, tz)}. I never move it.` : i.type === 'goal' ? 'A little of it, on every day that has time left. It never pushes anything away.' : `${when}. It is one thing on its day.`} In the window: {SCENES[i.scene].toLowerCase()}.</p>
+    <Page onHole={onHole} head={<>{up}<h1>{i.title}</h1><p className="small">{i.type === 'work' ? `${cap(due(i, plan.day, tz))}. It takes ${mins(i.minutes!)}${i.left !== i.minutes ? `, ${i.left ? `${mins(i.left!)} to go` : 'all of it is done'}` : ''}.` : i.type === 'fixed' ? `${i.weekdays ? cap(everyWeek(i.weekdays)) : when}, ${span(i, tz)}. I never move it.` : i.type === 'goal' ? 'A little of it, on every day that has time left. It never pushes anything away.' : `${when}. It is one thing on its day.`}</p><Offline /></>}>
       {none && <p className="alarm">{mins(none.minutes)} found no room before that.</p>}
       {not && <p>Not today: {whyNotToday(not, plan)}</p>}
       <ul className="list">{mine.map((e) => <Row key={e.id} name={cap(dayWords(e.day, plan.day))} note={e.done ? 'Done, the light is off' : `${mins(e.minutes)}, ${e.by ? `by ${time(e.by, tz)}` : 'as soon as you can'}. ${why(e)}`} done={e.done} />)}</ul>
@@ -94,11 +114,11 @@ function Known({ plan, i, tz, say, send, onChange, onClose }: { plan: Plan; i: I
         {next.pinned && <Button onClick={() => change({ op: 'entry.move', id: next.id, day: null })}>Choose the day for me</Button>}
       </div>}
       <div className="actions">
+        {next?.day === plan.day && <Button look="main" onClick={() => change({ op: 'entry.done', id: next.id, done: true })}>Done, light off</Button>}
         <Button look="other" onClick={() => onChange(i)}>Change it</Button>
-        <Button onClick={() => change({ op: 'item.archive', id: i.id }, onClose)}>Delete</Button>
-        <Button data-first="" onClick={onClose}>Close</Button>
+        <Button onClick={() => change({ op: 'item.archive', id: i.id }, back)}>Delete</Button>
       </div>
-    </>
+    </Page>
   );
 }
 
