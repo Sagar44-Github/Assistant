@@ -12,14 +12,15 @@ import { type Effects, forget, go, lastUser, useEffects, useMinutes, useOnline, 
 import { Choose, EFFECTS, Nobody, Settings, SignIn, Start, type Step, useSteps } from './pages.tsx';
 import { type Eye, Picture } from './picture.tsx';
 import { Routine } from './routine.tsx';
+import { Board, Evening, Morning } from './rhythm.tsx';
 import { One } from './one.tsx';
 import { building, type Slip, ThrowIn, Today } from './today.tsx';
 import { Week } from './week.tsx';
 import { Why } from './why.tsx';
 
 // A place gets its sign when it is built, so nothing leads nowhere
-const PLACES: Place[] = [{ href: '/today', name: 'Today', icon: 'today' }, { href: '/week', name: 'Week', icon: 'week' }], MORE: Place[] = [{ href: '/routine', name: 'Routine', icon: 'routine' }, { href: '/settings', name: 'Settings', icon: 'set' }], FIRST: Place = { href: '/start', name: 'Getting started', icon: 'start' };
-const NAMES: Record<string, string> = { '/today': 'Today', '/today/full': 'Too full', '/why': 'Why today', '/week': 'Week', '/settings': 'Settings', '/start': 'Getting started', '/routine': 'Routine' };
+const PLACES: Place[] = [{ href: '/today', name: 'Today', icon: 'today' }, { href: '/week', name: 'Week', icon: 'week' }], MORE: Place[] = [{ href: '/routine', name: 'Routine', icon: 'routine' }, { href: '/calls', name: 'Notifications', icon: 'log' }, { href: '/settings', name: 'Settings', icon: 'set' }], FIRST: Place = { href: '/start', name: 'Getting started', icon: 'start' };
+const NAMES: Record<string, string> = { '/today': 'Today', '/today/full': 'Too full', '/why': 'Why today', '/week': 'Week', '/settings': 'Settings', '/start': 'Getting started', '/routine': 'Routine', '/morning': 'Good morning', '/evening': 'Good night', '/calls': 'Notifications' };
 const ROOMS: Record<Step, string> = { sign: 'desk', push: 'call', home: 'read' };
 const known = Me.safeParse(lastUser.read());
 
@@ -54,10 +55,14 @@ export function App() {
       onNeedRefresh: () => say('A new version is ready.', ['Load it', () => void update(true)], true),
       onRegisteredSW: (_url, r) => document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.onLine && Date.now() - checked > 3_600_000) { checked = Date.now(); void r?.update(); } }),
     });
-    const heard = (e: MessageEvent) => { if (e.data?.type === 'GO') go(String(e.data.to)); };
+    const heard = ({ data: d }: MessageEvent) => {
+      if (d?.type === 'GO') go(String(d.to));
+      if (d?.type === 'CHANGED') void q.invalidateQueries({ queryKey: ['plan'] }); // answered in the message itself
+      if (d?.type === 'RANG') { void q.invalidateQueries({ queryKey: ['notifications'] }); say(`${d.title}. ${d.body}`, ['Open', () => go(String(d.url))]); }
+    };
     navigator.serviceWorker?.addEventListener('message', heard);
     return () => navigator.serviceWorker?.removeEventListener('message', heard);
-  }, [say]);
+  }, [say, q]);
 
   const lit = path === '/start' ? steps.join() : '';
   const day = useMemo<Day>(() => ({ ...building(path === '/start' || !me ? undefined : plan.data, tz, now, !online), ...(lit && { tasks: (lit.split(',') as Step[]).map((s, i) => ({ id: s, type: 'task' as const, min: 45, scene: ROOMS[s], done: false, u: 0, by: 1200 + i })) }) }), [lit, path, me, plan.data, tz, now, online]);
@@ -72,10 +77,13 @@ export function App() {
   const common = { onHole: setHole, say };
   const page = !me ? (refused ? <SignIn now={now} problem={problem} onHole={setHole} /> : <Nobody onHole={setHole} {...(user.isError && { onAgain: () => void user.refetch() })} />)
     : path === '/start' ? <Start {...common} me={me} steps={steps} />
-    : path === '/settings' ? <Settings {...common} me={me} effects={effects} onEffects={(v) => { setFlat(false); choose(v); }} onSignedOut={() => { forget(); q.clear(); location.assign('/start'); }} />
+    : path === '/settings' ? <Settings {...common} me={me} plan={plan.data} send={send} effects={effects} onEffects={(v) => { setFlat(false); choose(v); }} onSignedOut={() => { forget(); q.clear(); location.assign('/start'); }} />
     : path === '/routine' && plan.data ? <Routine {...common} plan={plan.data} tz={tz} send={send} cordRef={cord} words={level === 'off'} onWindow={show} onOpen={look} onWeekly={() => throwIn('weekly')} />
     : path === '/today/full' && plan.data ? <Full {...common} plan={plan.data} tz={tz} agree={agree} />
     : path === '/why' && plan.data ? <Why {...common} plan={plan.data} agree={agree} onVisit={show} onOpen={look} />
+    : path === '/morning' && plan.data ? <Morning {...common} plan={plan.data} tz={tz} now={now} onOpen={look} onLife={() => change(true)} />
+    : path === '/evening' && plan.data ? <Evening {...common} plan={plan.data} tz={tz} now={now} agree={agree} send={send} />
+    : path === '/calls' && plan.data ? <Board {...common} plan={plan.data} tz={tz} send={send} onVisit={show} />
     : path === '/week' && plan.data ? <Week {...common} plan={plan.data} tz={tz} send={send} rowRef={street} tapRef={house} onVisit={show} onOpen={look} />
     : thing && plan.data ? <One {...common} plan={plan.data} id={thing} tz={tz} send={send} onChange={throwIn} />
     : <Today {...common} plan={plan.data} tz={tz} now={now} steps={steps} send={send} limitRef={limit} onOpen={look} onThrow={() => throwIn('new')} onLife={() => change(true)} {...(plan.isError && { onAgain: () => void plan.refetch() })} />;
@@ -91,7 +99,7 @@ export function App() {
     <div onClick={follow}>
       {level !== 'off' && <Picture day={day} visit={visit} eye={eye} onLine={onLine} onStreet={onStreet} onCord={(dy) => cord.current?.(dy)} hole={hole} effects={level} hidden={!!me && path === '/settings'} onTap={tap} onImpossible={() => setFlat(true)} />}
       <div key={me ? path : 'door'}>{page}</div>
-      {me && path !== '/start' && <Bar places={PLACES} more={steps.length < 3 ? [...MORE, FIRST] : MORE} current={thing || path === '/today/full' || path === '/why' ? '/today' : path} onThrow={() => throwIn('new')} />}
+      {me && path !== '/start' && <Bar places={PLACES} more={steps.length < 3 ? [...MORE, FIRST] : MORE} current={thing || ['/today/full', '/why', '/morning', '/evening'].includes(path) ? '/today' : path} onThrow={() => throwIn('new')} />}
       {plan.data && <><ThrowIn slip={slip} day={plan.data.day} tz={tz} send={send} onClose={() => throwIn(null)} /><Life open={life} plan={plan.data} send={send} onClose={() => change(false)} /></>}
       <Sheet title="Is that all right?" open={!!question} onClose={() => question?.answer(false)}><p>{question?.ask}</p><div className="actions"><Button look="main" data-first="" onClick={() => question?.answer(true)}>Yes, do it</Button><Button onClick={() => question?.answer(false)}>No, leave it</Button></div></Sheet>
       <Toast message={message} onGone={() => setMessage(null)} />

@@ -10,7 +10,7 @@ type Props = { plan: Plan; send: Send; onClose(): void };
 export const Life = ({ open, ...rest }: Props & { open: boolean }) => <Sheet title="Something changed?" open={open} onClose={rest.onClose}><Slip {...rest} /></Sheet>;
 
 function Slip({ plan, send, onClose }: Props) {
-  const [kind, choose] = useState<DayChange['kind']>('less'), [wrong, tell] = useState(''), [busy, wait] = useState(false), today = plan.day;
+  const [kind, choose] = useState<Exclude<DayChange['kind'], 'over'>>('less'), [wrong, tell] = useState(''), [busy, wait] = useState(false), today = plan.day;
   const go = async (op: Parameters<Send>[0]) => { wait(true); tell(''); try { if (await send(op)) return onClose(); } catch (e) { tell(said(e)); } wait(false); };
   const put = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();

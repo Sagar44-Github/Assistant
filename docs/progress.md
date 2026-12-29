@@ -1,12 +1,14 @@
 # Progress
 
-**Current phase: 4**
+**Current phase: 5**
 
 Claude: read this at the start of a session and update it after every finished slice. Newest entry on top. Keep entries short. Move anything older than the current phase into one summary line for its phase.
 
 ## Next step
 
-Phase 4: the next open slice in the phase file, 4.5 (Priorities) or 4.9 (No date yet). Folders have no slice yet, ask the user where they belong.
+All slices of Phase 5 are built, its exit gate is open: it needs several real days with a real phone. Next is Phase 6, from its first slice on.
+
+**Build slices in the order of their numbers** (the user complained about jumping around). Left over from Phase 4, in this order: 4.5 Priorities, 4.7, 4.9 No date yet, 4.10, 4.11, 4.12, 4.13, 4.15 Month. Folders have no slice yet, ask the user where they belong.
 
 Still open and needs the user: the accounts and the phone, steps 1 to 8 in `docs/08-free-setup.md`, section 3. Then slices 1.10 to 1.14 and the exit gates of Phases 1 and 2. Phase 3 closes when the user has typed in their real days, classes and a real week and says that the plan is sensible.
 
@@ -15,6 +17,14 @@ Still open and needs the user: the accounts and the phone, steps 1 to 8 in `docs
 - Name of the app, and which phone it is tested on
 
 ## Log
+
+### Phase 5, reminders and the daily rhythm, built, not closed (30 December 2026)
+
+- The app calls by itself: morning, before each finish-by time, the evening before an appointment and shortly before it, evening, falling behind, urgent. Everything is written in the same transaction as the plan and checked again before it is sent.
+- New pages: `/morning`, `/evening` (nothing changes before "Good night") and `/calls`, the call board with the bells (`packages/ui/stage/wall.js`, `bells.js`). The words beside real things are measured in `apps/web/src/board.ts`, also for Why today.
+- Buttons in the message: Done with undo, Need more time, and the offer when something was finished early.
+- Settings has "When I may call you": times, kinds, quiet at night, tone. It is one column, `users.calls` (migration 0007).
+- Not proved: real push with the app closed, the buttons on a real phone, real days.
 
 ### Slice 4.14, Why today (30 December 2026)
 

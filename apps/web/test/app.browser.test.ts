@@ -393,6 +393,52 @@ it('the usual day: a later bedtime, a class every week, and both are still there
   await context.close();
 });
 
+it('the rhythm of a day: morning, a message with buttons, the call board, and good night', async () => {
+  const { page, complaints, context } = await open({ effects: 'off', timezoneId: morning() });
+  await context.grantPermissions(['notifications'], { origin: URL_ });
+  await signIn(page);
+  for (const name of ['Polish the shoes', 'Oil the bicycle']) { await throwIn(page); await page.getByLabel('What is it called?').fill(name); await page.getByRole('button', { name: 'Put it in my plan' }).click(); await line(page, new RegExp(`^${name} is today`)); }
+  await page.getByRole('button', { name: /^The day in one glance/ }).click();
+  await page.getByRole('heading', { name: 'Good morning' }).waitFor();
+  await page.getByRole('button', { name: /^Polish the shoes/ }).waitFor();
+  await healthy(page);
+  await page.getByRole('button', { name: 'Looks good' }).click();
+
+  // the message rings, and Done is answered in the message itself
+  await worker(context, page);
+  const id = await page.evaluate(async () => { const p = await (await fetch('/v1/plan')).json() as { items: { id: string; title: string }[]; entries: { id: string; itemId: string }[] }; return p.entries.find((e) => e.itemId === p.items.find((i) => i.title === 'Polish the shoes')!.id)!.id; });
+  const phone = context.serviceWorkers()[0]!;
+  await phone.evaluate((entryId) => { dispatchEvent(new (globalThis as unknown as { PushEvent: new (t: string, o: object) => Event }).PushEvent('push', { data: JSON.stringify({ title: 'Polish the shoes', body: 'It should be done now.', tag: `entry:${entryId}`, url: '/today', entryId }) })); }, id);
+  await line(page, 'Polish the shoes. It should be done now.');
+  const tap = (action: string) => phone.evaluate(async (action) => {
+    const sw = globalThis as unknown as { registration: ServiceWorkerRegistration; NotificationEvent: new (t: string, o: object) => Event }, all = await sw.registration.getNotifications();
+    dispatchEvent(new sw.NotificationEvent('notificationclick', { notification: all.at(-1), action }));
+  }, action), shown = (title: string) => expect.poll(() => phone.evaluate(async () => (await (globalThis as unknown as { registration: ServiceWorkerRegistration }).registration.getNotifications()).map((n) => n.title)), { timeout: 8000 }).toContain(title);
+  await shown('Polish the shoes'); await tap('done'); await shown('Polish the shoes is done.');
+  await page.getByRole('button', { name: /light.* already off/ }).waitFor(); // the open page knows it too
+
+  await more(page, 'Notifications');
+  await page.getByRole('heading', { name: /Nothing new|new message/ }).waitFor();
+  await healthy(page);
+  await more(page, 'Settings');
+  await page.getByRole('button', { name: /^How I talk to you/ }).click(); await page.getByRole('button', { name: /^Gentle/ }).click();
+  await line(page, 'I talk gently now.');
+  await page.getByRole('switch', { name: /^Before each finish-by time/ }).click(); await line(page, 'Before each finish-by time: I stay silent.');
+  await healthy(page);
+
+  await page.goto(`${URL_}/evening`);
+  await page.getByRole('heading', { name: 'How was today?' }).waitFor();
+  await page.getByText(/You call it a day at/).waitFor();
+  await healthy(page);
+  await page.getByRole('button', { name: 'Good night' }).click();
+  await page.getByRole('heading', { name: 'Good night' }).waitFor();
+  await page.getByRole('button', { name: 'The day goes on' }).click();
+  await page.getByRole('button', { name: 'Yes, do it' }).click();
+  await line(page, /Your usual time counts again today/);
+  expect(complaints).toEqual([]);
+  await context.close();
+});
+
 // the last one, because it switches the server off
 it('opens without a connection and says so', async () => {
   const { page, context } = await open();

@@ -1,4 +1,4 @@
-import { addDays, clock, dayWords, type Entry, type Item, KINDS as FIRM, longDay, mins, names, type NewItem, type Op, type Plan, SCENES, type Scene, wall } from '@app/domain';
+import { addDays, clock, dayWords, type Entry, type Item, KINDS as FIRM, longDay, mins, names, type NewItem, nextDay, type Op, type Plan, SCENES, type Scene, USUAL, usual, wall } from '@app/domain';
 import { Button, Field, Page, Picks, Row, Sheet, Steps, type Swipe } from '@app/ui';
 import type { Day } from '@app/ui/stage';
 import { type FormEvent, type ReactNode, type Ref, useState } from 'react';
@@ -49,10 +49,12 @@ export function Today({ plan, tz, now, steps, limitRef, onHole, say, send, onOpe
 
   // The one thing to know right now. The first that is true wins: too full, falling behind, a deadline at risk.
   const less = plan.changes.find(({ change: c }) => c.kind === 'less' && c.percent < 50 && c.from <= day && day <= c.to), made = plan.changes.reduce((s, { change: c }) => s + (c.kind === 'longer' && c.day === day ? c.minutes : 0), 0), tight = plan.items.filter((i) => i.type === 'work' && i.left && i.risk === 2).sort((a, b) => a.day.localeCompare(b.day))[0];
+  const night = plan.changes.find(({ change: c }) => c.kind === 'over' && c.day === day), minute = now < 240 ? now + 1440 : now, evening = !night && today.length > 0 && minute >= usual(plan.routine ?? USUAL, day).sleep - Math.max(120, plan.calls.evening);
   const risk = tight && <><span className="alarm">{tight.title} is at risk.</span> It is {due(tight, day, tz)}, and there is almost no room to spare.</>, look2 = tight && <Button onClick={() => onOpen(tight.id)}>Look at it</Button>, both = minutes(extra);
   const [title, words, act]: [ReactNode, ReactNode, ReactNode?] = !plan.items.length ? ['An empty building', 'Throw something in: a task, an appointment, a day to remember. I find the time for it.', <Button key="x" look="main" onClick={onThrow}>Throw something in</Button>]
     : none.length ? [<span key="x" className="alarm">{mins(none.reduce((s, o) => s + o.minutes, 0))} found no room</span>, `${names(none.map((o) => o.i.title))} ${none.length > 1 ? 'have' : 'has'} too little time before the end.`,
       <Button key="x" look="main" onClick={() => go('/today/full')}>See options</Button>]
+    : night ? ['The day is over', nextDay(plan, tz), <Button key="x" look="other" onClick={() => change({ op: 'day.back', id: night.id })}>The day goes on</Button>]
     : lead && over(lead) ? ['You are falling behind', `${name(lead)} should have been done by ${time(lead.by!, tz)}.`, <Button key="x" look="other" onClick={onLife}>Something changed?</Button>]
     : less ? ['You have less time today', open.length ? `Only ${names([...new Set(open.map(name))])} could not wait.` : 'Everything could wait. Take care.', <Button key="x" look="other" onClick={() => change({ op: 'day.back', id: less.id })}>I have time again</Button>]
     : lead ? [`${mins(minutes(open))} of work left`, risk ?? `${made ? `You made today ${mins(made)} longer. ` : ''}${free > 0 ? `${mins(free)} ${free === 1 ? 'is' : 'are'} free${both ? `, ${mins(both)} of it for ${names(extra.map(name))}` : ''}.` : 'The day is full to the line.'}`, risk && look2]
@@ -80,6 +82,8 @@ export function Today({ plan, tz, now, steps, limitRef, onHole, say, send, onOpe
           {off.length > 0 && group('done', `${off.length === 1 ? '1 light' : `${off.length} lights`} already off`)}
           {shown.done && off.map(row)}
           {(past.length > 0 || tomorrow) && <li className="line small">{past.length > 0 && `${names(past.map((i) => i.title))} ${past.length > 1 ? 'are' : 'is'} over. `}{tomorrow && `Tomorrow: ${tomorrow.title}${tomorrow.at ? `, ${span(tomorrow, tz)}` : ''}.`}</li>}
+          {evening && <Row name="Close the day" note="How far you got, and where the rest goes" tone="lamp" onOpen={() => go('/evening')} />}
+          {now >= 240 && now < 720 && today.length > 0 && <Row name="The day in one glance" note="In the order of the clock" onOpen={() => go('/morning')} />}
           {total > 0 && <Row name="How today adds up" note={`${mins(total)} planned. Your limit is ${mins(plan.capacity)}.`} onOpen={() => add(true)} />}
           {plan.items.some((i) => i.type === 'work') && <Row name="Why these?" note="The reason for each one, and why the others wait" onOpen={() => go('/why')} />}
           {plan.items.length > 0 && <Row name="Something changed?" note={plan.changes.length ? 'I plan around it' : 'Less time, away, or a longer day'} {...(plan.changes.length && { tone: 'lamp' as const })} onOpen={onLife} />}

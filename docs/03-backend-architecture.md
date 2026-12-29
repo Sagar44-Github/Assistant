@@ -712,6 +712,16 @@ If the worker was down, the job processes every missed day in order, so debts an
 
 ## 14. Notification subsystem
 
+**As built in Phase 5.** This wins over the tables below where they differ.
+
+- No pg-boss and no `notifications.rebuild` job. `remind` (`packages/core/src/reminders.ts`) runs in the same transaction as every change and at the change of the day. It writes the messages of **today** only, up to the end of the day.
+- The choices of the user are one column, `users.calls` (which kinds, tone, quiet at night, times), changed with the operation `calls.set`. There is no table `user_settings`.
+- `event_reminder` comes the evening before, and `lead` minutes before a one-time appointment with a time. Weekly classes get none.
+- New kind `late`: at most one a day, when a message went out more than 5 minutes late.
+- `GET /v1/notifications` lists the last week and says how many came on time, `POST /v1/notifications/read` marks one or all as seen.
+- The buttons of a message do not have their own endpoint. The service worker sends the same change set as the app (`entry.done`, `entry.move`) or `/v1/undo`. "Need more time" opens the thing, because the chat comes in Phase 7.
+- Good night is a day change of the kind `over`. After it, only what is urgent is sent.
+
 ### 14.1 What gets scheduled
 
 | Kind | `scheduled_for` | Dedupe key | TTL | Urgency |

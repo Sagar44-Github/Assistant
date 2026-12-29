@@ -36,8 +36,10 @@ export type Sill = { days: [SillDay, SillDay]; side: 0 | 1; minute: number; quic
 export type Street = { from: string; /** The chosen one, 0 to 6 */ sel: number; days: { /** The brass line, in minutes */ cap: number; event: boolean; tasks: { id: string; min: number; scene: string }[] }[] };
 /** The key board. One hook for each thing, exactly beside its words, in pixels from the top of what scrolls. `out`: the key is gone, its room has light. */
 export type Keys = { rows: { id: string; x: number; y: number; tag: string; out: boolean }[]; box: { x: number; w: number; h: number }; /** How far the words are scrolled */ read(): number };
+/** The call board. One small window for each message, beside its words. `on`: its flag has fallen, nobody looked at it yet. */
+export type Bells = { rows: { id: string; x: number; y: number; kind: 'brief' | 'check' | 'event' | 'deadline'; on: boolean }[]; box: Keys['box']; read(): number };
 /** A place that is not the building itself. */
-export type Visit = ({ at: 'routine' } & Sill) | ({ at: 'week' } & Street) | ({ at: 'why' } & Keys);
+export type Visit = ({ at: 'routine' } & Sill) | ({ at: 'week' } & Street) | ({ at: 'why' } & Keys) | ({ at: 'calls' } & Bells);
 export type Building = {
   /** The day changed. On the first call the building is put up, floor by floor. */
   show(day: Day): Promise<void>;

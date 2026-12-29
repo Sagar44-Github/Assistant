@@ -1,4 +1,4 @@
-import { Changed, Device, Health, Me, type NewDevice, type Op, Plan, Proposal, Problem, TestReminder } from '@app/domain';
+import { CallList, Changed, Device, Health, Me, type NewDevice, type Op, Plan, Proposal, Problem, TestReminder } from '@app/domain';
 import { z } from 'zod';
 
 /** `code` is one of the codes in @app/domain, or OFFLINE when nobody answered. */
@@ -31,6 +31,9 @@ export const api = {
   devices: async () => z.array(Device).parse(await call('GET', '/devices')),
   addDevice: async (d: NewDevice) => Device.parse(await call('POST', '/devices', d)),
   removeDevice: (id: string) => call('DELETE', `/devices/${id}`),
+  /** What the app said in the last week */
+  calls: async () => CallList.parse(await call('GET', '/notifications')),
+  seen: (id?: string) => call('POST', '/notifications/read', { ...(id && { id }) }),
   lastTest: async () => TestReminder.nullable().parse(await call('GET', '/notifications/test')),
   test: async (inSeconds: number) => TestReminder.parse(await call('POST', '/notifications/test', { inSeconds })),
   signOut: () => call('POST', '/auth/logout'),

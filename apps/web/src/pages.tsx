@@ -1,10 +1,12 @@
-import type { Device, Health, Me, TestReminder } from '@app/domain';
+import type { Device, Health, Me, Plan, TestReminder } from '@app/domain';
 import { Button, type Hole, Page, Row, Sheet } from '@app/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { ApiError, api } from './api.ts';
 import { type Effects, go, install, useInstalled, useOnline } from './device.ts';
+import type { Send } from './changes.ts';
 import { type Calls, callMe, calls, stayQuiet } from './push.ts';
+import { useCallList, useCallRows } from './rhythm.tsx';
 
 export type Say = (text: string, action?: readonly [string, () => void]) => void;
 export type Common = { onHole(hole: Hole): void; say: Say };
@@ -84,13 +86,14 @@ function test(t: TestReminder | null | undefined): [string, 'alarm'?] {
   return [{ TOO_OLD: 'The last one came too late, so I did not send it.', NO_DEVICE: 'No phone is registered. Switch messages on first.', REFUSED: 'The phone does not take my messages any more. Switch them off and on again.' }[t.error ?? ''] ?? 'The last one did not get out.', 'alarm'];
 }
 
-export function Settings({ me, effects, onEffects, onSignedOut, say, onHole }: Common & { me: Me; effects: Effects; onEffects(v: Effects): void; onSignedOut(): void }) {
+export function Settings({ me, plan, send: save, effects, onEffects, onSignedOut, say, onHole }: Common & { me: Me; plan: Plan | undefined; send: Send; effects: Effects; onEffects(v: Effects): void; onSignedOut(): void }) {
   const [open, ask] = useState<'effects' | 'out' | 'clock' | 'copy' | null>(null), { devices, state } = useCalls(), turn = useSwitchCalls(me, devices, state, say), q = useQueryClient();
   const health = useQuery({ queryKey: ['health'], queryFn: api.health }), h: Health | undefined = health.data;
   // asks again only while a test is on its way: every question costs a little of the free traffic
   const last = useQuery({ queryKey: ['test'], queryFn: api.lastTest, refetchInterval: (r) => (['pending', 'sending'].includes(r.state.data?.status ?? '') ? 10_000 : false) });
   const send = useMutation({ mutationFn: () => api.test(60), onSuccess: (t) => { q.setQueryData(['test'], t); say('It comes in one minute. Close the app and switch the screen off.'); }, onError: (e) => say(said(e)) });
   const out = useMutation({ mutationFn: async () => { await stayQuiet(devices).catch(() => {}); await api.signOut(); }, onSuccess: onSignedOut, onError: (e) => { ask(null); say(said(e)); } });
+  const { rows, sheet } = useCallRows(plan, save, say), week = useCallList().data;
   const [words, tone] = test(last.data), late = !!h && old(h.lastTick, 3), stale = !!h?.lastBackup && old(h.lastBackup, 2 * 1440), close = () => ask(null), part = (s: string): ReactNode => <li className="part"><h2>{s}</h2></li>;
   return (
     <Page look="words" onHole={onHole} head={<><h1>Settings</h1><p className="small">{late || stale ? <span className="alarm">Something needs a look.</span> : h ? 'All lamps are fine.' : health.isError ? said(health.error) : 'One moment'}</p><Offline /></>}>
@@ -100,13 +103,16 @@ export function Settings({ me, effects, onEffects, onSignedOut, say, onHole }: C
         {part('When I may call you')}
         <Row name="Messages on this phone" note={state ? CALLS[state] : 'One moment'} on={state === 'on'} disabled={!state || turn.isPending} onOpen={() => turn.mutate()} />
         <Row name="Send me a test" note={words} {...(tone && { tone })} disabled={send.isPending || state !== 'on'} onOpen={() => send.mutate()} />
+        {rows}
         {part('Is everything all right?')}
+        <Row name="Messages of the last week" note={week ? (week.sent ? `${week.onTime} of ${week.sent} came on time` : 'None yet') : 'I do not know'} {...(!!week && week.onTime < week.sent * 0.9 && { tone: 'alarm' as const })} onOpen={() => go('/calls')} />
         <Row name="Clock of the building" note={h ? `Ran ${ago(h.lastTick, 'never')}` : 'I do not know'} {...(late && { tone: 'alarm' as const })} onOpen={() => ask('clock')} />
         <Row name="Last copy of everything" note={h ? ago(h.lastBackup, 'None yet') : 'I do not know'} {...(stale && { tone: 'alarm' as const })} onOpen={() => ask('copy')} />
         {part('You')}
         <Row name="Getting started" note="Three steps" onOpen={() => go('/start')} />
         <Row name="Sign out" note={me.email} onOpen={() => ask('out')} />
       </ul>
+      {sheet}
       <Sheet title="Effects" open={open === 'effects'} onClose={close}><Choose list={EFFECTS} chosen={effects} onChoose={(v) => { onEffects(v); close(); say(`Effects: ${EFFECTS.find((e) => e[0] === v)![1].toLowerCase()}.`); }} /><Button onClick={close}>Cancel</Button></Sheet>
       <Sheet title="The clock" open={open === 'clock'} onClose={close}><p>Once a minute something looks at your day and rings the bell in time. {late ? 'It has not run for a while, so reminders can come late.' : `It ran ${ago(h?.lastTick, 'never')}.`}</p><Button data-first="" onClick={close}>Good</Button></Sheet>
       <Sheet title="The copy" open={open === 'copy'} onClose={close}><p>Every night a full copy is made, locked with your password, and kept for 14 days. {h?.lastBackup ? `The last one was made ${ago(h.lastBackup, '')}.${stale ? ' That is too long ago. Look at “Backup” on GitHub.' : ''}` : 'There is none yet.'}</p><Button data-first="" onClick={close}>Good</Button></Sheet>

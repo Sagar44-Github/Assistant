@@ -211,6 +211,7 @@ main:focus-visible { outline: 0; }
 .keys li { display: grid; align-content: start; justify-items: start; min-height: 132px; padding: 6px var(--pad) 18px 126px; }
 .keys :is(h2, .empty) { padding: 26px var(--pad) 12px 126px; }
 .keys > .button { margin-inline-start: 126px; }
+.keys > .actions { padding: 8px var(--pad) 10px 126px; }
 .keys .name { min-height: var(--touch); text-align: start; }
 .keys b { font: var(--text-row); }
 .keys p { max-width: 38ch; font: var(--text-small); text-wrap: pretty; }
@@ -252,7 +253,7 @@ main:focus-visible { outline: 0; }
 [data-effects=off] .page.scene .foot { max-height: none; mask-image: none; }
 [data-effects=off] :is(.head, .below, .foot) { max-width: 680px; margin: 0 auto; max-height: none; overflow: visible; }
 [data-effects=off] .page.board .foot { mask-image: none; }
-[data-effects=off] .keys :is(li, h2, .empty), [data-effects=off] .keys > .button { padding-inline-start: var(--pad); margin-inline-start: 0; min-height: 0; }
+[data-effects=off] .keys :is(li, h2, .empty), [data-effects=off] .keys > :is(.button, .actions) { padding-inline-start: var(--pad); margin-inline-start: 0; min-height: 0; }
 [data-effects=off] .bar { width: 100%; }
 [data-effects=off] .toast { left: 50%; bottom: calc(var(--nav) + 10px); }
 :is([data-effects=light], [data-effects=off]) :is(.sheet, .toast, .more) { transition: opacity var(--ms-tick); }

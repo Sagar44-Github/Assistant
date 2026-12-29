@@ -2,8 +2,9 @@ import { type Op, addDays, dayWords, decided, type Item, mins, type Plan, whyNot
 import { Button, Page } from '@app/ui';
 import type { Visit } from '@app/ui/stage';
 import { useQuery } from '@tanstack/react-query';
-import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, useRef, useState } from 'react';
 import { api } from './api.ts';
+import { useBoard } from './board.ts';
 import type { Agree } from './changes.ts';
 import { back, go } from './device.ts';
 import { type Common, Offline, said } from './pages.tsx';
@@ -24,15 +25,7 @@ export function Why({ plan, agree, onOpen, onVisit, onHole, say }: Props) {
 
   // The hooks hang exactly beside their words. When a line grows or goes, they are measured again.
   const hooks = [...chosen.map((i) => i.id), '', ...list.map((i) => i.id + tag(i))].join();
-  useEffect(() => {
-    const foot = board.current!.parentElement!, hang = () => {
-      const o = foot.getBoundingClientRect(), wide = innerWidth >= 600;
-      onVisit({ at: 'why', read: () => foot.scrollTop, box: { x: wide ? o.left : 0, w: wide ? o.width : innerWidth, h: foot.scrollHeight + o.top }, rows: [...foot.querySelectorAll<HTMLElement>('[data-key]')].map((li) => { const r = li.getBoundingClientRect(); return { id: li.dataset['key']!, x: r.left + 66, y: r.top + foot.scrollTop + 30, tag: li.dataset['tag'] ?? '', out: !li.dataset['tag'] }; }) });
-    }, watch = new ResizeObserver(hang);
-    watch.observe(board.current!); watch.observe(foot);
-    return () => watch.disconnect();
-  }, [hooks, onVisit]);
-  useEffect(() => () => onVisit(null), [onVisit]);
+  useBoard(board, hooks, onVisit, (rows, rest) => ({ at: 'why', ...rest, rows: rows.map(({ data, ...r }) => ({ ...r, tag: data['tag'] ?? '', out: !data['tag'] })) }));
 
   const wished = wish ? next(plan.items.find((i) => i.id === wish) ?? work[0]!) : undefined, ops: Op[] = wished ? [{ op: 'entry.move', id: wished.id, day }] : [];
   const price = useQuery({ queryKey: ['dry', plan.seq, ops], queryFn: () => api.dry(ops), enabled: ops.length > 0, retry: false, staleTime: Infinity }), lost = (price.data?.left ?? 0) - plan.overflow.reduce((s, o) => s + o.minutes, 0);
