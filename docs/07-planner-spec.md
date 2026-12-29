@@ -112,6 +112,8 @@ loadCap  = floor5(free * loadFactor) + stretch
 hardCap  = floor5(free) + stretch
 ```
 
+A limit the user has set for that day of the week (`DayInput.limit`) can only make a day smaller, never bigger than what really fits.
+
 An event's penalty is its `penalty`, or `defaultEventPenalty` if none is given. Stretch adds fully to both caps. `used(day)` is the sum of minutes already placed.
 
 ### 3.2 Windows and personal finish day

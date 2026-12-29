@@ -224,6 +224,43 @@ main:focus-visible { outline: 0; }
 .keys .decided b { font: inherit; }
 .price { display: grid; gap: 8px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
 
+/* ---------- the left luggage, the fuse box, the letter board, the windows of a month ---------- */
+.cases li { min-height: 156px; padding: 26px var(--pad) 26px 136px; transition: opacity var(--ms-leave); }
+.cases .gone { opacity: 0; }
+.keys > .put { margin: 12px 0 0 136px; }
+.keys > .put:only-child { margin-inline-start: var(--pad); }
+.fuses li { min-height: 0; padding: 0; border: 0; justify-items: stretch; }
+.fuses .name { min-height: 70px; padding: 9px var(--pad) 9px 104px; }
+.fuses .list .part { padding: 26px var(--pad) 8px 104px; }
+.fuses .part h2 { padding: 0; }
+.limits li { display: grid; grid-template-columns: minmax(0, 1fr) var(--touch) 5.4em var(--touch); align-items: center; gap: 4px; border-top: 1px solid var(--line); }
+.limits b { text-align: center; font-weight: var(--weight-normal); }
+.rank { padding: 74px var(--pad) 0; }
+.rank ol { list-style: none; padding: 0; }
+.rank li { min-height: var(--row); display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; position: relative; touch-action: none; cursor: grab; }
+.rank .moving li { transition: transform 180ms var(--out); }
+.rank .moving .up { z-index: 2; transition: none; cursor: grabbing; }
+.rank :is(b, .no) { font: 400 var(--text-part); line-height: 1.2; white-space: nowrap; }
+.rank .no { padding-inline-start: 8px; }
+.rank b { display: block; overflow: hidden; text-overflow: ellipsis; }
+.rank li button { min-height: var(--row); padding-inline-start: 4px; cursor: inherit; overflow: hidden; }
+.rank li button:active { opacity: 1; }
+.rank .told { margin-top: 46px; }
+/* the letters on the felt are the words now */
+.picture.ready[data-at=prio] + div .rank li :is(b, .no) { color: transparent; }
+.flip { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 20px; }
+.head .flip .button { margin: 0; }
+.hole:has(> .wins) { position: relative; }
+.page:has(.wins) .foot { max-height: 36dvh; }
+.wins { position: absolute; inset: 0 14px 8px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; max-width: 620px; margin: 0 auto; }
+.wins > span { text-align: center; font: var(--text-note); color: var(--soft); text-shadow: 0 0 4px #000; }
+.wins button { display: grid; align-items: end; padding: 0 0 2px 6px; min-width: 0; text-shadow: 0 0 5px #000, 0 0 2px #000, 0 1px 1px #000; }
+.wins b { font: var(--text-small); font-weight: var(--weight-strong); }
+.wins :disabled { opacity: 1; color: var(--soft); }
+.wins .now b { color: var(--lamp); }
+.wins .over b { color: var(--alarm); }
+.wins [aria-pressed=true] { outline: 2px solid var(--lamp); outline-offset: 1px; }
+
 /* ---------- wide: the words in one column, the picture beside it ---------- */
 @media (min-width: 600px) {
   .page { grid-template: auto minmax(0, 1fr) / var(--column) minmax(0, 1fr); bottom: 0; }
@@ -238,6 +275,9 @@ main:focus-visible { outline: 0; }
   .page:has(> .below) .hole { margin-bottom: 76px; }
   .page:is(.words, .board) .foot { grid-area: 1 / 2 / -1 / 3; align-self: stretch; max-height: none; margin: 0; padding-top: 22px; }
   .page.words .foot { max-width: 680px; }
+  .page:has(.wins) .foot { max-height: calc(100% - var(--nav)); }
+  .wins { inset: 20px 24px 20px; }
+  .rank { max-width: 620px; padding: 84px 36px 0; }
   .keys .decided li { grid-template-columns: 7.4em 56px minmax(0, 1fr); }
   .decided span { grid-column: auto; }
   .bar { width: var(--column); right: auto; }
@@ -254,8 +294,14 @@ main:focus-visible { outline: 0; }
 [data-effects=off] :is(.head, .below, .foot) { max-width: 680px; margin: 0 auto; max-height: none; overflow: visible; }
 [data-effects=off] .page.board .foot { mask-image: none; }
 [data-effects=off] .keys :is(li, h2, .empty), [data-effects=off] .keys > :is(.button, .actions) { padding-inline-start: var(--pad); margin-inline-start: 0; min-height: 0; }
+[data-effects=off] .fuses .name { padding-inline: 0; min-height: var(--row); }
+[data-effects=off] .rank { padding-block-start: 0; }
+[data-effects=off] .fuses .part h2 { padding: 0; }
+[data-effects=off] .hole:has(> .wins) { display: block; height: 360px; max-width: 680px; margin: 0 auto; }
+[data-effects=off] .wins button { background: color-mix(in srgb, var(--lamp) calc(var(--load) * 60%), var(--line)); }
 [data-effects=off] .bar { width: 100%; }
 [data-effects=off] .toast { left: 50%; bottom: calc(var(--nav) + 10px); }
 :is([data-effects=light], [data-effects=off]) :is(.sheet, .toast, .more) { transition: opacity var(--ms-tick); }
+:is([data-effects=light], [data-effects=off]) .rank .moving li { transition: none; }
 :is([data-effects=light], [data-effects=off]) .toast { transform: translate(-50%, 0); }
 @starting-style { :is([data-effects=light], [data-effects=off]) .sheet[open] { transform: none; } }

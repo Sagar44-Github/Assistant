@@ -4,7 +4,7 @@ import type { Visit } from '@app/ui/stage';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { api } from './api.ts';
-import { useBoard } from './board.ts';
+import { fuse, useBoard } from './board.ts';
 import type { Agree, Send } from './changes.ts';
 import { back, go } from './device.ts';
 import { Choose, type Common, hello, Offline, said } from './pages.tsx';
@@ -86,17 +86,17 @@ export function useCallRows(plan: Plan | undefined, send: Send, say: Common['say
   if (!plan) return { rows: null, sheet: null };
   const c = plan.calls, { wake, sleep } = usual(plan.routine ?? USUAL, plan.day), off = (k: CallKind) => c.off.includes(k);
   const set = (now: Partial<Calls>) => { close(); void send({ op: 'calls.set', calls: { ...c, ...now } }).catch((e) => say(said(e))); }, turn = (k: CallKind, on: boolean) => (on ? c.off.filter((x) => x !== k) : [...new Set([...c.off, k])]);
-  const flip = (k: CallKind, yes: string) => <Row key={k} name={CALLS[k]} note={off(k) ? 'Off' : yes} on={!off(k)} onOpen={() => set({ off: turn(k, off(k)) })} />;
+  const flip = (k: CallKind, yes: string) => <Row key={k} mark={fuse(k, 'switch', !off(k))} name={CALLS[k]} note={off(k) ? 'Off' : yes} on={!off(k)} onOpen={() => set({ off: turn(k, off(k)) })} />;
   const pick = (k: 'morning' | 'evening' | 'event', field: 'morning' | 'evening' | 'lead', list: [number, string, string][]) => <><Choose list={[...list.map(([v, a, b]): [string, string, string] => [String(v), a, b]), ['off', 'Never', 'I stay silent']]} chosen={off(k) ? 'off' : String(c[field])} onChoose={(v) => set(v === 'off' ? { off: turn(k, false) } : { off: turn(k, true), [field]: +v })} /><Button onClick={close}>Cancel</Button></>;
   return {
     rows: <>
-      <Row name={CALLS.morning} note={off('morning') ? 'Off' : clock(wake + c.morning)} onOpen={() => ask('morning')} />
-      <Row name={CALLS.evening} note={off('evening') ? 'Off' : clock(sleep - c.evening)} onOpen={() => ask('evening')} />
-      <Row name={CALLS.event} note={off('event') ? 'Off' : c.lead ? `The evening before, and ${mins(c.lead)} before` : 'Only the evening before'} onOpen={() => ask('event')} />
+      <Row mark={fuse('morning', 'dial', off('morning') ? 5 : [0, 15, 30, 60, 120].indexOf(c.morning), { n: 6 })} name={CALLS.morning} note={off('morning') ? 'Off' : clock(wake + c.morning)} onOpen={() => ask('morning')} />
+      <Row mark={fuse('evening', 'dial', off('evening') ? 4 : [60, 90, 120, 180].indexOf(c.evening), { n: 5 })} name={CALLS.evening} note={off('evening') ? 'Off' : clock(sleep - c.evening)} onOpen={() => ask('evening')} />
+      <Row mark={fuse('event', 'dial', off('event') ? 5 : [0, 15, 30, 60, 120].indexOf(c.lead), { n: 6 })} name={CALLS.event} note={off('event') ? 'Off' : c.lead ? `The evening before, and ${mins(c.lead)} before` : 'Only the evening before'} onOpen={() => ask('event')} />
       {flip('finish', 'I tell you in time')}
       {flip('behind', 'I tell you, with what it means')}
-      <Row name="Quiet while I sleep" note={c.quiet ? 'Only what is urgent comes' : 'Everything comes'} on={c.quiet} onOpen={() => set({ quiet: !c.quiet })} />
-      <Row name="How I talk to you" note={TONES[c.tone]} onOpen={() => ask('tone')} />
+      <Row mark={fuse('quiet', 'switch', c.quiet)} name="Quiet while I sleep" note={c.quiet ? 'Only what is urgent comes' : 'Everything comes'} on={c.quiet} onOpen={() => set({ quiet: !c.quiet })} />
+      <Row mark={fuse('tone', 'dial', ['gentle', 'normal', 'firm'].indexOf(c.tone), { n: 3 })} name="How I talk to you" note={TONES[c.tone]} onOpen={() => ask('tone')} />
     </>,
     sheet: <>
       <Sheet title={CALLS.morning} open={asks === 'morning'} onClose={close}>{pick('morning', 'morning', [0, 15, 30, 60, 120].map((m) => [m, clock(wake + m), m ? `${mins(m)} after you wake up` : 'When you wake up']))}</Sheet>

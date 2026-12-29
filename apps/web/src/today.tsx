@@ -50,7 +50,7 @@ export function Today({ plan, tz, now, steps, limitRef, onHole, say, send, onOpe
   // The one thing to know right now. The first that is true wins: too full, falling behind, a deadline at risk.
   const less = plan.changes.find(({ change: c }) => c.kind === 'less' && c.percent < 50 && c.from <= day && day <= c.to), made = plan.changes.reduce((s, { change: c }) => s + (c.kind === 'longer' && c.day === day ? c.minutes : 0), 0), tight = plan.items.filter((i) => i.type === 'work' && i.left && i.risk === 2).sort((a, b) => a.day.localeCompare(b.day))[0];
   const night = plan.changes.find(({ change: c }) => c.kind === 'over' && c.day === day), minute = now < 240 ? now + 1440 : now, evening = !night && today.length > 0 && minute >= usual(plan.routine ?? USUAL, day).sleep - Math.max(120, plan.calls.evening);
-  const risk = tight && <><span className="alarm">{tight.title} is at risk.</span> It is {due(tight, day, tz)}, and there is almost no room to spare.</>, look2 = tight && <Button onClick={() => onOpen(tight.id)}>Look at it</Button>, both = minutes(extra);
+  const risk = tight && <><span className="alarm">{tight.title} is at risk.</span> It is {due(tight, day, tz)}, and there is almost no room to spare.</>, look2 = tight && <Button onClick={() => onOpen(tight.id)}>Look at it</Button>, both = minutes(extra), idle = plan.items.filter((i) => i.type === 'later').length;
   const [title, words, act]: [ReactNode, ReactNode, ReactNode?] = !plan.items.length ? ['An empty building', 'Throw something in: a task, an appointment, a day to remember. I find the time for it.', <Button key="x" look="main" onClick={onThrow}>Throw something in</Button>]
     : none.length ? [<span key="x" className="alarm">{mins(none.reduce((s, o) => s + o.minutes, 0))} found no room</span>, `${names(none.map((o) => o.i.title))} ${none.length > 1 ? 'have' : 'has'} too little time before the end.`,
       <Button key="x" look="main" onClick={() => go('/today/full')}>See options</Button>]
@@ -89,6 +89,7 @@ export function Today({ plan, tz, now, steps, limitRef, onHole, say, send, onOpe
           {plan.items.length > 0 && <Row name="Something changed?" note={plan.changes.length ? 'I plan around it' : 'Less time, away, or a longer day'} {...(plan.changes.length && { tone: 'lamp' as const })} onOpen={onLife} />}
           {!plan.routine && <Row name="Your usual day" note="Tell me when you sleep and eat, and your classes" tone="lamp" onOpen={() => go('/routine')} />}
           {steps.length < 3 && <Row name="Getting started" note={`${steps.length} of 3 floors have light`} tone="lamp" onOpen={() => go('/start')} />}
+          {idle > 0 && <Row name="No date yet" note={`${idle === 1 ? '1 thing waits' : `${idle} things wait`} for a time`} onOpen={() => go('/later')} />}
           {later.length > 0 && group('later', `${things(later.length)} on other days`)}
           {shown.later && later.map(({ i, day: on }) => <Row key={i.id} name={i.title} note={i.type === 'work' ? `${mins(i.left!)}${on === i.day ? '' : `, begins ${dayWords(on, day)}`}, ${due(i, day, tz)}` : [cap(dayWords(on, day)), span(i, tz)].filter(Boolean).join(', ')} onOpen={() => onOpen(i.id)} />)}
         </ul>
@@ -105,44 +106,45 @@ export function Today({ plan, tz, now, steps, limitRef, onHole, say, send, onOpe
 
 // ---------- throw something in, by hand ----------
 export const LONG = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480, 600, 900, 1200, 1800, 2400];
-const GUESS = 60; // shortcut: the same guess for everything, until the AI reads what it is about (Phase 5)
-const KINDS = [['do', 'Something to do'], ['day', 'Something that happens'], ['goal', 'A goal']] as const;
+export const GUESS = 60; // shortcut: the same guess for everything, until the AI reads what it is about (Phase 5)
+const KINDS = [['do', 'Something to do'], ['day', 'Something that happens'], ['goal', 'A goal'], ['later', 'No date yet']] as const;
 export const FIRMNESS: Record<(typeof FIRM)[number], string> = { deadline: 'It must be done by then', exam: 'It is an exam: I learn for it', task: 'It may wait a few days' };
 /** Something new, something new that comes every week, or the thing that is corrected. */
-export type Slip = 'new' | 'weekly' | Item;
+export type Slip = 'new' | 'weekly' | 'later' | Item;
 const WEEK = [[1, 'Mo', 'Monday'], [2, 'Tu', 'Tuesday'], [3, 'We', 'Wednesday'], [4, 'Th', 'Thursday'], [5, 'Fr', 'Friday'], [6, 'Sa', 'Saturday'], [0, 'Su', 'Sunday']] as const;
 export const WeekDays = ({ days }: { days: number[] }) => <fieldset className="picks week"><legend className="unseen">On which days</legend>{WEEK.map(([d, short, long]) => <label key={d}><input type="checkbox" className="unseen" name="on" value={d} aria-label={long} defaultChecked={days.includes(d)} /><span aria-hidden="true">{short}</span></label>)}</fieldset>;
-export function ThrowIn({ slip, ...rest }: { slip: Slip | null; day: string; tz: string; send: Send; onClose(): void }) {
+export function ThrowIn({ slip, ...rest }: { slip: Slip | null; areas: string[]; day: string; tz: string; send: Send; onClose(): void }) {
   const was = slip && typeof slip === 'object' ? slip : undefined;
-  return <Sheet title={was ? 'Change it' : slip === 'weekly' ? 'Every week' : 'Throw something in'} open={!!slip} onClose={rest.onClose}><Paper {...rest} weekly={slip === 'weekly'} {...(was && { was })} /></Sheet>;
+  return <Sheet title={was ? 'Change it' : slip === 'weekly' ? 'Every week' : slip === 'later' ? 'What should wait here?' : 'Throw something in'} open={!!slip} onClose={rest.onClose}><Paper {...rest} weekly={slip === 'weekly'} waits={slip === 'later'} {...(was && { was })} /></Sheet>;
 }
-function Paper({ was, weekly, day, tz, send, onClose }: { was?: Item; weekly: boolean; day: string; tz: string; send: Send; onClose(): void }) {
-  const at = was?.at ? wall(new Date(was.at), tz) : null, date = at?.day ?? (was && was.type !== 'goal' ? was.day : day);
-  const [kind, choose] = useState<'do' | 'day' | 'goal'>(weekly ? 'day' : !was || was.type === 'work' ? 'do' : was.type === 'goal' ? 'goal' : 'day'), [again, repeat] = useState(weekly || !!was?.weekdays), [wrong, tell] = useState(''), [busy, wait] = useState(false);
+function Paper({ was, weekly, waits, areas, day, tz, send, onClose }: { was?: Item; weekly: boolean; waits: boolean; areas: string[]; day: string; tz: string; send: Send; onClose(): void }) {
+  const at = was?.at ? wall(new Date(was.at), tz) : null, date = at?.day ?? (was && was.type !== 'goal' && was.type !== 'later' ? was.day : day);
+  const [kind, choose] = useState<(typeof KINDS)[number][0]>(weekly ? 'day' : waits ? 'later' : !was || was.type === 'work' ? 'do' : was.type === 'goal' || was.type === 'later' ? was.type : 'day'), [again, repeat] = useState(weekly || !!was?.weekdays), [wrong, tell] = useState(''), [busy, wait] = useState(false);
   const put = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const f = new FormData(e.currentTarget), v = (k: string) => String(f.get(k) ?? ''), base = { title: v('title'), scene: v('scene') as Scene }, what = { ...base, day: v('day') || day }, days = f.getAll('on').map(Number), from = v('from'), to = v('to');
+    const f = new FormData(e.currentTarget), v = (k: string) => String(f.get(k) ?? ''), base = { title: v('title'), scene: v('scene') as Scene, ...(kind !== 'day' && { area: v('area') || null }) }, what = { ...base, day: v('day') || day }, days = f.getAll('on').map(Number), from = v('from'), to = v('to');
     if (!from !== !to) return tell('Give it a start and an end, or neither of them.');
     if (kind === 'day' && again && !days.length) return tell('Choose at least one day of the week.');
     if (kind === 'day' && again && !from) return tell('What comes every week needs a start and an end.');
-    const item: NewItem = kind === 'goal' ? { type: 'goal', ...base } : kind === 'do' ? { type: 'work', kind: v('firm') as (typeof FIRM)[number], ...what, minutes: +v('minutes') || GUESS, guessed: !+v('minutes') || (!!was?.guessed && +v('minutes') === was.minutes), ...(v('time') && { time: v('time') }) } : from ? { type: 'fixed', ...what, from, to, ...(again && { weekdays: days }) } : { type: 'event', ...what };
+    const item: NewItem = kind === 'goal' || kind === 'later' ? { type: kind, ...base } : kind === 'do' ? { type: 'work', kind: v('firm') as (typeof FIRM)[number], ...what, minutes: +v('minutes') || GUESS, guessed: !+v('minutes') || (!!was?.guessed && +v('minutes') === was.minutes), ...(v('time') && { time: v('time') }) } : from ? { type: 'fixed', ...what, from, to, ...(again && { weekdays: days }) } : { type: 'event', ...what };
     wait(true); tell('');
     try { if (await send(was ? { op: 'item.update', id: was.id, item } : { op: 'item.create', item })) return onClose(); } catch (x) { tell(said(x)); }
     wait(false); // what was typed stays
   };
   const window = <Field name="In the window"><select name="scene" defaultValue={was?.scene ?? (weekly ? 'board' : 'desk')}>{Object.entries(SCENES).map(([k, words]) => <option key={k} value={k}>{words}</option>)}</select></Field>;
+  const belongs = <Field name="Belongs to"><select name="area" defaultValue={was?.area ?? ''}><option value="">I do not say</option>{areas.map((a) => <option key={a}>{a}</option>)}</select></Field>;
   return (
     <form className="form" onSubmit={(e) => void put(e)}>
-      {!weekly && <Picks name="What is it?" list={KINDS} chosen={kind} onChoose={(k) => { choose(k); tell(''); }} />}
+      {!weekly && !waits && <Picks name="What is it?" list={KINDS} chosen={kind} onChoose={(k) => { choose(k); tell(''); }} />}
       <Field name="What is it called?"><input name="title" required pattern=".*\S.*" maxLength={200} autoComplete="off" enterKeyHint="done" data-first="" defaultValue={was?.title} /></Field>
       {kind === 'day' && again && <WeekDays days={was?.weekdays ?? [new Date(date).getUTCDay()]} />}
       <div className="fields">
-        {kind !== 'goal' && !(kind === 'day' && again) && <Field name={kind === 'do' ? 'Due on' : 'Day'}><input name="day" type="date" required min={date < day ? date : day} max={addDays(day, 730)} defaultValue={date} /></Field>}
-        {kind === 'goal' ? window : kind === 'do' ? <>
+        {(kind === 'do' || (kind === 'day' && !again)) && <Field name={kind === 'do' ? 'Due on' : 'Day'}><input name="day" type="date" required min={date < day ? date : day} max={addDays(day, 730)} defaultValue={date} /></Field>}
+        {kind === 'goal' || kind === 'later' ? <>{belongs}{window}</> : kind === 'do' ? <>
           <Field name="Due at, if it has a time"><input name="time" type="time" defaultValue={was?.type === 'work' && at ? hhmm(at.minute) : ''} /></Field>
           <Field name="How long does it take?"><select name="minutes" defaultValue={was?.minutes ?? 30}><option value="">I do not know yet</option>{[...new Set([...LONG, was?.minutes ?? 30])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{mins(m)}</option>)}</select></Field>
           <Field name="How firm is the day?"><select name="firm" defaultValue={was?.kind ?? 'deadline'}>{Object.entries(FIRMNESS).map(([k, words]) => <option key={k} value={k}>{words}</option>)}</select></Field>
-          {window}
+          {belongs}{window}
         </> : <>
           {window}
           {!weekly && <Field name="How often?"><select value={again ? 'week' : 'once'} onChange={(e) => repeat(e.target.value === 'week')}><option value="once">Once</option><option value="week">Every week</option></select></Field>}
@@ -151,7 +153,7 @@ function Paper({ was, weekly, day, tz, send, onClose }: { was?: Item; weekly: bo
         </>}
       </div>
       {wrong && <p className="alarm" role="alert">{wrong}</p>}
-      <div className="actions"><Button look="main" type="submit" disabled={busy}>{was ? 'Save it' : 'Put it in my plan'}</Button><Button onClick={onClose}>Leave it</Button></div>
+      <div className="actions"><Button look="main" type="submit" disabled={busy}>{was ? 'Save it' : kind === 'later' ? 'Put it down' : 'Put it in my plan'}</Button><Button onClick={onClose}>Leave it</Button></div>
     </form>
   );
 }

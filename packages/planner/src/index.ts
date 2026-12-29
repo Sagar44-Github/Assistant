@@ -7,7 +7,7 @@ export const CONFIG = {
 };
 
 /** All times are whole minutes from the start of that waking day. For today, minute 0 is now. */
-export type DayInput = { day: number; wakeLen: number; blocks: number; fixed: { start: number; end: number }[]; events: { id: string; penalty?: number }[]; exceptionFactor: number; stretch: number };
+export type DayInput = { day: number; wakeLen: number; blocks: number; fixed: { start: number; end: number }[]; events: { id: string; penalty?: number }[]; exceptionFactor: number; stretch: number; /** The user said: never more than this */ limit?: number };
 export type ItemInput = {
   id: string; kind: 'exam' | 'deadline' | 'task' | 'goal'; remaining: number; deadlineDay: number; deadlineMin?: number;
   categoryRank: number; categoriesTotal: number; daysSinceProgress: number; missedMin7d?: number;
@@ -38,8 +38,8 @@ const keyOf = (e: Placed) => `${e.itemId} ${e.kind} ${e.ordinal}`;
 /** 3.1 */
 export function caps(d: DayInput, c: Config) {
   const base = Math.max(0, d.wakeLen - d.blocks - sum(d.fixed.map((f) => f.end - f.start)) - sum(d.events.map((e) => e.penalty ?? c.defaultEventPenalty)));
-  const free = Math.floor(thousandths(base, d.exceptionFactor));
-  return { loadCap: floor5(thousandths(free, c.loadFactor)) + d.stretch, hardCap: floor5(free) + d.stretch };
+  const free = Math.floor(thousandths(base, d.exceptionFactor)), most = d.limit === undefined ? Infinity : floor5(thousandths(d.limit, d.exceptionFactor));
+  return { loadCap: Math.min(most, floor5(thousandths(free, c.loadFactor))) + d.stretch, hardCap: Math.min(most, floor5(free)) + d.stretch };
 }
 
 /** 3.3 */

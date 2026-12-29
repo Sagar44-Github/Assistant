@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError, api } from './api.ts';
 import { lastPlan } from './device.ts';
 import { type Say, said } from './pages.tsx';
+import { sound } from './sound.ts';
 
 const known = Plan.safeParse(lastPlan.read()), KEY = ['plan'];
 
@@ -19,12 +20,13 @@ export function useChange(say: Say) {
   const q = useQueryClient(), unsure = useRef<{ body: string; key: string }>(null), one = { mutationKey: KEY, scope: { id: 'plan' }, onError: () => void q.invalidateQueries({ queryKey: KEY }) };
   // while more is on its way, its answer would switch lights back on for a moment. The last answer knows everything.
   const take = (c: Changed) => { if (q.isMutating({ mutationKey: KEY }) === 1) q.setQueryData(KEY, c.plan); void q.invalidateQueries({ queryKey: ['me'] }); };
-  const back = useMutation({ ...one, mutationFn: api.undo, onSuccess: (c) => { take(c); say(c.summary); } });
+  const back = useMutation({ ...one, mutationFn: api.undo, onSuccess: (c) => { sound('back'); take(c); say(c.summary); } });
   const there = useMutation({
     ...one, mutationFn: ({ ops, key, yes }: { ops: Op[]; key: string; yes?: number }) => api.change(ops, key, yes),
     onMutate: ({ ops }) => { // a tick is seen at once
       const ticks = new Map(ops.flatMap((o) => (o.op === 'entry.done' ? [[o.id, o.done] as const] : [])));
       if (!ticks.size) return;
+      sound([...ticks.values()][0] ? 'switch' : 'back');
       void q.cancelQueries({ queryKey: KEY });
       q.setQueryData<Plan>(KEY, (p) => p && { ...p, entries: p.entries.map((e) => ({ ...e, done: ticks.get(e.id) ?? e.done })) });
     },

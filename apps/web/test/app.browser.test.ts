@@ -87,15 +87,16 @@ it('a stranger stays outside, the owner comes in, and signing out closes the doo
   await context.close();
 });
 
-it('draws the building, the window of the Routine page and the street of the week, and nothing breaks the security rules of the page', { timeout: 90_000 }, async () => {
+it('draws the building, the window of the Routine page and the street of the week, and nothing breaks the security rules of the page', { timeout: 150_000 }, async () => {
   const { page, complaints, context } = await open({ effects: 'light' });
   await page.goto(URL_);
   await page.locator('.picture.ready canvas').waitFor({ timeout: 30_000 });
   await signIn(page);
   await page.locator('.picture.ready canvas').waitFor({ timeout: 30_000 });
-  for (const path of ['/routine', '/week']) { // only the place itself can make this picture ready
+  for (const path of ['/routine', '/settings', '/later', '/month', '/priorities', '/week']) { // only the place itself can make this picture ready
     await page.goto(URL_ + path);
     await page.locator('.picture.ready canvas').waitFor({ timeout: 40_000 });
+    if (path === '/priorities') await page.locator('.picture[data-at=prio]').waitFor(); // from here on the letters are the words
   }
   await page.locator('.street[data-at]').waitFor(); // the days lie under their buildings
   expect(complaints).toEqual([]);
@@ -294,6 +295,65 @@ it('Week: a task goes to another day by a tap or by its handle, and says before 
   await context.close();
 });
 
+it('Priorities, No date yet, Month, a changed day and the limit: all by hand, and all of it can be taken back', { timeout: 90_000 }, async () => {
+  const { page, complaints, context } = await open({ timezoneId: morning() });
+  await signIn(page);
+  await more(page, 'Priorities');
+  const letter = (name: string) => page.locator('.rank button').filter({ hasText: name }), order = () => page.locator('.rank b').allTextContents();
+  await letter('Studies').press('ArrowDown');
+  await line(page, 'Health comes before Studies now.');
+  const a = (await letter('Hobbies').boundingBox())!, b = (await letter('Family').boundingBox())!;
+  await page.mouse.move(a.x + 20, a.y + 20); await page.mouse.down(); await page.mouse.move(b.x + 20, b.y + 20, { steps: 8 }); await page.mouse.up();
+  await line(page, 'Hobbies comes before Family now.');
+  expect(await order()).toEqual(['Health', 'Studies', 'Hobbies', 'Family', 'Money', 'Errands']);
+  await healthy(page);
+  await page.getByRole('button', { name: 'Add a line' }).click(); await page.getByLabel('What part of your life is it?').fill('health'); await page.getByRole('button', { name: 'Save it' }).click();
+  await page.getByText('It is on the board already.').waitFor();
+  await page.getByLabel('What part of your life is it?').fill('Music'); await page.getByRole('button', { name: 'Save it' }).click();
+  await line(page, 'Music is on the board now.');
+
+  await throwIn(page);
+  await page.getByText('No date yet', { exact: true }).last().click();
+  await page.getByRole('textbox', { name: 'What is it called?' }).fill('Learn a new song'); await page.getByLabel('Belongs to').selectOption('Music');
+  await page.getByRole('button', { name: 'Put it down' }).click();
+  await line(page, 'Learn a new song waits without a date.');
+  await letter('Music').click(); await page.getByText('1 open thing belongs to it.').waitFor();
+  await page.getByRole('button', { name: 'Take it off the board' }).click(); await page.getByText('It belongs to Errands then.').waitFor(); await healthy(page);
+  await page.getByRole('button', { name: 'Take it off', exact: true }).click(); await line(page, /What belonged there belongs to Errands now\./);
+
+  await more(page, 'No date yet');
+  await page.getByText('New, Errands').waitFor(); await healthy(page);
+  await page.getByRole('button', { name: 'Give Learn a new song a time' }).click(); await page.getByRole('button', { name: 'Tomorrow' }).click(); await page.getByRole('button', { name: 'Take it along' }).click();
+  await page.getByRole('heading', { name: 'Nothing vague' }).waitFor();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('heading', { name: 'No date yet' }).waitFor();
+
+  await page.getByRole('navigation').getByRole('link', { name: 'Week' }).click(); await page.getByRole('button', { name: 'Month' }).click();
+  await page.getByRole('button', { name: 'The month after' }).click();
+  await page.locator('.wins button').nth(14).click(); await page.locator('.wins [aria-pressed=true]').and(page.locator('.wins button').nth(14)).waitFor();
+  await healthy(page);
+
+  await page.getByRole('navigation').getByRole('link', { name: 'Today' }).click();
+  await page.getByRole('button', { name: /^Something changed\?/ }).click(); await healthy(page);
+  await page.getByRole('button', { name: /^I have less time today/ }).click(); await page.getByRole('button', { name: 'Half of it' }).click();
+  await page.getByRole('button', { name: 'Yes, do it' }).click();
+  await page.getByRole('heading', { name: 'You have less time today' }).or(page.getByRole('button', { name: /^Something changed\?.*I plan around it/ })).first().waitFor();
+  await page.getByRole('button', { name: 'Undo' }).click(); await line(page, /^Taken back/);
+
+  await more(page, 'Settings');
+  await page.getByRole('button', { name: /^Your limit for a day/ }).click(); await page.getByRole('button', { name: 'Monday, less' }).click(); await healthy(page);
+  await page.getByRole('button', { name: 'Save it' }).click();
+  const sure = page.getByRole('button', { name: 'Yes, do it' }); await sure.or(page.getByRole('button', { name: 'Undo' })).first().waitFor(); if (await sure.isVisible()) await sure.click();
+  await line(page, /^Monday holds .* at most/);
+  await page.getByRole('button', { name: 'Undo' }).click(); await line(page, /^Taken back/);
+  await page.getByRole('switch', { name: 'Sound' }).click(); await page.getByText('On. Rain, switches, cases').waitFor();
+  await more(page, 'No date yet');
+  await page.getByRole('button', { name: 'Learn a new song', exact: true }).click(); await page.getByText('It waits without a date.').waitFor(); await page.getByRole('button', { name: 'Delete' }).click(); await page.getByRole('button', { name: 'Yes, do it' }).click();
+  await page.getByRole('heading', { name: 'Nothing vague' }).waitFor();
+  expect(complaints).toEqual([]);
+  await context.close();
+});
+
 it('Why today: a reason beside every key, and bringing one in says its price first', async () => {
   const { page, complaints, context } = await open({ timezoneId: morning() });
   await signIn(page);
@@ -454,7 +514,7 @@ it('opens without a connection and says so', async () => {
   await page.goto(`${URL_}/today`);
   await page.getByRole('button', { name: /^A long walk/ }).waitFor();
   await page.getByText('You are offline.').waitFor();
-  await page.goto(`${URL_}/settings`);
-  await page.getByRole('heading', { name: 'Settings' }).waitFor();
+  for (const [path, title] of [['week', /./], ['month', /20\d\d/], ['later', 'Nothing vague'], ['settings', 'Settings']] as const) { await page.goto(`${URL_}/${path}`); await page.getByRole('heading', { level: 1, name: title }).waitFor(); await page.getByText('You are offline.').waitFor(); }
+  await page.goto(`${URL_}/week`); await page.getByRole('button', { name: /^A long walk/ }).waitFor();
   await context.close();
 });

@@ -38,8 +38,16 @@ export type Street = { from: string; /** The chosen one, 0 to 6 */ sel: number; 
 export type Keys = { rows: { id: string; x: number; y: number; tag: string; out: boolean }[]; box: { x: number; w: number; h: number }; /** How far the words are scrolled */ read(): number };
 /** The call board. One small window for each message, beside its words. `on`: its flag has fallen, nobody looked at it yet. */
 export type Bells = { rows: { id: string; x: number; y: number; kind: 'brief' | 'check' | 'event' | 'deadline'; on: boolean }[]; box: Keys['box']; read(): number };
+/** The letter board. The letters are drawn exactly where the words of the page are, so `read` is asked for every picture. `up`: the line in the hand. */
+export type Letters = { words: string[]; font: string; read(): { box: [x: number, y: number, w: number, h: number]; rows: { id: string; x: number; y: number; h: number; up: boolean }[]; slots: { x: number; y: number; h: number }[] } | null };
+/** The left luggage. One case for each thing without a date. `fix`: for how many days it waits, that is its dust. `carry`: this one gets its tag and is taken away. */
+export type Luggage = { rows: { id: string; x: number; y: number; fix: number }[]; carry: { id: string; tag: string } | null; box: Keys['box']; read(): number };
+/** The fuse box. `fix`: what sits beside the words. `on`: its place, 0 or 1 for a switch and a lamp, 0 to 1 for a gauge, one of `n` for a dial. */
+export type Fuses = { rows: { id: string; x: number; y: number; fix: 'dial' | 'switch' | 'gauge' | 'lamp' | 'push'; on: number; n?: number; bad?: boolean; red?: boolean }[]; box: Keys['box']; read(): number };
+/** One window for each day of a month, drawn onto the windows of the page. `pad`: empty places before the first. `load`: 1 is full. `ev`: 1 something is on that day, 2 an exam. */
+export type Month = { month: string; pad: number; days: { load: number; ev: number; past: boolean; over: boolean; seed: number }[]; read(): { x: number; y: number; w: number; h: number }[] };
 /** A place that is not the building itself. */
-export type Visit = ({ at: 'routine' } & Sill) | ({ at: 'week' } & Street) | ({ at: 'why' } & Keys) | ({ at: 'calls' } & Bells);
+export type Visit = ({ at: 'routine' } & Sill) | ({ at: 'week' } & Street) | ({ at: 'why' } & Keys) | ({ at: 'calls' } & Bells) | ({ at: 'prio' } & Letters) | ({ at: 'later' } & Luggage) | ({ at: 'settings' } & Fuses) | ({ at: 'month' } & Month);
 export type Building = {
   /** The day changed. On the first call the building is put up, floor by floor. */
   show(day: Day): Promise<void>;

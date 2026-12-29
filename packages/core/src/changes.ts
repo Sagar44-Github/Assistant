@@ -1,7 +1,7 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { and, auditLog, changeSets, dayChanges, type Db, desc, eq, inArray, items, ne, type PlanBefore, planEntries, sql, type Tx, users } from '@app/db';
-import { addDays, AppError, callWords, type Changed, changeWords, clock, daysBetween, dayWords, everyWeek, type InverseOp, mins, minuteOf, moment, names, type NewItem, nextDay, type Op, type Plan, type Proposal, repeats, SCENES, type Scene, USUAL, usualProblem, wall } from '@app/domain';
+import { addDays, AppError, areaWords, callWords, type Changed, changeWords, clock, daysBetween, dayWords, everyWeek, type InverseOp, limitWords, mins, minuteOf, moment, names, type NewItem, nextDay, type Op, type Plan, type Proposal, repeats, SCENES, type Scene, USUAL, usualProblem, wall } from '@app/domain';
 import { dayOf, followTheDay, here, laterEnds, lock, meets, type Now, picture, putBack, replan, runtime, view } from './planning.ts';
 import { remind } from './reminders.ts';
 
@@ -14,13 +14,14 @@ type ItemRow = typeof items.$inferSelect;
 const EMPTY = { kind: null, day: null, dueAt: null, startAt: null, endAt: null, weekdays: null, effortMin: null, leftMin: null, guessed: false };
 /** `was`: the same thing before it was corrected. An end that is over already may stay as it is. */
 function newRow(i: NewItem, n: Now, was?: ItemRow, weekly = false): typeof items.$inferInsert {
-  const row = { ...EMPTY, id: was?.id ?? randomUUIDv7(), userId: n.userId, type: i.type, title: i.title, scene: i.scene, notes: (i.notes ?? was?.notes) || null, createdAt: was?.createdAt ?? n.at };
-  if (i.type === 'goal') return row;
+  const row = { ...EMPTY, id: was?.id ?? randomUUIDv7(), userId: n.userId, type: i.type, title: i.title, scene: i.scene, notes: (i.notes ?? was?.notes) || null, area: i.area === undefined ? was?.area ?? null : i.area, createdAt: was?.createdAt ?? n.at };
+  if (i.area && !n.areas.includes(i.area)) throw new AppError('VALIDATION_FAILED', `${i.area} is not on your board any more.`);
+  if (i.type === 'goal' || i.type === 'later') return row;
   if (i.type === 'fixed' && i.weekdays) { // from today or later, on the first day it is on
     const days = [...new Set(i.weekdays)].sort();
     let first = i.day > n.today ? i.day : n.today;
     while (!repeats(days, first)) first = addDays(first, 1);
-    return { ...newRow({ type: 'fixed', title: i.title, scene: i.scene, day: first, from: i.from, to: i.to, notes: i.notes }, n, was, true), weekdays: days };
+    return { ...newRow({ type: 'fixed', title: i.title, scene: i.scene, day: first, from: i.from, to: i.to, area: i.area, notes: i.notes }, n, was, true), weekdays: days };
   }
   const when = (t: string) => moment(i.day, minuteOf(t), n.tz), same = !!was && i.day === (was.day ?? wall((was.dueAt ?? was.startAt)!, n.tz).day);
   if (i.day > addDays(n.today, FAR)) throw new AppError('VALIDATION_FAILED', 'That is more than two years away.');
@@ -41,9 +42,10 @@ function newRow(i: NewItem, n: Now, was?: ItemRow, weekly = false): typeof items
 function smallWords(was: ItemRow, row: typeof items.$inferInsert, tz: string) {
   const same = (k: string, a: unknown, b: unknown) => k === 'leftMin' || isDeepStrictEqual(a, b) || (!!row.weekdays && a instanceof Date && b instanceof Date && wall(a, tz).minute === wall(b, tz).minute); // every week: another first day is no news
   const other = Object.entries(row).filter(([k, v]) => !same(k, v, was[k as keyof ItemRow])).map(([k]) => k);
-  if (!other.length || other.some((k) => !['title', 'notes', 'scene', 'guessed'].includes(k))) return undefined;
+  if (!other.length || other.some((k) => !['title', 'notes', 'scene', 'area', 'guessed'].includes(k))) return undefined;
   if (other.includes('title')) return `${was.title} is called ${row.title} now.`;
   if (other.includes('notes')) return row.notes ? `The note on ${row.title} is saved.` : `The note on ${row.title} is gone.`;
+  if (other.includes('area')) return row.area ? `${row.title} belongs to ${row.area} now.` : `${row.title} belongs to no line of your board now.`;
   return other.includes('scene') ? `In the window of ${row.title}: ${SCENES[row.scene as Scene]}.` : `${row.title} takes ${mins(row.effortMin!)}.`;
 }
 
@@ -165,6 +167,22 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
       await tx.update(users).set({ calls: op.calls });
       return { back: { op: 'calls.set', calls: n.calls }, words: callWords(n.calls, op.calls) || 'Nothing changed.' };
     }
+    case 'limits.set':
+      await tx.update(users).set({ limits: op.limits });
+      return { back: { op: 'limits.set', limits: n.limits }, words: limitWords(n.limits, op.limits) || 'Nothing changed.' };
+    case 'areas.set': {
+      const [from, to] = op.renamed ?? [], gone = n.areas.filter((a) => !op.areas.includes(a));
+      if (from && to && (!gone.includes(from) || n.areas.includes(to) || !op.areas.includes(to))) throw meanwhile();
+      // what belonged to a line that is gone belongs to the last one now
+      const theirs = gone.length ? await tx.select({ id: items.id, area: items.area, status: items.status }).from(items).where(inArray(items.area, gone)) : [];
+      for (const a of gone) await tx.update(items).set({ area: a === from ? to! : op.areas.at(-1)! }).where(eq(items.area, a));
+      await tx.update(users).set({ areas: op.areas });
+      return { back: { op: 'areas.put', areas: n.areas, items: theirs.map(({ id, area }) => ({ id, area })) }, words: areaWords(n.areas, op.areas, op.renamed, theirs.some((i) => i.status === 'open' && i.area !== from)) };
+    }
+    case 'areas.put':
+      await tx.update(users).set({ areas: op.areas });
+      for (const { id, area } of op.items) await tx.update(items).set({ area }).where(eq(items.id, id));
+      return { back: op };
     case 'settings.update': {
       await tx.update(users).set({ timezone: op.timezone });
       return { back: { op: 'settings.update', timezone: n.tz }, words: `Your days now follow ${new Intl.DateTimeFormat('en-GB', { timeZone: op.timezone, timeZoneName: 'longGeneric' }).formatToParts(n.at).find((x) => x.type === 'timeZoneName')!.value}.` };
@@ -176,6 +194,7 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
 function placed(p: Plan, id: string, n: Now) {
   const i = p.items.find((x) => x.id === id)!, parts = p.entries.filter((e) => e.itemId === id), first = parts[0], none = p.overflow.find((o) => o.itemId === id), on = (day: string) => dayWords(day, p.day);
   if (i.type === 'goal') return parts.length ? `${i.title} gets ${mins(parts[0]!.minutes)} on days with time left.` : `${i.title} waits for a day with time left.`;
+  if (i.type === 'later') return `${i.title} waits without a date.`;
   if (i.type === 'event') return `${i.title} is ${on(i.day)}.`;
   if (i.type === 'fixed') return `${i.title} is ${i.weekdays ? everyWeek(i.weekdays) : on(i.day)}, ${at(new Date(i.at!), n.tz)} to ${at(new Date(i.end!), n.tz)}.`;
   const late = none ? `${mins(none.minutes)} of ${i.title} found no room in time.` : '';
@@ -202,9 +221,9 @@ function effects(before: PlanBefore | null, p: Plan, full: string[], mine: Set<s
 }
 /** Thrown to take everything back: nothing may stay before the user said yes. */
 class Ask extends Error { proposal: Proposal; constructor(p: Proposal) { super('needs a yes'); this.proposal = p; } }
-const ALWAYS = new Set<Op['op']>(['item.archive', 'day.change', 'day.back', 'routine.set', 'ends.later']), SMALL = new Set<Op['op']>(['entry.done', 'item.progress', 'settings.update', 'calls.set']);
+const ALWAYS = new Set<Op['op']>(['item.archive', 'day.change', 'day.back', 'routine.set', 'ends.later']), SMALL = new Set<Op['op']>(['entry.done', 'item.progress', 'settings.update', 'calls.set', 'areas.set']);
 /** The plan stays as it is */
-const STILL = new Set<Op['op']>(['entry.done', 'calls.set']);
+const STILL = new Set<Op['op']>(['entry.done', 'calls.set', 'areas.set']);
 
 export function createChanges({ db, now }: { db: Db; now: () => Date }) {
   const locked = <T>(userId: string, work: (tx: Tx, n: Now) => Promise<T>) => db.asUser(userId, async (tx) => {

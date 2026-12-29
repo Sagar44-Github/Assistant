@@ -12,16 +12,16 @@ import { cap } from './today.tsx';
 
 const FEW = 8, TITLE = ['Nothing is on today', 'Why this one today?', 'Why these two today?', 'Why these three today?', 'Why these four today?'];
 /** What stands on the tag of a key: the day, as short as possible */
-const short = (d: string, today: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...(d < addDays(today, 7) ? { weekday: 'short' } : { day: 'numeric', month: 'short' }) }).format(new Date(d));
+export const short = (d: string, today: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...(d < addDays(today, 7) ? { weekday: 'short' } : { day: 'numeric', month: 'short' }) }).format(new Date(d));
 type Props = Common & { plan: Plan; agree: Agree; onOpen(id: string): void; /** The hooks on the board, each beside its words */ onVisit(v: Visit | null): void };
 
 /** The key board. An empty hook is a room with light today. Beside each hook stands the true reason, straight from the planner. */
 export function Why({ plan, agree, onOpen, onVisit, onHole, say }: Props) {
   const day = plan.day, board = useRef<HTMLDivElement>(null), [more, tell] = useState<string | null>(null), [wish, ask] = useState<string | null>(null), [all, showAll] = useState(false), [busy, wait] = useState(false);
   const now = (i: Item) => plan.entries.filter((e) => e.itemId === i.id && e.day === day), next = (i: Item) => plan.entries.find((e) => e.itemId === i.id && e.day > day && !e.done && e.kind !== 'goal'), none = (i: Item) => plan.overflow.find((o) => o.itemId === i.id)?.minutes ?? 0;
-  const work = plan.items.filter((i) => i.type === 'work' || i.type === 'goal'), on = work.filter((i) => now(i).length), chosen = [...on.filter((i) => i.type === 'work'), ...on.filter((i) => i.type === 'goal')], when = (i: Item) => (i.type === 'goal' ? '9' : next(i)?.day ?? '0');
-  const others = work.filter((i) => !now(i).length && (i.type === 'goal' || i.left)).sort((a, b) => when(a).localeCompare(when(b)) || a.day.localeCompare(b.day)), list = all ? others : others.slice(0, FEW);
-  const filled = plan.entries.filter((e) => e.day === day).reduce((s, e) => s + e.minutes, 0), tag = (i: Item) => (i.type === 'goal' ? 'free' : next(i) ? short(next(i)!.day, day) : '!');
+  const work = plan.items.filter((i) => i.type === 'work' || i.type === 'goal' || i.type === 'later'), on = work.filter((i) => now(i).length), chosen = [...on.filter((i) => i.type === 'work'), ...on.filter((i) => i.type === 'goal')], when = (i: Item) => (i.type === 'later' ? '~' : i.type === 'goal' ? '9' : next(i)?.day ?? '0');
+  const others = work.filter((i) => !now(i).length && (i.type !== 'work' || i.left)).sort((a, b) => when(a).localeCompare(when(b)) || a.day.localeCompare(b.day)), list = all ? others : others.slice(0, FEW);
+  const filled = plan.entries.filter((e) => e.day === day).reduce((s, e) => s + e.minutes, 0), tag = (i: Item) => (i.type === 'later' ? '?' : i.type === 'goal' ? 'free' : next(i) ? short(next(i)!.day, day) : '!');
 
   // The hooks hang exactly beside their words. When a line grows or goes, they are measured again.
   const hooks = [...chosen.map((i) => i.id), '', ...list.map((i) => i.id + tag(i))].join();
@@ -33,7 +33,7 @@ export function Why({ plan, agree, onOpen, onVisit, onHole, say }: Props) {
   const name = (i: Item) => <button type="button" className="name" onClick={() => onOpen(i.id)}><b>{i.title}</b></button>;
   const what = (i: Item) => i.type === 'work' && !!i.left && <>
     <Button aria-expanded={more === i.id} aria-label={`What decided it, ${i.title}`} onClick={() => tell(more === i.id ? null : i.id)}>{more === i.id ? 'Less' : 'What decided it?'}</Button>
-    {more === i.id && <ul className="decided">{decided(i, day).map(([part, words, share]) => <li key={part}><span>{part}</span><i style={{ '--share': share } as CSSProperties} /><b>{words}</b></li>)}</ul>}
+    {more === i.id && <ul className="decided">{decided(i, plan).map(([part, words, share]) => <li key={part}><span>{part}</span><i style={{ '--share': share } as CSSProperties} /><b>{words}</b></li>)}</ul>}
   </>;
 
   return (
@@ -44,10 +44,11 @@ export function Why({ plan, agree, onOpen, onVisit, onHole, say }: Props) {
         ); })}</ul>}
         {others.length > 0 && <><h2>Not today</h2><ul>{list.map((i) => { const e = next(i), not = plan.notToday.find((x) => x.itemId === i.id), out = none(i); return (
           <li key={i.id} data-key={i.id} data-tag={tag(i)}>{name(i)}
-            <p className={e || i.type === 'goal' ? 'lamp' : 'alarm'}>{i.type === 'goal' ? 'If there is time' : e ? `${cap(dayWords(e.day, day).replace(/^on /, ''))}, ${mins(e.minutes)}` : `No room, ${mins(i.left!)}`}</p>
-            <p>{i.type === 'goal' ? 'There is no time left for it today.' : not ? whyNotToday(not, plan) : e ? `It is planned ${dayWords(e.day, day)}.` : 'It has no place in the plan yet.'}</p>
+            <p className={e || i.type !== 'work' ? 'lamp' : 'alarm'}>{i.type === 'later' ? 'No date yet' : i.type === 'goal' ? 'If there is time' : e ? `${cap(dayWords(e.day, day).replace(/^on /, ''))}, ${mins(e.minutes)}` : `No room, ${mins(i.left!)}`}</p>
+            <p>{i.type === 'later' ? 'It waits until you give it a time.' : i.type === 'goal' ? 'There is no time left for it today.' : not ? whyNotToday(not, plan) : e ? `It is planned ${dayWords(e.day, day)}.` : 'It has no place in the plan yet.'}</p>
             {out > 0 && e && <p className="alarm">{mins(out)} of it found no room.</p>}
             {what(i)}
+            {i.type === 'later' && <Button aria-label={`Give ${i.title} a time`} onClick={() => go('/later')}>Give it a time</Button>}
             {out > 0 && <Button onClick={() => go('/today/full')}>See options</Button>}
             {e && wish !== i.id && <Button aria-label={`Bring ${i.title} into today`} onClick={() => ask(i.id)}>Bring into today</Button>}
             {e && wish === i.id && <div className="price" aria-live="polite">

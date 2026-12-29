@@ -4,17 +4,17 @@ import { type FormEvent, useState } from 'react';
 import type { Send } from './changes.ts';
 import { back } from './device.ts';
 import { Choose, type Common, Offline, said } from './pages.tsx';
-import { cap, due, FIRMNESS, hhmm, LONG, span, time, WeekDays } from './today.tsx';
+import { cap, due, FIRMNESS, GUESS, hhmm, LONG, span, time, WeekDays } from './today.tsx';
 
 /** One thing the way the user would say it, so one fact of it can be changed. */
 function asSaid(i: Item, tz: string): NewItem {
   const at = i.at ? wall(new Date(i.at), tz) : null, day = at?.day ?? i.day, base = { title: i.title, scene: i.scene };
-  if (i.type === 'goal') return { type: 'goal', ...base };
+  if (i.type === 'goal' || i.type === 'later') return { type: i.type, ...base };
   if (i.type === 'work') return { type: 'work', kind: i.kind ?? 'deadline', ...base, day, minutes: i.minutes!, guessed: i.guessed, ...(at && { time: hhmm(at.minute) }) };
   return i.type === 'event' ? { type: 'event', ...base, day } : { type: 'fixed', ...base, day, from: hhmm(at!.minute), to: hhmm(wall(new Date(i.end!), tz).minute), ...(i.weekdays && { weekdays: i.weekdays }) };
 }
 
-type What = 'name' | 'due' | 'move' | 'minutes' | 'firm' | 'scene' | 'notes' | 'day' | 'time';
+type What = 'name' | 'area' | 'give' | 'due' | 'move' | 'minutes' | 'firm' | 'scene' | 'notes' | 'day' | 'time';
 type Props = Common & { plan: Plan; id: string; tz: string; send: Send; /** Everything at once, also what kind of thing it is */ onChange(i: Item): void };
 
 /** Everything I know about one thing. Each fact is changed right where it stands. The camera is at its window. */
@@ -25,7 +25,7 @@ export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
   const day = plan.day, work = i.type === 'work', mine = plan.entries.filter((e) => e.itemId === i.id && e.kind !== 'goal'), next = mine.find((e) => !e.done), last = mine.findLast((e) => e.done && e.day === day), not = plan.notToday.find((x) => x.itemId === i.id), none = plan.overflow.find((o) => o.itemId === i.id);
   const percent = work ? Math.round((1 - i.left! / i.minutes!) * 100) : 0, on = (d: string) => cap(dayWords(d, day).replace(/^on /, '')), at = i.at ? hhmm(wall(new Date(i.at), tz).minute) : '';
   const state = work ? (!i.left ? 'Done, the light is off.' : !next ? 'It has no place in the plan yet.' : next.day === day ? `${mins(next.minutes)} today, ${next.by ? `finish by ${time(next.by, tz)}` : 'as soon as you can'}.` : `${mins(next.minutes)}, planned ${dayWords(next.day, day)}. Until then the light is off.`)
-    : i.type === 'goal' ? 'A little of it, on every day that has time left. It never pushes anything away.' : i.type === 'fixed' ? 'It has a fixed time. I never move it.' : 'It is one thing on its day.';
+    : i.type === 'later' ? `It waits without a date${i.waited ? `, since ${i.waited === 1 ? 'yesterday' : `${i.waited} days`}` : ''}.` : i.type === 'goal' ? 'A little of it, on every day that has time left. It never pushes anything away.' : i.type === 'fixed' ? 'It has a fixed time. I never move it.' : 'It is one thing on its day.';
   const because = [not && `Not today: ${whyNotToday(not, plan)}`, ...new Set(mine.filter((e) => !e.done).map(why))].filter(Boolean);
   return (
     <>
@@ -35,6 +35,7 @@ export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
           {next?.day === day ? <Button look="main" onClick={() => change({ op: 'entry.done', id: next.id, done: true })}>Done, light off</Button> : last ? <Button look="other" onClick={() => change({ op: 'entry.done', id: last.id, done: false })}>Turn the light on again</Button> : i.left ? <Button look="other" onClick={() => change({ op: 'item.progress', id: i.id, percent: 100 })}>Already done</Button> : null}
           {(because.length > 0 || mine.length > 1) && <Button aria-expanded={reasons} onClick={() => tell(!reasons)}>{next?.day === day ? 'Why is it here?' : 'Why then?'}</Button>}
         </div>}
+        {i.type === 'later' && <div className="actions"><Button look="main" onClick={() => ask('give')}>Give it a time</Button></div>}
         {reasons && <div className="because">{because.map((w) => <p key={w}>{w}</p>)}{mine.length > 1 && <ol className="parts">{mine.map((e) => <li key={e.id} className={e.done ? 'is-done' : undefined}><span>{on(e.day)}</span><span>{e.done ? 'done' : e.kind === 'revision' ? 'revision' : `part ${e.part}`}</span><b>{mins(e.minutes)}</b></li>)}</ol>}</div>}
         <ul className="facts">
           {work && <><Fact name="Due" value={`${on(i.day)}${i.at ? `, ${time(i.at, tz)}` : ''}`} onOpen={() => ask('due')} />
@@ -42,9 +43,10 @@ export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
             <Fact name="Takes" value={mins(i.minutes!)} note={i.guessed ? 'my guess' : i.left && i.left !== i.minutes ? `${mins(i.left)} to go` : undefined} lamp={i.guessed} onOpen={() => ask('minutes')} />
             <Fact name="How firm" value={FIRMNESS[i.kind ?? 'deadline']} onOpen={() => ask('firm')} /></>}
           {(i.type === 'event' || i.type === 'fixed') && <><Fact name="Day" value={i.weekdays ? cap(everyWeek(i.weekdays)) : on(i.day)} onOpen={() => ask('day')} /><Fact name="Time" value={span(i, tz) || 'No time yet'} onOpen={() => ask('time')} /></>}
+          {i.type !== 'event' && i.type !== 'fixed' && <Fact name="Belongs to" value={i.area ?? 'You did not say'} onOpen={() => ask('area')} />}
           <Fact name="In the window" value={SCENES[i.scene]} onOpen={() => ask('scene')} />
           <Fact name="Notes" value={i.notes ?? 'None'} onOpen={() => ask('notes')} />
-          <Fact name="It is" value={work ? 'Something to do' : i.type === 'goal' ? 'A goal' : 'Something that happens'} onOpen={() => onChange(i)} />
+          <Fact name="It is" value={work ? 'Something to do' : i.type === 'goal' ? 'A goal' : i.type === 'later' ? 'Without a date' : 'Something that happens'} onOpen={() => onChange(i)} />
         </ul>
         <div className="actions">{i.guessed && <Button onClick={() => edit({ guessed: false })}>Your guess is right</Button>}<Button onClick={() => ask('name')}>Change the name</Button><Button onClick={() => change({ op: 'item.archive', id: i.id }, back)}>Delete</Button></div>
       </Page>
@@ -53,6 +55,8 @@ export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
       <Sheet title="Notes" open={what === 'notes'} onClose={() => ask(null)}><Write onLeave={() => ask(null)} onSave={(f) => edit({ notes: f.get('v') })}><Field name="Only you see them"><textarea name="v" rows={5} maxLength={600} data-first="" defaultValue={i.notes ?? ''} /></Field></Write></Sheet>
       <Sheet title="How long does it take?" open={what === 'minutes'} onClose={() => ask(null)}><Choose list={[...new Set([...LONG, i.minutes ?? 30])].sort((a, b) => a - b).map((m) => [String(m), mins(m), m === i.minutes ? (i.guessed ? 'my guess, tap if it is right' : 'now') : ''])} chosen={String(i.minutes)} onChoose={(m) => (+m === i.minutes && !i.guessed ? ask(null) : edit({ minutes: +m, guessed: false }))} /></Sheet>
       <Sheet title="How firm is the day?" open={what === 'firm'} onClose={() => ask(null)}><Choose list={Object.entries(FIRMNESS).map(([k, words]) => [k, words, ''])} chosen={i.kind ?? 'deadline'} onChoose={(kind) => (kind === i.kind ? ask(null) : edit({ kind }))} /></Sheet>
+      <Sheet title="What does it belong to?" open={what === 'area'} onClose={() => ask(null)}><Choose list={[...plan.areas.map((a, k): [string, string, string] => [a, a, k ? '' : 'Comes first']), ['', 'Nothing of it', '']]} chosen={i.area ?? ''} onChoose={(a) => (a === (i.area ?? '') ? ask(null) : edit({ area: a || null }))} /></Sheet>
+      <Sheet title="When should it be done?" open={what === 'give'} onClose={() => ask(null)}><GiveTime plan={plan} me={i} onLeave={() => ask(null)} onGive={(item) => change({ op: 'item.update', id: i.id, item })} /></Sheet>
       <Sheet title="What do you see in the window?" open={what === 'scene'} onClose={() => ask(null)}><Choose<Scene> list={Object.entries(SCENES).map(([k, words]) => [k as Scene, words, ''])} chosen={i.scene} onChoose={(scene) => (scene === i.scene ? ask(null) : edit({ scene }))} /></Sheet>
       <Sheet title="Due on which day?" open={what === 'due'} onClose={() => ask(null)}><Dated plan={plan} me={i} day={asDay(i, tz)} last={addDays(day, 730)} time={at} yes="That day" onLeave={() => ask(null)} onSave={(d, t) => edit({ day: d, time: t || undefined })} /></Sheet>
       <Sheet title="Which day?" open={what === 'day'} onClose={() => ask(null)}>{i.weekdays
@@ -74,13 +78,20 @@ export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
 const asDay = (i: Item, tz: string) => (i.at ? wall(new Date(i.at), tz).day : i.day);
 
 /** One thing to write, saved or left. `onSave` gives back what is wrong with it. */
-function Write({ children, onSave, onLeave }: { children: React.ReactNode; onSave(f: FormData): string | void; onLeave(): void }) {
+export function Write({ children, onSave, onLeave }: { children: React.ReactNode; onSave(f: FormData): string | void; onLeave(): void }) {
   const [wrong, tell] = useState('');
   return <form className="form" onSubmit={(e: FormEvent<HTMLFormElement>) => { e.preventDefault(); tell(onSave(new FormData(e.currentTarget)) ?? ''); }}>{children}{wrong && <p className="alarm" role="alert">{wrong}</p>}<div className="actions"><Button look="main" type="submit">Save it</Button><Button onClick={onLeave}>Leave it</Button></div></form>;
 }
 
+/** What waited gets a last day and a length, and comes into the plan (VEW-3). */
+export const GiveTime = ({ plan, me, onGive, onLeave }: { plan: Plan; me: Item; onGive(item: NewItem, day: string): void; onLeave(): void }) => (
+  <Dated plan={plan} me={me} day={addDays(plan.day, 7)} last={addDays(plan.day, 730)} time="" yes="Take it along" onLeave={onLeave} onSave={(day, time, f) => { const m = Number(f.get('minutes')); onGive({ type: 'work', kind: 'task', title: me.title, scene: me.scene, day, minutes: m || GUESS, guessed: !m, ...(time && { time }) }, day); }}>
+    <Field name="How long does it take?"><select name="minutes" defaultValue="30"><option value="">I do not know yet</option>{LONG.map((m) => <option key={m} value={m}>{mins(m)}</option>)}</select></Field>
+  </Dated>
+);
+
 /** The calendar with its own yes. With `time` it also asks for one. */
-function Dated({ plan, me, day, last, time: was, yes, onSave, onLeave }: { plan: Plan; me: Item; day: string; last: string; time?: string; yes: string; onSave(day: string, time: string): void; onLeave(): void }) {
+function Dated({ plan, me, day, last, time: was, yes, onSave, onLeave, children }: { plan: Plan; me: Item; day: string; last: string; time?: string; yes: string; onSave(day: string, time: string, more: FormData): void; onLeave(): void; children?: React.ReactNode }) {
   const [at, choose] = useState(day), [t, set] = useState(was ?? ''), today = plan.day;
   const fill = (d: string): Fill => {
     const min = plan.entries.reduce((s, e) => s + (e.day === d && e.kind !== 'goal' ? e.minutes : 0), 0), room = plan.caps[Math.round((Date.parse(d) - Date.parse(today)) / 86_400_000)], also = plan.items.filter((i) => i.id !== me.id && (i.type === 'event' || (i.type === 'fixed' && !i.weekdays)) && i.day === d).map((i) => i.title);
@@ -88,9 +99,10 @@ function Dated({ plan, me, day, last, time: was, yes, onSave, onLeave }: { plan:
     return { share: room ? min / room : +(min > 0), full: room !== undefined && min > room, words: also.length ? `${words}, and ${names(also)}` : words };
   };
   return (
-    <form className="form" onSubmit={(e) => { e.preventDefault(); onSave(at, t); }}>
+    <form className="form" onSubmit={(e) => { e.preventDefault(); onSave(at, t, new FormData(e.currentTarget)); }}>
       <Calendar day={at} today={today} first={day < today ? day : today} last={last} fill={fill} onChoose={choose} />
       {was !== undefined && <Field name="At what time, if it has one"><input type="time" value={t} onChange={(e) => set(e.target.value)} /></Field>}
+      {children}
       <div className="actions"><Button look="main" type="submit">{yes}</Button><Button onClick={onLeave}>Leave it</Button></div>
     </form>
   );

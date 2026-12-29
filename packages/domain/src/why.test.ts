@@ -17,6 +17,7 @@ it('says why something is not on today, and never that a day with free time is f
   expect(say(15)).toBe('Today is full with Bank.');
 });
 it('says what decided it', () => {
-  expect(decided(item({ kind: 'task', waited: 1 }), day).map((d) => d[1].replace('\u00a0', ' '))).toEqual(['It may wait a few days', '3 days left', '2 h left', '1 day']);
-  expect(decided(item({ day: '2026-12-29' }), day)[1]).toEqual(['How close', '1 day late', 1]);
+  const p = { day, areas: ['Studies', 'Health'] };
+  expect(decided(item({ kind: 'task', waited: 1, area: 'Studies' }), p).map((d) => d[1].replace('\u00a0', ' '))).toEqual(['It may wait a few days', 'Studies, first on your board', '3 days left', '2 h left', '1 day']);
+  expect(decided(item({ day: '2026-12-29' }), p)[2]).toEqual(['How close', '1 day late', 1]);
 });

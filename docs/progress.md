@@ -6,9 +6,9 @@ Claude: read this at the start of a session and update it after every finished s
 
 ## Next step
 
-All slices of Phase 5 are built, its exit gate is open: it needs several real days with a real phone. Next is Phase 6, from its first slice on.
+All slices of Phases 4 and 5 are built. Their exit gates are open: they need several real days with a real phone. Next is Phase 6, from its first slice on.
 
-**Build slices in the order of their numbers** (the user complained about jumping around). Left over from Phase 4, in this order: 4.5 Priorities, 4.7, 4.9 No date yet, 4.10, 4.11, 4.12, 4.13, 4.15 Month. Folders have no slice yet, ask the user where they belong.
+**Build slices in the order of their numbers** (the user complained about jumping around). **Few tests, no repeated rounds** (the user complained about that several times). Folders have no slice yet, ask the user where they belong.
 
 Still open and needs the user: the accounts and the phone, steps 1 to 8 in `docs/08-free-setup.md`, section 3. Then slices 1.10 to 1.14 and the exit gates of Phases 1 and 2. Phase 3 closes when the user has typed in their real days, classes and a real week and says that the plan is sensible.
 
@@ -17,6 +17,14 @@ Still open and needs the user: the accounts and the phone, steps 1 to 8 in `docs
 - Name of the app, and which phone it is tested on
 
 ## Log
+
+### Rest of Phase 4: 4.5, 4.7, 4.9 to 4.13, 4.15, built, not closed (30 December 2026)
+
+- New pages: `/priorities` (letter board), `/later` (left luggage), `/month` (one window for each day). Settings is the fuse box now, with sound, vibration and a limit for each day of the week.
+- Areas of life are lines on the board (`users.areas`, `items.area`). A thing without a date is an item of the type `later`, "Give it a time" turns it into work. Limits are `users.limits`. Migration 0008.
+- The letters on the board are the words of the page, drawn by the scene. The page hides its own words only while that scene is really seen (`data-at` on the picture).
+- Week and Month share `apps/web/src/days.tsx`. Sound is made in `sound.ts`, without files.
+- Not proved: feel and speed on a real phone, sound and vibration by ear and hand, TalkBack.
 
 ### Phase 5, reminders and the daily rhythm, built, not closed (30 December 2026)
 

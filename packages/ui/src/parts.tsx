@@ -11,11 +11,11 @@ export const LightSwitch = ({ name, done, onChange }: { name: string; done: bool
   <button type="button" className="switch" role="switch" aria-checked={done} aria-label={`${name}: done`} onClick={() => onChange(!done)}><i /></button>
 );
 
-type RowProps = { name: string; note?: ReactNode; tone?: 'alarm' | 'lamp'; done?: boolean; current?: boolean; /** Makes the whole row a switch that is on or off. */ on?: boolean; disabled?: boolean; onOpen?(): void; onDone?(done: boolean): void; swipe?: Swipe; /** Opens below the row. */ children?: ReactNode };
-export function Row({ name, note, tone, done = false, current, on, disabled, onOpen, onDone, swipe, children }: RowProps) {
+type RowProps = { name: string; note?: ReactNode; tone?: 'alarm' | 'lamp'; done?: boolean; current?: boolean; /** Makes the whole row a switch that is on or off. */ on?: boolean; disabled?: boolean; /** What stands beside it in the picture, see useBoard */ mark?: Record<`data-${string}`, string | number>; onOpen?(): void; onDone?(done: boolean): void; swipe?: Swipe; /** Opens below the row. */ children?: ReactNode };
+export function Row({ name, note, tone, done = false, current, on, disabled, mark, onOpen, onDone, swipe, children }: RowProps) {
   const words = <><b>{name}</b>{note !== undefined && <span className={tone}>{note}</span>}</>;
   return (
-    <Slide {...swipe} className={done ? 'is-done' : undefined} aria-current={current || undefined}>
+    <Slide {...swipe} {...mark} className={done ? 'is-done' : undefined} aria-current={current || undefined}>
       <div className={onDone ? 'with-switch' : undefined}>
         {onDone && <LightSwitch name={name} done={done} onChange={onDone} />}
         {onOpen ? <button type="button" className="name" disabled={disabled} onClick={onOpen} {...(on === undefined ? {} : { role: 'switch', 'aria-checked': on })}>{words}</button> : <div className="name">{words}</div>}
@@ -47,15 +47,15 @@ export function Sheet({ title, open, onClose, children }: { title: string; open:
 export type Message = { id: number; text: string; /** Mostly the way back: ['Undo', undo]. */ action?: readonly [name: string, run: () => void]; /** Waits for an answer. */ stay?: boolean };
 /** One line after every change, with the way back. */
 export function Toast({ message, onGone }: { message: Message | null; onGone(): void }) {
-  const [words, setWords] = useState(message), gone = useRef(onGone);
+  const [words, setWords] = useState(message), [held, hold] = useState(false), gone = useRef(onGone);
   if (message && message !== words) setWords(message); // the words stay while the line fades out
   useEffect(() => { gone.current = onGone; });
   useEffect(() => {
-    if (!message || message.stay) return;
+    if (!message || message.stay || held) return; // nobody has to hurry while the finger, the mouse or the focus is on it
     const t = setTimeout(() => gone.current(), message.action ? ms['undo-shown'] : ms['message-shown']);
     return () => clearTimeout(t);
-  }, [message]);
-  return <div className={`toast ${message ? 'up' : ''}`} role="status"><span>{words?.text}</span>{words?.action && <Button onClick={() => { onGone(); words.action![1](); }}>{words.action[0]}</Button>}</div>;
+  }, [message, held]);
+  return <div className={`toast ${message ? 'up' : ''}`} role="status" onPointerEnter={() => hold(true)} onPointerLeave={() => hold(false)} onFocus={() => hold(true)} onBlur={() => hold(false)}><span>{words?.text}</span>{words?.action && <Button onClick={() => { hold(false); onGone(); words.action![1](); }}>{words.action[0]}</Button>}</div>;
 }
 
 export type Place = { href: string; name: string; icon: IconName };
@@ -81,18 +81,19 @@ export function Picks<T extends string>({ name, list, chosen, onChoose }: { name
 
 export type Hole = { x: number; y: number; w: number; h: number };
 /** Words above, the free place for the picture, and below what you can do. `words`: a page without a picture. `scene`: the picture gets more than the list. */
-export function Page({ head, below, children, look = '', onHole }: { head: ReactNode; /** Right under the picture */ below?: ReactNode; children?: ReactNode; /** 'board': the words scroll together with the picture behind them */ look?: 'bare' | 'words' | 'scene' | 'board' | ''; onHole?(hole: Hole): void }) {
+export function Page({ head, inside, below, children, look = '', onHole }: { head: ReactNode; /** Words that belong into the picture */ inside?: ReactNode; /** Right under the picture */ below?: ReactNode; children?: ReactNode; /** 'board': the words scroll together with the picture behind them */ look?: 'bare' | 'words' | 'scene' | 'board' | ''; onHole?(hole: Hole): void }) {
   const hole = useRef<HTMLDivElement>(null), foot = useRef<HTMLDivElement>(null), tell = useRef(onHole);
   useEffect(() => { tell.current = onHole; });
   useEffect(() => {
     const measure = () => {
+      if (!foot.current || !hole.current) return; // the page is just being left
       const r = (look === 'board' ? foot : hole).current!.getBoundingClientRect();
-      document.documentElement.style.setProperty('--foot', look === 'words' || look === 'board' ? '0px' : `${foot.current!.offsetHeight}px`);
+      document.documentElement.style.setProperty('--foot', look === 'words' || look === 'board' ? '0px' : `${foot.current.offsetHeight}px`);
       if (look !== 'words') tell.current?.({ x: r.left, y: r.top, w: r.width, h: r.height });
     };
     const watch = new ResizeObserver(measure);
     watch.observe(hole.current!); watch.observe(foot.current!); addEventListener('resize', measure);
     return () => { watch.disconnect(); removeEventListener('resize', measure); };
   }, [look]);
-  return <main className={`page ${look}`} tabIndex={-1}><div className="head">{head}</div><div className="hole" ref={hole} />{below && <div className="below">{below}</div>}<div className="foot" ref={foot}>{children}</div></main>;
+  return <main className={`page ${look}`} tabIndex={-1}><div className="head">{head}</div><div className="hole" ref={hole}>{inside}</div>{below && <div className="below">{below}</div>}<div className="foot" ref={foot}>{children}</div></main>;
 }

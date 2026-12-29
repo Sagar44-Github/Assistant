@@ -1,4 +1,4 @@
-import type { Calls, DayChange, InverseOp, Op, Routine } from '@app/domain';
+import type { Calls, DayChange, InverseOp, Limits, Op, Routine } from '@app/domain';
 import { sql } from 'drizzle-orm';
 import { type AnyPgColumn, boolean, check, customType, date, index, integer, jsonb, pgPolicy, pgRole, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
@@ -24,6 +24,8 @@ export const users = pgTable('users', {
   locale: text().notNull().default('en'),
   routine: jsonb().$type<Routine>(), // the usual weekday and weekend. Empty: not said yet.
   calls: jsonb().$type<Calls>(), // when and how the app may call. Empty: USUAL_CALLS.
+  areas: jsonb().$type<string[]>(), // the letter board, the first line wins. Empty: AREAS.
+  limits: jsonb().$type<Limits>(), // the most work a day may hold, Sunday first. Empty: as much as fits.
   createdAt: created(),
   updatedAt: updated(),
   deletedAt: time('deleted_at'),
@@ -97,7 +99,7 @@ export const notifications = pgTable('notifications', {
 export const items = pgTable('items', {
   id: uuid().primaryKey(),
   userId: user(),
-  type: text({ enum: ['work', 'event', 'fixed', 'goal'] }).notNull(),
+  type: text({ enum: ['work', 'event', 'fixed', 'goal', 'later'] }).notNull(),
   kind: text({ enum: ['exam', 'deadline', 'task'] }), // only for work
   title: text().notNull(),
   scene: text().notNull().default('desk'),
@@ -110,6 +112,7 @@ export const items = pgTable('items', {
   leftMin: integer('left_min'), // whole minutes, so nothing is lost by rounding
   guessed: boolean().notNull().default(false), // nobody said yet that the effort is right (EFF-2)
   notes: text(),
+  area: text(), // a line of users.areas
   status: text({ enum: ['open', 'done', 'archived'] }).notNull().default('open'),
   completedAt: time('completed_at'),
   createdAt: created(),
@@ -122,6 +125,7 @@ export const items = pgTable('items', {
     when 'event' then ${t.day} is not null
     when 'fixed' then ${t.startAt} < ${t.endAt} and ${t.endAt} is not null
     when 'goal' then true
+    when 'later' then true
     end, false)`),
   index('items_user').on(t.userId, t.status, t.type),
 ]);

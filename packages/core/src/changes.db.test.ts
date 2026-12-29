@@ -332,6 +332,49 @@ describe('when life changes', () => {
     }
     await expect(u.ask([{ op: 'ends.later', keep: [essay, report] }])).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
   });
+  it('the board decides who gives way, but only from the next change on', async () => {
+    const u = await person(), essay = work('Essay', '2026-12-30', 480), report = work('Report', '2026-12-30', 480);
+    await u.add({ ...essay, area: 'Studies' }); await u.add({ ...report, area: 'Hobbies' });
+    const p = await u.plan(), short = (x: Plan) => Object.fromEntries(x.items.map((i) => [i.title, x.overflow.find((o) => o.itemId === i.id)?.minutes ?? 0])), was = short(p);
+    expect(was['Report']!).toBeGreaterThan(was['Essay']!);
+    const turned = await u.send({ op: 'areas.set', areas: ['Hobbies', 'Studies'] });
+    expect(turned).toMatchObject({ summary: 'Health, Family, Money and Errands are off the board.', plan: { seq: p.seq, entries: p.entries } });
+    const now = short((await u.add({ type: 'goal', title: 'Guitar', scene: 'music' })).plan);
+    expect(now['Essay']!).toBeGreaterThan(now['Report']!);
+  });
+  it('a line gets another name, or goes, and its things go with it. Undo brings all of it back.', async () => {
+    const u = await person(), areas = ['Studies', 'Health', 'Family', 'Money', 'Errands', 'Hobbies'], where = async () => (await u.plan()).items.map((i) => i.area);
+    await u.add({ type: 'later', title: 'Bike', scene: 'repair', area: 'Hobbies' }); await u.add({ ...work('Essay', '2026-12-30', 30), area: 'Studies' });
+    const named = await u.send({ op: 'areas.set', areas: ['University', ...areas.slice(1)], renamed: ['Studies', 'University'] });
+    expect([named.summary, await where()]).toEqual(['Studies is called University now.', ['Hobbies', 'University']]);
+    const less = await u.send({ op: 'areas.set', areas: ['University', ...areas.slice(1, 5)] });
+    expect([less.summary, await where()]).toEqual(['Hobbies is off the board. What belonged there belongs to Errands now.', ['Errands', 'University']]);
+    await u.undo(less);
+    expect([(await u.plan()).areas.at(-1), await where()]).toEqual(['Hobbies', ['Hobbies', 'University']]);
+    expect((await u.send({ op: 'areas.set', areas: ['Health', 'University', ...areas.slice(2)] })).summary).toBe('Health comes before University now.');
+    await expect(u.add({ ...work('Trip', '2026-12-30', 30), area: 'Nowhere' })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+  it('something without a date waits outside of the plan until it gets one', async () => {
+    const u = await person(), made = await u.add({ type: 'later', title: 'Fix the bike', scene: 'repair' }), id = made.plan.items[0]!.id;
+    expect(made).toMatchObject({ summary: 'Fix the bike waits without a date.', plan: { entries: [], overflow: [] } });
+    u.clock.add({ days: 4 });
+    expect((await u.plan()).items[0]!.waited).toBe(4);
+    const given = await u.send({ op: 'item.update', id, item: { ...work('Fix the bike', '2027-01-03', 60), scene: 'repair' } });
+    expect(plain(given.summary)).toMatch(/^Fix the bike is /);
+    expect(given.plan.entries).toHaveLength(1);
+    await u.undo(given);
+    expect(await u.plan()).toMatchObject({ entries: [], items: [{ type: 'later' }] });
+  });
+  it('a day never holds more than the user said, and what is done today counts', async () => {
+    const u = await person(); await u.add(work('Essay', '2027-01-04', 600));
+    const set = await u.send({ op: 'limits.set', limits: [null, 120, 120, 120, 120, 120, null] });
+    expect(plain(set.summary)).toMatch(/^Monday, Tuesday, Wednesday, Thursday and Friday hold 2 h at most\./);
+    expect(set.plan.caps.slice(0, 4)).toEqual([120, 120, 120, 120]);
+    const done = await u.tick(set.plan, 'Essay'), more = await u.add(work('Call', '2027-01-04', 30));
+    expect([done.plan.capacity, more.plan.capacity]).toEqual([120, 120]);
+    // a lighter day makes the limit smaller too
+    expect((await u.send({ op: 'day.change', change: { kind: 'less', from: '2026-12-31', to: '2026-12-31', percent: 50, ease: 0 } })).plan.caps[2]).toBe(60);
+  });
   it('any change and its undo give back exactly the same plan, in a random life', async () => {
     const u = await person(); await u.add(work('First', '2027-01-20', 120)); let seed = 11;
     const any = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n; }, day = (n: number) => `2027-01-${String(1 + any(n)).padStart(2, '0')}`;
@@ -340,6 +383,7 @@ describe('when life changes', () => {
       const ops: (Op | undefined)[] = [
         { op: 'item.create', item: { type: 'work', title: `Thing ${i}`, scene: 'desk', day: day(20), minutes: 30 * (1 + any(12)), kind: (['exam', 'deadline', 'task'] as const)[any(3)]! } }, { op: 'day.change', change: { kind: 'less', from: day(9), to: '2027-01-10', percent: 10 * any(9), ease: any(4) } },
         item && { op: 'item.archive', id: item.id }, item?.type === 'work' ? { op: 'item.progress', id: item.id, percent: 10 * any(10) } : undefined, part && { op: 'entry.done', id: part.id, done: true }, part && { op: 'entry.move', id: part.id, day: '2027-01-01' }, { op: 'item.create', item: work(`More ${i}`, day(20), 240) },
+        { op: 'areas.set', areas: [...p.areas.slice(1), p.areas[0]!].slice(0, 2 + any(5)) }, { op: 'limits.set', limits: Array.from({ length: 7 }, () => (any(2) ? 30 * any(12) : null)) },
       ];
       const op = ops[any(ops.length)] ?? ops[0]!, c = await u.send(op).catch(() => null); // a part cannot move behind its end
       if (!c) continue;
