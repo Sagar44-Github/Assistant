@@ -80,6 +80,7 @@ async function read(file: string, password: string, row: (table: string, row: un
       else { counts[x.t] = (counts[x.t] ?? 0) + 1; await row(x.t, x.r); }
     }
   })();
+  reading.catch(() => plain.destroy()); // nobody reads the rest any more, so the file has to stop too, or this waits forever
   const results = await Promise.allSettled([pipeline(createReadStream(file, { start: HEAD, end: size - TAG - 1 }), decipher, plain), reading]);
   const own = results.map((r) => (r.status === 'rejected' ? r.reason as unknown : null)).find((e) => e instanceof BackupError || e instanceof pg.DatabaseError);
   if (own) throw own;
