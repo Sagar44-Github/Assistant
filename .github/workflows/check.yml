@@ -33,7 +33,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, fetch-depth: 0 }
       - name: Is a key or password in the code or its history?
-        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --no-banner
+        run: | # every hit is shown at its file and line, never the value itself
+          docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --no-banner -f json -r - > "$RUNNER_TEMP/found.json" && exit 0
+          jq -r '.[] | "::error file=\(.File),line=\(.StartLine)::\(.RuleID) in save \(.Commit[0:7])"' "$RUNNER_TEMP/found.json"; exit 1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version-file: .node-version }
       - name: Does a library we ship have a known hole?

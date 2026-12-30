@@ -1,0 +1,7 @@
+# The search for keys on GitHub (.github/workflows/check.yml)
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Guides from others. They show made-up keys as examples."
+paths = ['''^\.claude/skills/''']
