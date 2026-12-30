@@ -18,7 +18,7 @@ if (moves) play().catch((e: unknown) => { console.error(e); stand(); });
 
 async function play() {
   gsap.registerPlugin(ScrollTrigger, SplitText); await document.fonts.ready; await Promise.all(['300 80px Barlow', '400 40px Barlow', '500 40px Barlow'].map((f) => document.fonts.load(f)));
-  $('#stage').before(first); // behind the film, so the film can cover it
+  $('#stage').before(first); first.setAttribute('aria-hidden', 'true'); // behind the film, so the film can cover it. The words say what is there
   const parts = PARTS.map((id) => document.getElementById(id)!), wide = () => innerWidth >= 900, view: View = { ...START };
   let s = 0, goal = 0, veil = 1, film: Film | null = null, pictures = gsap.timeline(), words = gsap.timeline();
 
@@ -105,7 +105,7 @@ async function play() {
     film.draw(shown, performance.now(), moving); names(film); if (view.place === 'week') days(film);
   }
   const dayNames = all('.days li');
-  function days(f: Film) { const w = f.places.week!; if (!w.view) return; const half = (w.step * w.view.s) / 2; dayNames.forEach((li, i) => { li.style.transform = `translateX(${(w.px(i) - (w.step * w.view!.s * 0.05)).toFixed(1)}px)`; li.style.visibility = half > 18 ? '' : 'hidden'; }); }
+  function days(f: Film) { const w = f.places.week; if (!w?.view) return; const half = (w.step * w.view.s) / 2; dayNames.forEach((li, i) => { li.style.transform = `translateX(${(w.px(i) - (w.step * w.view!.s * 0.05)).toFixed(1)}px)`; li.style.visibility = half > 18 ? '' : 'hidden'; }); }
 
   // ---------- going somewhere by a link ----------
   const jump = (t: number) => { lenis.scrollTo(scrollOf(t), { immediate: true, force: true }); goal = s = t; words.time(s); };
@@ -122,7 +122,7 @@ async function play() {
   document.addEventListener('focusin', (e) => { const b = beats.find((q) => q.el.contains(e.target as Node)); if (b && (e.target as Element).matches(':focus-visible') && !b.el.classList.contains('lit')) jump(b.first ? 0 : Math.min(b.on + 0.08, (b.on + Math.min(b.off, b.on + 0.4)) / 2)); });
 
   // ---------- begin ----------
-  speak(); goal = s = story(scrollY); words.time(s); const intro = beats[0]!;
+  speak(); goal = s = story(scrollY); words.time(s); if (location.hash && PARTS.includes(location.hash.slice(1) as Part)) jump(at(location.hash.slice(1) as Part, 0.06)); const intro = beats[0]!;
   if (s < 0.3) { gsap.from(chars(intro.el), { opacity: 0, color: '#ffcb8a', duration: 0.5, stagger: { amount: 1.3, from: 'random' }, delay: 0.15 }); gsap.from(rest(intro.el), { opacity: 0, duration: 0.8, stagger: 0.15, delay: 1 }); }
   gsap.ticker.add(tick);
   // Until the film is ready, a picture of the same moment hangs there. The words come on first, undisturbed.
@@ -132,17 +132,18 @@ async function play() {
   frame(); const light = (n: number) => signs[Math.min(signs.length - 1, Math.floor(n * 0.75))]?.classList.remove('off');
   await f.open({ ...EVENING, waiting: WAITING }, light, opening(wide(), innerWidth, innerHeight)); film = f;
   const who = (id: string) => { const R = f.tower.units.get(id)!.room as unknown as { x0: number; focus: { x: number } }; return R.x0 + R.focus.x; }, cut = () => { pictures.kill(); pictures = reel(view, camera(wide(), who, innerWidth, innerHeight)); pictures.time(Math.max(s, 0.001), true); morning = target(); };
-  cut(); part = -1; mark(); root.classList.add('live'); $('#stage').classList.add('ready'); if (s < 0.5) veil = 0; else { v.k = 1; gsap.to(v, { k: 0, duration: 1.8, ease: 'power1.inOut', onUpdate: () => { veil = v.k; } }); }
-  let w0 = innerWidth, h0 = innerHeight; addEventListener('resize', () => { if (innerWidth === w0 && !wide() && Math.abs(innerHeight - h0) < 160) return; w0 = innerWidth; h0 = innerHeight; frame(); cut(); speak(); odd = false; }); // the address bar of a phone comes and goes
-  if (location.hash && PARTS.includes(location.hash.slice(1) as Part)) jump(at(location.hash.slice(1) as Part, 0.06));
-
-  // The other places get ready while you look at the first one
   const breath = () => new Promise((r) => setTimeout(r, 60)), readBoard = () => { const box = $('.board').getBoundingClientRect(), k = f.board; return { box: [box.left / k, box.top / k, box.width / k, box.height / k], rows: all('.board li').map((li) => { const r = li.getBoundingClientRect(); return { id: li.textContent!, x: r.left / k, y: r.top / k, h: r.height / k, up: false }; }), slots: [] as never[] }; };
-  for (const name of ['mail', 'archive', 'flat', 'week', 'board'] as const) {
+  const bring = async (name: Exclude<PlaceName, 'tower'>) => {
     await breath(); await f.make(name);
     if (name === 'archive') f.places.archive!.show(ARCHIVE); if (name === 'board') f.places.board!.show({ words: all('.board li').map((l) => l.textContent!), font: '400 25px Barlow', read: readBoard });
     happen(f); await breath(); await f.warm(name);
-  }
+  };
+  cut(); place(); const here = view.place; if (here !== 'tower') await bring(here); // somebody came by a link into the middle: that place first
+  part = -1; mark(); root.classList.add('live'); $('#stage').classList.add('ready'); if (s < 0.5) veil = 0; else { v.k = 1; gsap.to(v, { k: 0, duration: 1.8, ease: 'power1.inOut', onUpdate: () => { veil = v.k; } }); }
+  let w0 = innerWidth, h0 = innerHeight; addEventListener('resize', () => { if (innerWidth === w0 && !wide() && Math.abs(innerHeight - h0) < 160) return; w0 = innerWidth; h0 = innerHeight; frame(); cut(); speak(); odd = false; }); // the address bar of a phone comes and goes
+
+  // The other places get ready while you look at the first one
+  for (const name of ['mail', 'archive', 'flat', 'week', 'board'] as const) if (name !== here) await bring(name);
   for (const id of ['report', 'guitar']) { await breath(); await f.near(id); }
   f.busy = false; Object.assign(window, { ready: true, film: f, jump, view });
 }
