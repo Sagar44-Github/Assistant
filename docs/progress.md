@@ -10,7 +10,7 @@ Claude: read this at the start of a session and update it after every finished s
 
 1. **Backups:** done, the first copy is made and it runs every night (slice 1.13). Still to do once: run Deploy, and open a copy of the online data on this computer (`docs/09-when-something-breaks.md`).
 2. **The phone:** battery saver, speed, heat, sunlight, another Google account is refused, TalkBack (1.12, 1.14, 8.6 to 8.8).
-3. **AI (D44):** all three keys work on this computer (30 December 2026), the user still puts them into Render. **Open:** GLM was overloaded in 8 of 8 tries, so run `ai-eval --with=glm` when it answers. `chat/v2` on the big Groq model: 71 of 77 right, nothing unsafe, then the free day was over. The six misses: "move X to friday" changes the due day instead of the plan (3 times), "until friday" starts on Friday, an hour longer became 30 minutes, one question got an extra answer. `chat/v1` had 71 of the first 71, so compare both versions on these sentences first, then run the rest and `--keep`.
+3. **AI (D44):** all three keys work on this computer (30 December 2026), the user still puts them into Render. **Open:** GLM was overloaded in 8 of 8 tries, so run `ai-eval --with=glm` when it answers. `chat/v2` on the big Groq model: 71 of 77 right, nothing unsafe, then the free day was over. The six misses are fixed in code (`meaning.ts`), so 77 of 77 with the same answers. Run the other 26 sentences, then `--keep` (tick 7.12).
 4. **Real texts:** a timetable, an exam notice, about 30 messages (6.3). Real days and weeks (exit gates of Phases 3 to 8).
 5. **The name,** then the icon (8.5, 0.10).
 
