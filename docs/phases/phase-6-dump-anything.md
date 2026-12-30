@@ -29,7 +29,7 @@
 
 - [x] 6.15 The measuring set: 40 and more made-up documents whose truth is known, and one command that prints a table *55 documents, `tools/read-set.ts` and `tools/read-eval.ts`. At the start: 71 wrong numbers that nobody marks, 103 that get lost without a word, 66 % of the words of a PDF, no table cell. Open: 5 to 10 photos of real handwriting from the user, in `.cache/samples`.*
 - [x] 6.16 The word type (page, box, reader, how sure) and the PDF reader: reading order, columns, paragraphs, headings, repeated headers, pages with broken letters, regions that are only pictures, form fields, hidden words *`packages/reader/src/pdf.ts` and `layout.ts`, `apps/web/src/reading/pdf.ts`. It reads the drawing orders of a page, so it also knows colors, what was painted over a word, and lines. All words in the right order in 18 of 22 made-up PDFs, 90.5 % over all of them (66.1 % before). A scan under a printed header is read as a picture now.*
-- [ ] 6.17 Tables from lines and from alignment, merged cells, over several pages. A timetable without AI
+- [x] 6.17 Tables from lines and from alignment, merged cells, over several pages. A timetable without AI. *`packages/reader/src/table.ts`. All fields in the right place in the 9 made-up PDFs with real letters (0 % before). Tables in photos follow with 6.19.*
 - [ ] 6.18 Pictures: find the page, straighten, crop, turn, even out the light. Say at once if a photo is bad
 - [ ] 6.19 OCR on the phone, models loaded once, with a checked hash
 - [ ] 6.20 Handwriting and doubtful places: cut-outs to the photo model, both readings compared
