@@ -2,7 +2,7 @@ import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import { type Config, isLocal } from '@app/config';
-import { type CalendarBox, type Changes, type Chat, createAccount, type Google, type Identity, type Inbox, NewPaper, type Notifications, type PaperBox, search, createWrong, type Whatsapp } from '@app/core';
+import { type CalendarBox, type Changes, type Chat, createAccount, type Google, type HistoryBox, type Identity, type Inbox, NewPaper, type Notifications, type PaperBox, search, createWrong, type Whatsapp } from '@app/core';
 import type { Db } from '@app/db';
 import { AppError, type Health, Hunt, type Me, NewChange, NewDevice, MOST, NewLetter, NewLine, NewTestReminder, NewWrong } from '@app/domain';
 import cookies from '@fastify/cookie';
@@ -15,13 +15,13 @@ import { auth, me } from './auth.ts';
 import { problems, read, sendProblem } from './problem.ts';
 
 export type Deps = {
-  config: Config; db: Db; identity: Identity; google: Google; changes: Changes; notifications: Notifications; inbox: Inbox; chat: Chat; papers: PaperBox; whatsapp: Whatsapp; calendar: CalendarBox;
+  config: Config; db: Db; identity: Identity; google: Google; changes: Changes; notifications: Notifications; inbox: Inbox; chat: Chat; papers: PaperBox; whatsapp: Whatsapp; calendar: CalendarBox; history: HistoryBox;
   /** Starts the work that is due and comes back at once. */
   tick: () => void;
   startedAt: Date; webRoot: string; logger: NonNullable<FastifyServerOptions['logger']>;
 };
 
-export async function buildApp({ config, db, identity, google, changes, notifications, inbox, chat, papers, whatsapp, calendar, tick, startedAt, webRoot, logger }: Deps) {
+export async function buildApp({ config, db, identity, google, changes, notifications, inbox, chat, papers, whatsapp, calendar, history, tick, startedAt, webRoot, logger }: Deps) {
   const secure = !isLocal(config);
   // One proxy (Render) stands in front. Its word about the caller counts, what the caller claims does not.
   const app = fastify({ logger, logController: new LogController({ disableRequestLogging: true }), trustProxy: secure ? (_address, hop) => hop === 0 : false, bodyLimit: 64 * 1024, genReqId: () => randomUUID(), forceCloseConnections: 'idle' });
@@ -45,7 +45,7 @@ export async function buildApp({ config, db, identity, google, changes, notifica
     hsts: secure && { maxAge: 31_536_000, includeSubDomains: false },
     referrerPolicy: { policy: 'no-referrer' },
   });
-  app.addHook('onRequest', async (_req, reply) => { reply.header('permissions-policy', 'camera=(self), microphone=(), geolocation=(), payment=()'); });
+  app.addHook('onRequest', async (_req, reply) => { reply.header('permissions-policy', 'camera=(self), microphone=(self), geolocation=(), payment=()'); });
   // The big files need no sign-in, and 5 GB a month is all there is. One phone needs about 70 of them, once.
   // shortcut: counted per address and in memory, use a total for all addresses if somebody ever attacks with many
   const file = (req: FastifyRequest) => req.routeOptions.url?.startsWith('/assets/') ?? false, counted = /^\/(v1|internal|assets|readyz)/;
@@ -123,6 +123,8 @@ export async function buildApp({ config, db, identity, google, changes, notifica
     v1.get('/inbox/:id', (req) => inbox.text(me(req).userId, read(id, req.params).id));
     v1.post('/inbox/:id/read', few, async (req, reply) => { await inbox.again(me(req).userId, read(id, req.params).id); return reply.code(204).send(); });
     // ---------- forwarding from WhatsApp: is it connected, how to connect it, and the way out ----------
+    v1.get('/done', (req) => history.finished(me(req).userId));
+    v1.get('/review', (req) => history.review(me(req).userId, read(z.strictObject({ back: z.coerce.number().int().min(0).max(52) }), req.query).back));
     v1.get('/calendar', (req) => calendar.state(me(req).userId));
     v1.post('/calendar', few, async (req) => { const { address } = z.strictObject({ address: z.string().max(500) }).parse(req.body), { userId } = me(req); await calendar.link(userId, address); return calendar.state(userId); });
     v1.post('/calendar/look', few, async (req) => { const { userId } = me(req); await calendar.again(userId); return calendar.state(userId); });

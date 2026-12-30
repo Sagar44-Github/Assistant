@@ -11,10 +11,10 @@ The app is already finished. These are improvements, each one on its own. Pick w
 - [x] 10.4 Read-only Google Calendar (FIX-4, D50), through its secret address. *Open: a real calendar.*
 - [x] 10.5 Ticks while offline. They wait on the phone and count there at once. A tick whose day is over by then still counts (`entry.late`)
 - [x] 10.6 Richer project status (MEM-3): on the folder and in the chat ("How is chemistry going?"). A long letter is read in up to four rounds, and says what it did not read
-- [ ] 10.7 Month and board views
-- [ ] 10.8 Voice input (CHT-8)
-- [ ] 10.9 Weekly review (NTF-7)
-- [ ] 10.10 A limit for stretched days in a row (OVL-3)
+- [x] 10.7 Month and board views
+- [x] 10.8 Voice input (CHT-8)
+- [x] 10.9 Weekly review (NTF-7)
+- [x] 10.10 A limit for stretched days in a row (OVL-3)
 
 **Ten more, wish of the user (31 December 2026).** In this order, after 10.10.
 

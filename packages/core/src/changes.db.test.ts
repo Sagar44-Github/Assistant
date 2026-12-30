@@ -1,10 +1,10 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { and, devices, eq, notifications, planEntries, users } from '@app/db';
 import type { Changed, NewItem, Op, Plan, Proposal } from '@app/domain';
-import { missedWords } from '@app/domain';
+import { missedWords, reviewWords } from '@app/domain';
 import { fakeClock, testDatabase } from '@app/testkit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createChanges, createNotifications } from './index.ts';
+import { createChanges, createHistory, createNotifications } from './index.ts';
 import { seal } from './seal.ts';
 
 let t: Awaited<ReturnType<typeof testDatabase>>;
@@ -464,6 +464,12 @@ describe('when life changes', () => {
     u.clock.add({ days: 1 }); await u.plan(); await expect(u.send({ op: 'entry.done', id: part.id, done: true })).rejects.toThrow();
     const before = await u.all(), r = await u.send({ op: 'entry.late', id: part.id }); expect(plain(r.summary)).toContain('Essay was done yesterday.'); expect(r.plan.items[0]!.left).toBe(300 - part.minutes); expect(r.plan.missed).toEqual([]);
     await u.undo(r); expect(await u.all()).toEqual(before);
+  });
+  it('looks back at a week, and lists what is finished (NTF-7)', async () => {
+    const u = await person(), box = createHistory({ db: t.db, now: u.clock.now }), a = (await u.add(work('Essay', '2027-01-08', 60))).plan; await u.add({ ...work('Maths', '2026-12-30', 60), kind: 'exam' } as NewItem); // it is Tuesday
+    await u.send({ op: 'entry.done', id: a.entries[0]!.id, done: true }); u.clock.add({ days: 2 }); await u.plan();
+    const r = await box.review(u.id, 0); expect(r).toMatchObject({ from: '2026-12-28', things: [{ title: 'Essay', day: '2026-12-29', minutes: 60 }], missed: [{ title: 'Maths' }] }); expect(r.days[1]!.done).toHaveLength(1); expect(r.weeks.at(-1)).toMatchObject({ from: '2026-12-28', done: 60 });
+    expect(plain(reviewWords(r)[0]!)).toBe('1 h of work done, on Tuesday.'); expect((await box.review(u.id, 1)).weeks.at(-1)!.done).toBe(0); expect((await box.finished(u.id)).map((i) => i.title)).toEqual(['Essay']);
   });
   it('any change and its undo give back exactly the same plan, in a random life', async () => {
     const u = await person(); await u.add(work('First', '2027-01-20', 120)); let seed = 11;

@@ -33,6 +33,7 @@ export function Full({ plan, tz, agree, onHole, say }: Props) {
         const m = extra(d), to = usual(plan.routine ?? USUAL, d.day).sleep + had(d.day), day = on(d.day);
         return <div key={d.day} className="turn"><Button aria-label={`Less on ${day}`} disabled={m <= 0} onClick={() => more({ ...set, [d.day]: m - 30 })}>Less</Button><p>{day}{m ? `, ${mins(m)} longer` : ' stays as it is'}<br /><span className="small">to bed at {clock(to + m)}{m && d.day !== plan.day ? ', or up earlier' : ''}</span></p><Button aria-label={`More on ${day}`} disabled={m + had(d.day) >= MOST} onClick={() => more({ ...set, [d.day]: m + 30 })}>More</Button></div>;
       }) : <p>The days before the end cannot get any longer.</p>)}
+      {way === 'longer' && plan.overload?.rest && <p className="small">I ask for three longer days in a row at most. After that you need a usual one.</p>}
       {way === 'later' && <p className="small">What found no room gets a little more time. The end moves only here. If somebody waits for it, tell them.</p>}
       {way === 'keep' && <><p className="small">Turn on what must be finished in time. The others may wait.</p><ul className="list">{rivals.map((i) => {
         const exam = i.kind === 'exam', safe = exam || keep.includes(i.id);

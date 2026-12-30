@@ -86,6 +86,11 @@ describe('edge cases (section 5)', () => {
 });
 
 describe('what was missed (3.14)', () => {
+  it('asks for three longer days in a row at most, and counts the ones before today (OVL-3)', () => {
+    const items: ItemInput[] = [{ id: 'a', kind: 'exam', remaining: 9000, deadlineDay: 6, categoryRank: 1, categoriesTotal: 1, daysSinceProgress: 0 }], days = Array.from({ length: 14 }, (_, i) => day({}, i));
+    const of = (row?: number, stretched = 0) => { const { overload } = plan({ days, items, config: { ...CONFIG, ...(row && { stretchRow: row }) }, stretched }); return [overload!.stretchPlan.map((s) => s.day).sort(), overload!.resting] as const; };
+    expect(of()[0]).toHaveLength(5); const [d, rest] = of(3); expect(rest).toBe(true); expect(d.some((x) => [1, 2, 3].every((k) => d.includes(x + k)))).toBe(false); expect(of(3, 3)[0]).not.toContain(0);
+  });
   const run = (items: ItemInput[], today: Partial<DaySpec>, more: Partial<PlanInput> = {}) => plan({ days: Array.from({ length: 7 }, (_, i) => day(i ? {} : today, i)), items, config: CONFIG, ...more });
   const left = (itemId: string, minutes: number, d = 0): Placed => ({ itemId, day: d, kind: 'work', ordinal: -1, minutes, reason: 'CARRIED' }), on = (r: ReturnType<typeof plan>, d: number) => r.entries.filter((e) => e.day === d).map((e) => [e.itemId, e.minutes]).sort();
   const full = (o: Partial<ItemInput> = {}) => [task({ id: 'missed', remaining: 60, deadlineDay: 5, ...o }), task({ id: 'today', remaining: 120, deadlineDay: 0 })];

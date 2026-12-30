@@ -5,6 +5,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { registerSW } from 'virtual:pwa-register';
 import { ApiError, api } from './api.ts';
+import { Review } from './review.tsx';
+import { Work } from './work.tsx';
 import { useChange, usePlan, useTicks } from './changes.ts';
 import { Dump } from './dump.tsx';
 import { Talk } from './chat.tsx';
@@ -32,7 +34,7 @@ import { Why } from './why.tsx';
 
 // A place gets its sign when it is built, so nothing leads nowhere
 const PLACES: Place[] = [{ href: '/today', name: 'Today', icon: 'today' }, { href: '/week', name: 'Week', icon: 'week' }, { href: '/chat', name: 'Chat', icon: 'chat' }, { href: '/folders', name: 'Folders', icon: 'folders' }], MORE: Place[] = [{ href: '/search', name: 'Search', icon: 'search' }, { href: '/inbox', name: 'Inbox', icon: 'inbox' }, { href: '/priorities', name: 'Priorities', icon: 'prio' }, { href: '/later', name: 'No date yet', icon: 'later' }, { href: '/routine', name: 'Routine', icon: 'routine' }, { href: '/calls', name: 'Notifications', icon: 'log' }, { href: '/settings', name: 'Settings', icon: 'set' }], FIRST: Place = { href: '/start', name: 'Getting started', icon: 'start' };
-const NAMES: Record<string, string> = { '/today': 'Today', '/today/full': 'Too full', '/why': 'Why today', '/week': 'Week', '/settings': 'Settings', '/start': 'Getting started', '/routine': 'Routine', '/morning': 'Good morning', '/evening': 'Good night', '/calls': 'Notifications', '/priorities': 'Priorities', '/later': 'No date yet', '/month': 'Month', '/inbox': 'Inbox', '/share': 'Inbox', '/chat': 'Chat', '/folders': 'Folders', '/search': 'Search' };
+const NAMES: Record<string, string> = { '/today': 'Today', '/today/full': 'Too full', '/why': 'Why today', '/week': 'Week', '/settings': 'Settings', '/start': 'Getting started', '/routine': 'Routine', '/morning': 'Good morning', '/evening': 'Good night', '/calls': 'Notifications', '/priorities': 'Priorities', '/later': 'No date yet', '/month': 'Month', '/inbox': 'Inbox', '/share': 'Inbox', '/chat': 'Chat', '/folders': 'Folders', '/search': 'Search', '/work': 'All work', '/review': 'Your week' };
 /** Where the search can lead to */
 const WAYS = Object.entries(NAMES).filter(([p]) => !['/today/full', '/start', '/morning', '/evening', '/share', '/search'].includes(p)).map(([href, name]) => ({ href, name }));
 const ROOMS: Record<Step, string> = { sign: 'desk', day: 'sport', order: 'sort', table: 'board', mind: 'write', push: 'call' };
@@ -124,6 +126,8 @@ export function App() {
     : path === '/calls' && plan.data ? <Board {...common} plan={plan.data} tz={tz} send={send} onVisit={show} />
     : path === '/week' && plan.data ? <Week {...common} plan={plan.data} tz={tz} send={send} rowRef={street} tapRef={house} onVisit={show} onOpen={look} />
     : path === '/month' && plan.data ? <Month {...common} plan={plan.data} tz={tz} send={send} onVisit={show} onOpen={look} />
+    : path === '/work' && plan.data ? <Work {...common} plan={plan.data} onVisit={show} onOpen={look} />
+    : path === '/review' && plan.data ? <Review {...common} plan={plan.data} onVisit={show} />
     : path === '/priorities' && plan.data ? <Priorities {...common} plan={plan.data} send={send} onVisit={show} />
     : path === '/chat' && plan.data ? <Talk {...common} plan={plan.data} onVisit={show} />
     : path === '/search' && plan.data ? <Search key={path} plan={plan.data} tz={tz} places={WAYS} onHole={common.onHole} />
@@ -145,7 +149,7 @@ export function App() {
     <div onClick={follow}>
       {level !== 'off' && <Picture day={day} visit={visit} eye={eye} onLine={onLine} onStreet={onStreet} onCord={(dy) => cord.current?.(dy)} hole={hole} effects={level} onTap={tap} onImpossible={() => setFlat(true)} />}
       <div key={me ? path : 'door'}><Net page>{page}</Net></div>
-      {me && path !== '/start' && <Bar places={PLACES} more={[...MORE.map((p) => (p.href === '/inbox' ? { ...p, count: toSort(letters) } : p)), ...(floors ? [FIRST] : [])]} current={letter || path === '/share' ? '/inbox' : thing || ['/today/full', '/why', '/morning', '/evening'].includes(path) ? '/today' : path === '/month' ? '/week' : folder ? '/folders' : path} onThrow={() => throwIn(true)} />}
+      {me && path !== '/start' && <Bar places={PLACES} more={[...MORE.map((p) => (p.href === '/inbox' ? { ...p, count: toSort(letters) } : p)), ...(floors ? [FIRST] : [])]} current={letter || path === '/share' ? '/inbox' : thing || ['/today/full', '/why', '/morning', '/evening'].includes(path) ? '/today' : ['/month', '/work', '/review'].includes(path) ? '/week' : folder ? '/folders' : path} onThrow={() => throwIn(true)} />}
       {me && <Dump open={dump} paste={PASTE} onSent={(id) => { throwIn(false); sent(id); go('/inbox'); }} onSafe={() => { throwIn(false); void q.invalidateQueries({ queryKey: ['outbox'] }); say('No connection. It is safe on this phone, and I read it as soon as I can.'); }} onHand={byHand} onClose={() => throwIn(false)} />}
       {plan.data && <><ThrowIn slip={slip} folder={folder} areas={plan.data.areas} day={plan.data.day} tz={tz} send={send} onClose={() => fillIn(null)} /><Life open={life} plan={plan.data} send={send} onThrow={() => { change(false); fillIn('new'); }} onClose={() => change(false)} /></>}
       <Sheet title="Is that all right?" open={!!question} onClose={() => question?.answer(false)}><p>{question?.ask}</p><div className="actions"><Button look="main" data-first="" onClick={() => question?.answer(true)}>Yes, do it</Button><Button onClick={() => question?.answer(false)}>No, leave it</Button></div></Sheet>

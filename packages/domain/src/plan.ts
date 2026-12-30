@@ -187,7 +187,7 @@ export const Plan = z.object({
   /** Why something open is not on today. `day`: when it begins. `by`: what has the room instead. */
   notToday: z.array(z.object({ itemId: z.uuid(), code: z.string(), day: day.nullable(), by: z.array(z.uuid()) })),
   /** Too much: longer days that would help, and if they are enough. `choose`: only things with a hard end are left. */
-  overload: z.object({ days: z.array(z.object({ day, minutes: z.int() })), enough: z.boolean(), choose: z.boolean() }).nullable(),
+  overload: z.object({ days: z.array(z.object({ day, minutes: z.int() })), enough: z.boolean(), choose: z.boolean(), /** More longer days in a row would be too many */ rest: z.boolean().optional() }).nullable(),
   /** Minutes that were not done in the last three days, when it is too much to catch up by itself. Otherwise 0. */ behind: z.int(), /** When and how the app may call */ calls: Calls,
   /** The letter board, the first one wins */ areas: z.array(z.string()), /** The user said yes to this order */ ordered: z.boolean().default(false), /** The most work a day may hold, if the user said so */ limits: Limits.nullable(), /** Letters stay after they were sorted */ keep: z.boolean().default(false), /** Missed work comes on top of the next day */ onTop: z.boolean().default(true), /** How long things really take, compared with the first guess */ pace: Pace.default([]), /** Tasks have a time to finish by. Off: `by` is only a real end */ times: z.boolean().default(true), /** Minutes the limit of today grew by, because of that */ longer: z.int().default(0), folders: z.array(Folder).default([]),
   /** Empty until the user said how their days are. Then USUAL counts. */ routine: Routine.nullable(),

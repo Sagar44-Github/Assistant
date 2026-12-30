@@ -16,6 +16,7 @@ const SIGNS = {
   set: '<path d="M5 3h16v20H5zM13 12v5M9.5 19.5h7"/><path class="lit" d="M10 6h6v6h-6z"/>',
   search: '<path d="M3 21l5-5 3 3-5 5zM8 16l3-3 3 3-3 3"/><path class="lit" d="M12.5 11.5L16 3l7 7-8.5 3.5z"/>',
   send: '<path d="M4 13h17M14 6l7 7-7 7"/>',
+  speak: '<path d="M6 2.5h14v21H6zM9 6.5h8M9 9.5h8M9 12.5h8"/><path class="lit" d="M10.5 16h5v4.5h-5z"/>',
   start: '<path d="M5 24V6l8-4 8 4v18M2 24h22"/><path class="lit" d="M10 14h6v10h-6z"/><path d="M13 14v10"/>',
 } as const;
 export type IconName = keyof typeof SIGNS;

@@ -8,6 +8,7 @@ import { said } from './pages.tsx';
 import { canRead, learnToRead, MEGABYTES } from './reading/eyes.ts';
 import { sendOriginals } from './share.ts';
 import { keepViews } from './views.ts';
+import { Mic } from './voice.tsx';
 
 type Props = { /** What was copied goes in by itself, the first time this opens */ paste: boolean; onSent(id: string): void; /** It waits on this phone */ onSafe(): void; onHand(): void; onClose(): void };
 /** What was seen at once, before anybody else reads it */
@@ -80,7 +81,7 @@ function Slot({ paste: once, onSent, onSafe, onHand, onClose }: Props) {
       {offer && <div className="offer"><p>I can read photos here on your phone, without sending them anywhere. For that I load {MEGABYTES} MB, once.</p><div className="actions"><Button look="main" onClick={() => void learn()}>Load it</Button><Button onClick={() => { notNow = true; ask(false); }}>Not now</Button></div></div>}
       <input ref={camera} hidden type="file" accept="image/*" capture="environment" onChange={(e) => pick(e.target)} />
       <input ref={files} hidden type="file" multiple accept={ACCEPT} onChange={(e) => pick(e.target)} />
-      <div className="actions"><Button onClick={() => camera.current?.click()}>Take a photo</Button><Button onClick={() => files.current?.click()}>Photo, PDF or file</Button><Button onClick={() => void paste()}>Paste</Button></div>
+      <div className="actions"><Button onClick={() => camera.current?.click()}>Take a photo</Button><Button onClick={() => files.current?.click()}>Photo, PDF or file</Button><Button onClick={() => void paste()}>Paste</Button><Mic words text={text} onText={type} say={tell} /></div>
       <p className={wrong ? 'alarm' : 'small'} role={wrong ? 'alert' : 'status'}>{wrong || busy}</p>
       <div className="actions"><Button look="main" type="submit" disabled={!!busy}>Read it</Button><Button onClick={onHand}>Fill it in by hand</Button><Button onClick={onClose}>Leave it</Button></div>
     </form>

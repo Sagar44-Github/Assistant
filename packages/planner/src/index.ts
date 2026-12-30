@@ -1,6 +1,6 @@
 // The planning engine, exactly as docs/07-planner-spec.md says. No clock, no database, no randomness.
 
-export type Config = typeof CONFIG;
+export type Config = typeof CONFIG & { /** So many longer days in a row at most. Left out: no limit (3.10) */ stretchRow?: number };
 export const CONFIG = {
   loadFactor: 0.85, maxSlice: 120, minSlice: 20, guaranteeCadence: 3, bufferShare: 0.15, maxBuffer: 3, revisionShare: 0.2, finishBySlack: 0.15, windDown: 30,
   goalMin: 20, goalHorizonDays: 7, stretchMax: 90, stretchStep: 30, maxSlipDays: 7, defaultEventPenalty: 180,
@@ -21,9 +21,9 @@ export type Reason = 'GUARANTEE_SLICE' | 'BALANCING' | 'OVERFLOW_DEFERRED' | 'NE
 export type Placed = { itemId: string; day: number; kind: 'work' | 'revision' | 'goal' | 'event'; ordinal: number; minutes: number; piece?: number; reason?: string };
 export type Entry = Placed & { finishBy: number | null; stage: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G'; reason: string; unreachable?: true };
 export type NotToday = { itemId: string; code: 'NO_ROOM' | 'PINNED' | 'MADE_ROOM' | 'STAYED' | 'REVISION' | 'FULL' | 'EMPTIER_DAY'; nextDay: number | null; blockedBy: string[] };
-export type Overload = { shortfallMin: number; stretchPlan: { day: number; extra: number }[]; stretchSufficient: boolean; allDeadlines: boolean; deferred: Entry[] };
+export type Overload = { shortfallMin: number; stretchPlan: { day: number; extra: number }[]; stretchSufficient: boolean; allDeadlines: boolean; deferred: Entry[]; /** A day was left alone, because there would be too many longer days in a row */ resting?: true };
 /** `days` start with today and have no gaps. `frozen`: put there by the user or already started, it never moves. Its minutes are part of `remaining`. */
-export type PlanInput = { days: DayInput[]; items: ItemInput[]; config: Config; previous?: Placed[]; frozen?: Placed[] };
+export type PlanInput = { days: DayInput[]; items: ItemInput[]; config: Config; previous?: Placed[]; frozen?: Placed[]; /** Longer days in a row right before today */ stretched?: number };
 export type PlanResult = {
   entries: Entry[]; overflow: { itemId: string; minutes: number; note?: 'PART_TOO_LARGE' }[]; risks: Record<string, 0 | 1 | 2 | 3>; overload: Overload | null;
   loads: { day: number; used: number; loadCap: number; hardCap: number }[]; notToday: NotToday[];
@@ -252,22 +252,25 @@ function solve(input: PlanInput, report: boolean): PlanResult {
 function stretch(input: PlanInput, loads: Load[], short: { first: number; finishDay: number }[], shortfall: number) {
   const { days, config: c } = input, full = (l: Load) => (l.hardCap ? [l.used, l.hardCap] as const : [1, 1] as const);
   const candidates = loads.filter((l) => short.some((w) => l.day >= w.first && l.day <= w.finishDay)).sort((a, b) => { const [x, y] = full(a), [u, v] = full(b); return x * v - u * y || a.day - b.day; });
-  const more = new Map<number, number>();
+  const more = new Map<number, number>(), long = (d: number) => (d < 0 ? -d <= (input.stretched ?? 0) : !!days[d]?.stretch || more.has(d)); let resting = false;
+  /** Too many longer days in a row wear a person down */
+  const tiring = (day: number) => { if (!c.stretchRow || long(day)) return false; let row = 1; for (let d = day - 1; long(d); d--) row++; for (let d = day + 1; long(d); d++) row++; return row > c.stretchRow; };
   const add = (missing: number) => {
     let left = missing;
     for (const { day } of candidates) {
       const had = more.get(day) ?? 0, extra = Math.min(c.stretchMax - days[day]!.stretch - had, Math.ceil(left / c.stretchStep) * c.stretchStep);
       if (left <= 0 || extra <= 0) continue;
+      if (tiring(day)) { resting = true; continue; }
       more.set(day, had + extra); left -= extra;
     }
     return left < missing ? left : null; // null: no day can take more
   };
   const list = () => candidates.flatMap(({ day }) => (more.has(day) ? [{ day, extra: more.get(day)! }] : []));
-  const uncovered = add(shortfall), first = list();
+  const uncovered = add(shortfall), first = list(), rest = () => (resting ? { resting: true as const } : {});
   if (uncovered !== null && uncovered <= 0) for (let trial = 0; trial < 3; trial++) {
     const { overflow } = solve({ ...input, days: days.map((d) => ({ ...d, stretch: d.stretch + (more.get(d.day) ?? 0) })) }, false);
-    if (!overflow.length) return { stretchPlan: list(), stretchSufficient: true };
+    if (!overflow.length) return { stretchPlan: list(), stretchSufficient: true, ...rest() };
     if (add(sum(overflow.map((o) => o.minutes))) === null) break;
   }
-  return { stretchPlan: first, stretchSufficient: false };
+  return { stretchPlan: first, stretchSufficient: false, ...rest() };
 }

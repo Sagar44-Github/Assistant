@@ -30,6 +30,7 @@ Own set, drawn for this app. Source: `design-lab/05-complete/icons.js`. In the a
 | `set` | A switch box | The switch | Settings |
 | `search` | A torch | Its beam | Search |
 | `why` | A key | The hole in its head | Why today |
+| `speak` | The intercom at the front door | Its button | Speak instead of typing |
 | `start` | A front door | The door | Getting started |
 | `send` | An arrow | None, the only exception | Send a message |
 

@@ -371,12 +371,15 @@ blockquote { margin: 4px 0 0; padding: 2px 0 2px 12px; border-inline-start: 3px 
 .slashes button { min-height: var(--touch); text-align: start; font: var(--text-small); color: var(--soft); }
 .slashes [aria-current] { color: var(--lamp); }
 .slashes b { color: var(--ink); font-weight: var(--weight-strong); margin-inline-end: 8px; }
-.say { display: grid; grid-template-columns: minmax(0, 1fr) 52px; align-items: end; border-bottom: 1px solid var(--quiet); pointer-events: auto; }
+.say { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; border-bottom: 1px solid var(--quiet); pointer-events: auto; }
 .say:focus-within { border-color: var(--lamp); }
 .say textarea { width: 100%; min-height: 52px; max-height: 132px; field-sizing: content; resize: none; padding: 15px 0; border: 0; outline: 0; background: none; font: var(--text-field); color: var(--ink); }
 .say textarea::placeholder { color: var(--quiet); opacity: 1; }
-.say button { height: 52px; display: grid; place-items: center; color: var(--lamp); }
+.say button { width: 52px; height: 52px; display: grid; place-items: center; color: var(--lamp); }
 .say button:disabled { color: var(--quiet); }
+.mic .lit { fill: none; }
+.mic[aria-pressed=true] .lit { fill: var(--lamp); }
+.weeks b { font: inherit; }
 [data-effects=off] .page.talk .foot { height: auto; display: block; }
 [data-effects=off] .log { overflow: visible; mask-image: none; }
 [data-effects=off] .talk :is(.say, .slashes) { position: sticky; bottom: 0; background: var(--night); }

@@ -34,10 +34,11 @@ function wishes(p: Plan, n: Now, told: ReadonlySet<string>): Wish[] {
     if (i.day === day && i.at && c.lead) add('event_reminder', `start:${i.id}:${i.day}`, 0, plus(new Date(i.at), -c.lead), new Date(i.at), { ...to, title: i.title, body: `It begins at ${t(i.at)}.` });
   }
 
-  // On a day without work there is nothing to ask (NTF-6)
+  // On a day without work there is nothing to ask (NTF-6). The week ends on Sunday (NTF-7).
+  const sunday = new Date(day).getUTCDay() === 0;
   if (on('evening') && tasks.length) add('checkin', `checkin:${day}`, 0, at(sleep - c.evening), at(sleep - c.evening + 120), {
     ...(open.length && !p.times ? { title: `${mins(open.reduce((s, e) => s + e.minutes, 0))} of work is still open`, body: `${open.length > 3 ? `${open.length} things` : names([...new Set(open.map((e) => title(e.itemId)))])}. Finish ${open.length === 1 ? 'it' : 'them'} today${p.onTop ? `, or ${open.length === 1 ? 'it comes' : 'they come'} on top of tomorrow` : ''}.` }
-      : open.length ? { title: 'How did today go?', body: `${tasks.length === 1 ? `${title(open[0]!.itemId)} is still open.` : `${open.length} of ${tasks.length} ${open.length === 1 ? 'is' : 'are'} still open.`} ${p.onTop ? 'What stays open comes on top of tomorrow.' : 'Tell me, and I plan the rest again.'}` } : { title: 'All lights are off', body: `Everything is done. ${nextDay(p, tz)}` }), tag: 'checkin', url: '/evening',
+      : open.length ? { title: 'How did today go?', body: `${tasks.length === 1 ? `${title(open[0]!.itemId)} is still open.` : `${open.length} of ${tasks.length} ${open.length === 1 ? 'is' : 'are'} still open.`} ${p.onTop ? 'What stays open comes on top of tomorrow.' : 'Tell me, and I plan the rest again.'}` } : { title: 'All lights are off', body: `Everything is done. ${sunday ? 'Do you want to look back at the week?' : nextDay(p, tz)}` }), tag: 'checkin', url: !open.length && sunday ? '/review' : '/evening',
   });
 
   if (on('behind')) {

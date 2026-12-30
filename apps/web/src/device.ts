@@ -3,7 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 // What this phone knows and remembers. All of it works without a connection.
 
 // ---------- where we are ----------
-const PATHS = ['/today', '/today/full', '/why', '/week', '/settings', '/start', '/routine', '/morning', '/evening', '/calls', '/priorities', '/later', '/month', '/inbox', '/share', '/chat', '/folders', '/search'];
+const PATHS = ['/today', '/today/full', '/why', '/week', '/settings', '/start', '/routine', '/morning', '/evening', '/calls', '/priorities', '/later', '/month', '/inbox', '/share', '/chat', '/folders', '/search', '/work', '/review'];
 const known = (p: string) => PATHS.includes(p) || /^\/(items|inbox|folders)\/[\w-]{1,64}$/.test(p);
 const listen = (...events: string[]) => (f: () => void) => { for (const e of events) addEventListener(e, f); return () => { for (const e of events) removeEventListener(e, f); }; };
 const onMove = listen('popstate');

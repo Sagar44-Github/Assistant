@@ -6,6 +6,7 @@ import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 
 import { api, ApiError } from './api.ts';
 import { go, remember, stored } from './device.ts';
 import { type Common, Offline, type Say, said } from './pages.tsx';
+import { Mic } from './voice.tsx';
 import { ThisWasWrong } from './wrong.tsx';
 
 const QUICK = [['I’m unwell today'], ['Going out tonight at 8'], ['Done with …', 'Done with '], ['What’s tomorrow?'], ['This is too much']] as const;
@@ -48,7 +49,7 @@ export function Talk({ plan, onVisit, onHole, say: toast }: Common & { plan: Pla
       </div>
       {slash.length > 0 ? <div className="slashes" role="group" aria-label="Commands">{slash.map(([c, words]) => <button key={c} type="button" onClick={() => (c === '/undo' ? (write(''), send(c)) : fill(`${c} `))}><b>{c}</b>{words}</button>)}</div>
         : !text && !open?.picks.length && <div className="chips" role="group" aria-label="Quick sentences">{QUICK.map(([name, words]) => <button key={name} type="button" onClick={() => fill(words ?? name)}>{name}</button>)}</div>}
-      <form className="say" onSubmit={submit}><textarea ref={field} rows={1} value={text} onChange={(e) => write(e.target.value)} onKeyDown={key} maxLength={4000} enterKeyHint="send" aria-label="What is going on?" placeholder="What is going on?" /><button type="submit" aria-label="Send" disabled={!text.trim() || busy}><Icon name="send" /></button></form>
+      <form className="say" onSubmit={submit}><textarea ref={field} rows={1} value={text} onChange={(e) => write(e.target.value)} onKeyDown={key} maxLength={4000} enterKeyHint="send" aria-label="What is going on?" placeholder="What is going on?" /><Mic text={text} onText={write} say={toast} /><button type="submit" aria-label="Send" disabled={!text.trim() || busy}><Icon name="send" /></button></form>
     </Page>
   );
 }

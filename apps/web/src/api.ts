@@ -1,4 +1,4 @@
-import { CallList, Changed, Device, FolderInside, Health, Hit, KeptLetter, Letter, Line, Me, type NewDevice, type NewLetter, type NewLine, type NewWrong, type Op, Papers, Plan, Proposal, Problem, TestReminder, Spot, Wrong } from '@app/domain';
+import { Finished, Review, CallList, Changed, Device, FolderInside, Health, Hit, KeptLetter, Letter, Line, Me, type NewDevice, type NewLetter, type NewLine, type NewWrong, type Op, Papers, Plan, Proposal, Problem, TestReminder, Spot, Wrong } from '@app/domain';
 import { z } from 'zod';
 
 /** `code` is one of the codes in @app/domain, or OFFLINE when nobody answered. */
@@ -30,6 +30,8 @@ export const api = {
   dry: async (ops: Op[]) => Proposal.parse(await call('POST', '/changesets', { ops, dry: true }, { 'idempotency-key': crypto.randomUUID() })),
   undo: async (id: string) => Changed.parse(await call('POST', '/undo', { id })),
   /** Forwarding from WhatsApp: is it connected, the link that connects it, and the way out. */
+  finished: async () => z.array(Finished).parse(await call('GET', '/done')),
+  review: async (back: number) => Review.parse(await call('GET', `/review?back=${back}`)),
   calendar: async () => Linked.parse(await call('GET', '/calendar')),
   calendarLink: async (address: string) => Linked.parse(await call('POST', '/calendar', { address })),
   calendarLook: async () => Linked.parse(await call('POST', '/calendar/look')),

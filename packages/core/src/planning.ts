@@ -127,7 +127,7 @@ const ID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
 /** What the planner sees right now, what it made of it, and why (9.1). Things are called T1, T2 and so on. This is all it takes to plan the same day again as a test. */
 export async function seen(tx: Tx, n: Now, item?: string): Promise<Record<string, unknown>> {
   const { old, frozen, goals, known, work, all, far } = await think(tx, n), r = await runtime(tx), names = new Map<string, string>();
-  const input = { days: all.slice(0, far), items: [...work, ...goals], config: CONFIG, frozen, previous: old.filter((e) => e.kind !== 'goal').map(known) };
+  const input = { days: all.slice(0, far), items: [...work, ...goals], config: RULES, stretched: await longerBefore(tx, n.today), frozen, previous: old.filter((e) => e.kind !== 'goal').map(known) };
   const data = { item, day: n.today, minute: n.minute, input, shown: old.map(known), overflow: r?.overflow ?? [], report: r && { ...r.report, caps: undefined } };
   return JSON.parse(JSON.stringify(data).replace(ID, (id) => { if (!names.has(id)) names.set(id, `T${names.size + 1}`); return names.get(id)!; })) as Record<string, unknown>;
 }
@@ -153,13 +153,21 @@ export async function laterEnds(tx: Tx, n: Now, keep: string[]) {
   return rows.filter((i) => by.has(i.id)).map((was) => ({ was, now: moved(was, by.get(was.id)!) }));
 }
 
+/** Longer days in a row: three, then one that is not longer (OVL-3) */
+const RULES = { ...CONFIG, stretchRow: 3 };
+async function longerBefore(tx: Tx, today: string) {
+  const days = new Set((await tx.select({ change: dayChanges.change }).from(dayChanges).where(and(gte(dayChanges.until, addDays(today, -RULES.stretchRow)), lt(dayChanges.until, today)))).flatMap(({ change: c }) => (c.kind === 'longer' ? [c.day] : [])));
+  let n = 0; while (days.has(addDays(today, -n - 1))) n++;
+  return n;
+}
+
 /** Makes the plan new from now on. What is done stays, what was missed is planned again. */
 export async function replan(tx: Tx, n: Now) {
   const { userId, tz, today } = n;
   const slipped = await tx.update(planEntries).set({ status: 'missed' }).where(and(lt(planEntries.planDate, today), eq(planEntries.status, 'planned'))).returning({ itemId: planEntries.itemId, kind: planEntries.kind, sliceIdx: planEntries.sliceIdx, plannedMin: planEntries.plannedMin });
   const before = await runtime(tx), still = new Set((await tx.selectDistinct({ id: planEntries.itemId }).from(planEntries).where(and(eq(planEntries.status, 'missed'), gte(planEntries.planDate, addDays(today, -60))))).map((e) => e.id)), missed = before?.planDay === today ? before.report.missed.filter((id) => still.has(id)) /* one that was done after all is not missed */ : [...new Set(slipped.filter((e) => e.kind !== 'goal').map((e) => e.itemId))];
-  const { old, past, base, start, frozen, goals, known, work, all, far, usually } = await think(tx, n, 0, slipped);
-  const days = all.slice(0, far), result = plan({ days, items: [...work, ...goals], config: CONFIG, frozen, previous: old.filter((e) => e.kind !== 'goal').map(known) });
+  const { old, past, base, start, frozen, goals, known, work, all, far, usually } = await think(tx, n, 0, slipped), stretched = await longerBefore(tx, today);
+  const days = all.slice(0, far), result = plan({ days, items: [...work, ...goals], config: RULES, stretched, frozen, previous: old.filter((e) => e.kind !== 'goal').map(known) });
   const entries = result.entries.filter((e) => e.kind !== 'event' && !(e.kind === 'goal' && e.day === 0 && past.get(e.itemId)?.doneOn === today));
 
   await tx.delete(planEntries).where(eq(planEntries.status, 'planned'));
@@ -177,7 +185,7 @@ export async function replan(tx: Tx, n: Now) {
     caps: all.slice(0, 62).map((d) => (result.loads[d.day] ?? caps(d, CONFIG)).loadCap + (d.day ? 0 : done!.min)),
     risks: result.risks, missed, longer: Math.max(0, Math.min(onTop, done!.min + result.loads[0]!.used - usually)), full: result.loads.filter((l) => l.used > l.hardCap && l.used > 0).map((l) => date(l.day)),
     notToday: result.notToday.filter((x) => past.get(x.itemId)?.doneOn !== today).map((x) => ({ itemId: x.itemId, code: x.code, day: x.nextDay === null ? null : date(x.nextDay), by: x.blockedBy })),
-    overload: result.overload && { days: result.overload.stretchPlan.map((s) => ({ day: date(s.day), minutes: s.extra })), enough: result.overload.stretchSufficient, choose: result.overload.allDeadlines },
+    overload: result.overload && { days: result.overload.stretchPlan.map((s) => ({ day: date(s.day), minutes: s.extra })), enough: result.overload.stretchSufficient, choose: result.overload.allDeadlines, ...(result.overload.resting && { rest: true }) },
   };
   const row = { report, planDay: today, capacityMin: done!.min + result.loads[0]!.loadCap, overflow: result.overflow.map(({ itemId, minutes }) => ({ itemId, minutes })), nextRolloverAt: moment(addDays(today, 1), turn(n.routine, addDays(today, 1)), tz) };
   const [r] = await tx.insert(userRuntime).values({ userId, planSeq: 1, ...row }).onConflictDoUpdate({ target: userRuntime.userId, set: { ...row, planSeq: sql`${userRuntime.planSeq} + 1` } }).returning();

@@ -41,7 +41,7 @@ export function Evening({ plan, tz, now, agree, send, say, onHole }: Common & { 
   if (over || !open.length) return (
     <Page look="scene" onHole={onHole} head={head('Good night', over ? 'The day is over. I call you only when something is urgent.' : done ? 'Everything of today is done. All lights are off.' : 'Nothing was planned for today.')}>
       <p>{nextDay(plan, tz)}</p>
-      <div className="actions"><Button look="main" onClick={() => go('/today', true)}>To the building</Button>{over && <Button disabled={busy} onClick={() => act(send({ op: 'day.back', id: over.id }))}>The day goes on</Button>}</div>
+      <div className="actions"><Button look="main" onClick={() => go('/today', true)}>To the building</Button>{new Date(plan.day).getUTCDay() === 0 && <Button onClick={() => go('/review')}>Look back at the week</Button>}{over && <Button disabled={busy} onClick={() => act(send({ op: 'day.back', id: over.id }))}>The day goes on</Button>}</div>
     </Page>
   );
   return (
