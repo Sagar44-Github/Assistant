@@ -1,6 +1,6 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { auditLog, changeSets, count, type Db, dayChanges, devices, eq, folders, gte, inboxSources, isNull, items, llmCalls, messages, notifications, papers, planEntries, users } from '@app/db';
+import { auditLog, changeSets, count, type Db, dayChanges, devices, eq, folders, gte, inboxSources, isNull, items, llmCalls, messages, mistakes, notifications, papers, planEntries, users } from '@app/db';
 import type { PaperBox } from './papers.ts';
 import { zip } from './zip.ts';
 
@@ -15,7 +15,7 @@ export function createAccount({ db, papers: box, now }: { db: Db; papers: Pick<P
       you: () => all((tx) => tx.select().from(users)), things: () => all((tx) => tx.select().from(items)), plan: () => all((tx) => tx.select().from(planEntries)), days: () => all((tx) => tx.select().from(dayChanges)), folders: () => all((tx) => tx.select().from(folders)),
       papers: async () => (await all((tx) => tx.select().from(papers))).map((p) => ({ ...p, stored: undefined })), letters: () => all((tx) => tx.select().from(inboxSources)), talk: () => all((tx) => tx.select().from(messages)),
       changes: () => all((tx) => tx.select({ id: changeSets.id, summary: changeSets.summary, status: changeSets.status, createdAt: changeSets.createdAt }).from(changeSets)), calls: () => all((tx) => tx.select().from(notifications)),
-      phones: () => all((tx) => tx.select({ label: devices.label, addedAt: devices.createdAt }).from(devices)), questionsToTheAi: () => all((tx) => tx.select().from(llmCalls)), account: () => all((tx) => tx.select().from(auditLog)),
+      phones: () => all((tx) => tx.select({ label: devices.label, addedAt: devices.createdAt }).from(devices)), questionsToTheAi: () => all((tx) => tx.select().from(llmCalls)), account: () => all((tx) => tx.select().from(auditLog)), whatWasWrong: () => all((tx) => tx.select().from(mistakes)),
     };
     yield { name: 'everything.json', body: Readable.from((async function* () {
       let first = true;

@@ -1,4 +1,4 @@
-import { CallList, Changed, Device, FolderInside, Health, Hit, KeptLetter, Letter, Line, Me, type NewDevice, type NewLetter, type NewLine, type Op, Papers, Plan, Proposal, Problem, TestReminder, Spot } from '@app/domain';
+import { CallList, Changed, Device, FolderInside, Health, Hit, KeptLetter, Letter, Line, Me, type NewDevice, type NewLetter, type NewLine, type NewWrong, type Op, Papers, Plan, Proposal, Problem, TestReminder, Spot, Wrong } from '@app/domain';
 import { z } from 'zod';
 
 /** `code` is one of the codes in @app/domain, or OFFLINE when nobody answered. */
@@ -27,6 +27,10 @@ export const api = {
   /** Only what it would do. Nothing changes. */
   dry: async (ops: Op[]) => Proposal.parse(await call('POST', '/changesets', { ops, dry: true }, { 'idempotency-key': crypto.randomUUID() })),
   undo: async (id: string) => Changed.parse(await call('POST', '/undo', { id })),
+  /** "This was wrong": note it, see the notes, throw them away. */
+  wrong: async (w: NewWrong) => { await call('POST', '/wrong', w); },
+  wrongs: async () => z.array(Wrong).parse(await call('GET', '/wrong')),
+  unwrong: async (ids: string[]) => { await call('DELETE', '/wrong', { ids }); },
   /** Everything that lies on the table. `wait`: the answer comes when something was read. */
   talk: async () => z.array(Line).parse(await call('GET', '/chat')),
   say: async (l: NewLine) => z.array(Line).parse(await call('POST', '/chat', l, undefined, 90_000)),

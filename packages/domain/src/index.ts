@@ -12,6 +12,7 @@ export * from './tell.ts';
 export * from './time.ts';
 export * from './long.ts';
 export * from './when.ts';
+export * from './wrong.ts';
 
 // ---------- errors: one list for the server and the app ----------
 export const PROBLEMS = {

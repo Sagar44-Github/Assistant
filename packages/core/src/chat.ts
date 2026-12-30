@@ -1,5 +1,5 @@
 import { and, changeSets, type Db, desc, eq, messages } from '@app/db';
-import { type Act, answers, AppError, type Changed, type Line, mins, names, type NewLine, type Op, type Choice, type Plan, tellDay, tellDays, tellWhen, tellWhy, understand } from '@app/domain';
+import { type Act, answers, AppError, bare, type Changed, type Line, mins, names, type NewLine, type Op, type Choice, type Plan, tellDay, tellDays, tellWhen, tellWhy, understand } from '@app/domain';
 import { type Llm, promptOf } from '@app/llm';
 import type { Changes } from './changes.ts';
 import type { Inbox } from './inbox.ts';
@@ -15,7 +15,7 @@ const EXAMPLES = ['Done with …', 'Half of …', 'What’s tomorrow?', 'Going o
 const DOWN = { off: 'The AI is not set up yet, so I only understand simple sentences.', full: 'The free AI limit is used up for now. Simple sentences still work.', down: 'The AI does not answer right now. Simple sentences still work.', unclear: 'I did not understand that. Say it in other words, or simpler.' };
 /** Written by somebody else and only passed on. Then it needs a yes, however small it is. */
 const PASSED_ON = /^\s*(?:dear\b|from:|subject:|fwd?:|hi (?:all|everyone|class)|hello (?:all|everyone|students|class))|<from_outside>/im;
-type Reply = { text: string; rows: string[]; picks: Choice[]; change?: string; items: string[] };
+type Reply = { text: string; rows: string[]; picks: Choice[]; change?: string; items: string[]; did?: unknown; by?: string };
 type Row = typeof messages.$inferSelect;
 const leave: Choice = { label: 'Leave it', is: 'no', act: { do: 'say', words: 'Fine, everything stays as it is.' } };
 
@@ -68,7 +68,7 @@ export function createChat({ db, changes, inbox, llm, now }: { db: Db; changes: 
 
   /** Does what was understood. First what changes something, all of it as one change set, so one undo takes it back. Then the questions, about the plan as it is now. */
   async function perform(userId: string, key: string, acts: Act[], p: Plan, tz: string, { careful = false, notes = [] as string[] } = {}): Promise<Reply> {
-    const said: string[] = [], out: Reply = { text: '', rows: [], picks: [], items: [] }, ops: Op[] = [], extra: string[] = [];
+    const said: string[] = [], out: Reply = { text: '', rows: [], picks: [], items: [], did: bare(acts) }, ops: Op[] = [], extra: string[] = [];
     let yes: number | undefined, plan = p, more: Choice[] = [];
     const offer = (l: Choice[]) => { if (!out.picks.length) out.picks = l; };
     for (const a of acts) {
@@ -140,8 +140,8 @@ export function createChat({ db, changes, inbox, llm, now }: { db: Db; changes: 
     const words = near.map((r) => ({ who: r.who, text: r.text })), ask = around(p, tz, now(), words, text, await notesFor(db, userId, `${words.filter((w) => w.who === 'me').map((w) => w.text).join('\n')}\n${text}`)), r = await llm.complete({ prompt: promptOf('chat'), text: ask.text, schema: Meant, book: createBook(db, userId) });
     if (!r.ok) { const f = first.length ? await perform(userId, m.id, first, p, tz) : null; return { text: [f?.text, DOWN[r.why]].filter(Boolean).join(' '), rows: [...(f?.rows ?? []), ...EXAMPLES], picks: f?.picks.length ? f.picks : r.why === 'full' || r.why === 'down' ? [{ label: 'Read it later', act: { do: 'letter', text } }] : [], items: f?.items ?? [], ...(f?.change && { change: f.change }) }; }
     const { acts, notes, say } = actsOf(r.data, ask.list, p, tz, text, words.filter((w) => w.who === 'me').map((w) => w.text).join('\n'));
-    if (!first.length && !acts.length) return say ? { text: say, rows: [], picks: [], items: [] } : { text: DOWN.unclear, rows: EXAMPLES, picks: [], items: [] };
-    return perform(userId, m.id, [...first, ...acts], p, tz, { careful: passed, notes });
+    if (!first.length && !acts.length) return { ...(say ? { text: say, rows: [] } : { text: DOWN.unclear, rows: EXAMPLES }), picks: [], items: [], by: r.prompt };
+    return { ...await perform(userId, m.id, [...first, ...acts], p, tz, { careful: passed, notes }), by: r.prompt };
   }
 
   return {
@@ -155,8 +155,8 @@ export function createChat({ db, changes, inbox, llm, now }: { db: Db; changes: 
         l = l.filter((r) => r.id !== m.id);
         // The server stopped right after the change and before the answer: say what was done, do not do it again
         const [did] = await db.asUser(userId, (tx) => tx.select({ id: changeSets.id, summary: changeSets.summary, ops: changeSets.ops }).from(changeSets).where(eq(changeSets.idempotencyKey, m.id)));
-        const r = did ? { text: did.summary, rows: [], picks: [], items: about(did.ops, await changes.plan(userId)), change: did.id } : await reply(userId, m, l);
-        await keep(userId, { id: crypto.randomUUID(), who: 'app', text: r.text, data: { to: m.id, ...(r.rows.length && { rows: r.rows }), ...(r.picks.length && { picks: r.picks }), ...(r.change && { change: r.change }), ...(r.items.length && { items: r.items }) } });
+        const r: Reply = did ? { text: did.summary, rows: [], picks: [], items: about(did.ops, await changes.plan(userId)), change: did.id } : await reply(userId, m, l);
+        await keep(userId, { id: crypto.randomUUID(), who: 'app', text: r.text, data: { to: m.id, by: r.by ?? 'code', ...(r.did !== undefined && { did: r.did }), ...(r.rows.length && { rows: r.rows }), ...(r.picks.length && { picks: r.picks }), ...(r.change && { change: r.change }), ...(r.items.length && { items: r.items }) } });
         return lines(userId);
       });
       busy.set(userId, run);

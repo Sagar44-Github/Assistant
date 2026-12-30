@@ -10,7 +10,7 @@
 
 ## Slices
 
-- [ ] 9.1 A "this was wrong" button that saves what the app did and why, without private text
+- [x] 9.1 A "this was wrong" button that saves what the app did and why, without private text *Built for the plan and the chat. A wrongly read photo or letter still needs a picture from the user.*
 - [ ] 9.2 Every wrong plan becomes a planner fixture first, then a fix
 - [ ] 9.3 Every misunderstood message becomes an evaluation case first, then a fix
 - [ ] 9.4 Planner numbers tuned one at a time (07, section 8)

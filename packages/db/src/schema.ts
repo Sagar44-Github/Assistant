@@ -274,8 +274,8 @@ export const auditLog = pgTable('audit_log', {
 // The only table without a user: when did the timer and the backup last run?
 export const heartbeats = pgTable('heartbeats', { name: text().primaryKey(), at: time('at').notNull() }, () => [everyone()]);
 
-/** `picks`: answers to tap, `picked`: the one that was taken. `change`: what it changed. `items`: what it is about. `to`: the sentence it answers. */
-export type Told = { rows?: string[]; picks?: Choice[]; picked?: number; change?: string; items?: string[]; to?: string };
+/** `picks`: answers to tap, `picked`: the one that was taken. `change`: what it changed. `items`: what it is about. `to`: the sentence it answers. `by`: the code or a question to the AI, `did`: what was done, without words (9.1). */
+export type Told = { by?: string; did?: unknown; rows?: string[]; picks?: Choice[]; picked?: number; change?: string; items?: string[]; to?: string };
 export const messages = pgTable('messages', {
   id: uuid().primaryKey(), // the phone chooses it, so sending twice is one message
   userId: user(),
@@ -284,3 +284,13 @@ export const messages = pgTable('messages', {
   data: jsonb().$type<Told>().notNull().default({}),
   createdAt: created(),
 }, (t) => [owner(t.userId), index('messages_user').on(t.userId, t.createdAt)]);
+
+/** "This was wrong" (9.1): what the app did and why, in numbers, days and codes. Never a title or a sentence. It goes after 90 days. */
+export const mistakes = pgTable('mistakes', {
+  id: uuid().primaryKey(),
+  userId: user(),
+  at: text({ enum: ['plan', 'chat'] }).notNull(),
+  why: text().notNull(),
+  data: jsonb().$type<Record<string, unknown>>().notNull(),
+  createdAt: created(),
+}, (t) => [owner(t.userId), index('mistakes_user').on(t.userId, t.createdAt)]);

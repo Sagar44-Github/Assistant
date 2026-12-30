@@ -284,6 +284,8 @@ Follows the PRD ladder, and is reached from the banner on Today or Week.
 - **Bring into today** shows its price first. **Give it a time** for things without a date.
 - **Data.** `GET /v1/plan/explain?date=`. All sentences come from templates in code, filled with the planner's numbers.
 
+**This was wrong** (9.1). Under "What decided it?" for one thing, at the end of the page for the whole day, and in the chat under the newest answer (after an undo: the one before). One tap, one reason, no typing. The notes wait in Settings, "What was wrong", to be copied for Claude, without the user's sentences unless they want that.
+
 ### 7.6 Morning briefing and evening check-in \[V1\]
 
 - **Briefing:** the day as one list by time, what was carried over from yesterday, what waits in the Inbox, one thing to watch. "Looks good" or "Something changed?".

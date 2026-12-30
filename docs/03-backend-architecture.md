@@ -228,6 +228,7 @@ As built in Phase 2 (migration 0003), columns are added when a slice needs them:
 | --- | --- | --- |
 | inbox\_sources | id, user\_id, kind (text, photo, pdf, file), name, hash, pages (jsonb), status, why, again, found (jsonb), done\_at | Deleted one day after `done_at` |
 | messages | id, user\_id, role (user, assistant, system\_event), content (jsonb), change\_set\_id, llm\_call\_id | index(user\_id, created\_at) |
+| mistakes | id, user\_id, at (plan, chat), why, data (jsonb: only numbers, days and codes, things are called T1, T2) | index(user\_id, created\_at). Deleted after 90 days |
 | notifications | id, user\_id, device\_id, kind, level, item\_id, entry\_id, dedupe\_key, scheduled\_for, ttl\_s, payload (jsonb), status (pending, sending, sent, suppressed, failed, cancelled), attempts, delivered\_to, claimed\_at, sent\_at, read\_at, error. Phase 1 has no device\_id, item\_id and entry\_id yet. | unique(user\_id, dedupe\_key) where status in (pending, sending), index(scheduled\_for) where status = pending |
 
 **Operations**
@@ -303,6 +304,7 @@ The job queue (pg-boss, from Phase 2) keeps its own tables in a separate schema.
 | GET /v1/plan/explain?entryId, GET /v1/plan/explain?date | Reasons for one entry, or for a whole day including what is **not** on it | V1 |
 | POST /v1/chat | One sentence and its answer (section 7.3) | V1 |
 | GET /v1/chat | The last lines of the talk, also after a lost connection | V1 |
+| POST /v1/wrong; GET /v1/wrong; DELETE /v1/wrong | "This was wrong" (9.1): the phone sends the reason and what is meant, the server adds what the app did and why. The user's own sentence is only read from `messages` for the list, it is not stored a second time | V1 |
 | GET /v1/plan | Everything Today needs: the day the user is in, its limit, the open things, their parts, and what found no room (Phase 2) | V1 |
 | GET /v1/changesets/:id | One proposal with its diff | V1 |
 | POST /v1/changesets (propose from the UI); POST /v1/changesets/:id/apply, /reject | Propose operations from the UI; confirm or reject a proposal | V1 |
@@ -852,6 +854,7 @@ Two-way calendar sync needs the write scope and conflict rules. WhatsApp needs t
 | Items, plan, change sets, messages | Planning, undo, history | While the account exists | With account deletion or user action |
 | Files and extracted text | Extraction, estimates, folders | Until the user removes them from the folder, otherwise deleted after reading | With account deletion or user action |
 | LLM call metadata | Debugging and cost control | 90 days | Automatic |
+| Notes from "This was wrong" | To repair the planner and the chat | 90 days | Automatic, or by the user after copying |
 | Audit log | Accountability | 1 year | With account deletion |
 
 The user can export everything and delete everything. Recheck the AI provider's data terms before first real use (`08-free-setup.md`).

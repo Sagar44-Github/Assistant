@@ -11,3 +11,4 @@ export { folderStore, type Store, supabaseStore } from './store.ts';
 export { type Chat, createChat } from './chat.ts';
 export * from './meaning.ts';
 export { search } from './memory.ts';
+export { createWrong, type WrongBook } from './wrong.ts';

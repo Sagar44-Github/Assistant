@@ -1,7 +1,7 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { testDatabase } from '@app/testkit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { auditLog, authIdentities, changeSets, dayChanges, llmCalls, devices, folders, inboxSources, items, messages, notifications, papers, planEntries, sessions, sql, userRuntime, users } from './index.ts';
+import { auditLog, authIdentities, changeSets, dayChanges, llmCalls, devices, mistakes, folders, inboxSources, items, messages, notifications, papers, planEntries, sessions, sql, userRuntime, users } from './index.ts';
 
 let t: Awaited<ReturnType<typeof testDatabase>>;
 beforeAll(async () => { t = await testDatabase(); });
@@ -66,9 +66,10 @@ describe('one user cannot reach another', () => {
     await tx.insert(folders).values({ ...row(), name: 'x' });
     await tx.insert(papers).values({ ...row(), form: 'text', name: 'x' });
     await tx.insert(messages).values({ ...row(), who: 'me', text: 'x' });
+    await tx.insert(mistakes).values({ ...row(), at: 'plan', why: 'much', data: {} });
     await tx.insert(dayChanges).values({ ...row(), change: { kind: 'longer', day: '2026-12-29', minutes: 30 }, until: '2026-12-29' });
   });
-  const tables = ['audit_log', 'auth_identities', 'change_sets', 'day_changes', 'devices', 'folders', 'inbox_sources', 'items', 'llm_calls', 'messages', 'notifications', 'papers', 'plan_entries', 'sessions', 'user_runtime', 'users'] as const;
+  const tables = ['audit_log', 'auth_identities', 'change_sets', 'day_changes', 'devices', 'folders', 'inbox_sources', 'items', 'llm_calls', 'messages', 'mistakes', 'notifications', 'papers', 'plan_entries', 'sessions', 'user_runtime', 'users'] as const;
   const key = (name: string) => sql.raw(name === 'users' ? 'id' : 'user_id');
   beforeAll(async () => { await fill(a); await fill(b); });
 

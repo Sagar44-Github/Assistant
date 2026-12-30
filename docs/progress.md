@@ -1,6 +1,6 @@
 # Progress
 
-**Current phase: 8**
+**Current phase: 9**
 
 Claude: read this at the start of a session and update it after every finished slice. Newest entry on top. Keep entries short. Move anything older than the current phase into one summary line for its phase.
 
@@ -16,7 +16,7 @@ Claude: read this at the start of a session and update it after every finished s
 
 6. **The reading engine** (slices 6.15 to 6.24) is built. It needs: a try on the real phone, 5 to 10 photos of real handwriting in `.cache/samples` (never in git), and valid AI keys. Then Claude measures handwriting with the photo model (`prompts/lines/v1`) and marks the finds inside the text for the AI (a new prompt version).
 
-After that comes Phase 9, real use.
+**Phase 9, real use, has begun** beside the open points above. 9.1 is built. For 9.2 and 9.3 the user copies the notes from Settings, "What was wrong", into the chat. A plan note holds the whole planner input, so `plan(data.input)` makes the same day again: that becomes the fixture. A chat note becomes a sentence in `prompts/chat/cases.json`, with made-up names.
 
 **How things go online:** push `main` to `Sagar44-Github/Assistant`, GitHub runs the checks. Then `assistant-private`, Actions, Deploy. If that fails: Render, Manual Deploy, and if the database changed, first `node --env-file=.env.production packages/db/src/cli.ts migrate` by the user. Claude never reads that file. Changes to backup or deploy are made in `infra/private` and then copied to `assistant-private`.
 
@@ -30,6 +30,12 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 - Name of the app
 
 ## Log
+
+### Slice 9.1, the button "This was wrong" (30 December 2026)
+
+- Table `mistakes` (migration 0015), `packages/core/src/wrong.ts`, `apps/web/src/wrong.tsx`, rules in `packages/domain/src/wrong.ts`. Only listed fields get into a note (`bare`), things are called T1, T2.
+- Every answer in the chat now keeps who understood it (`by`) and what was done, without words (`did`). Older answers do not have that.
+- Not proved: on the phone, and with a real mistake.
 
 ### Landing page, built, not online (30 December 2026)
 

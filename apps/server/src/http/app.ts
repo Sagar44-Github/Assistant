@@ -2,9 +2,9 @@ import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import { type Config, isLocal } from '@app/config';
-import { type Changes, type Chat, createAccount, type Google, type Identity, type Inbox, NewPaper, type Notifications, type PaperBox, search } from '@app/core';
+import { type Changes, type Chat, createAccount, type Google, type Identity, type Inbox, NewPaper, type Notifications, type PaperBox, search, createWrong } from '@app/core';
 import type { Db } from '@app/db';
-import { AppError, type Health, Hunt, type Me, NewChange, NewDevice, MOST, NewLetter, NewLine, NewTestReminder } from '@app/domain';
+import { AppError, type Health, Hunt, type Me, NewChange, NewDevice, MOST, NewLetter, NewLine, NewTestReminder, NewWrong } from '@app/domain';
 import cookies from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
@@ -74,7 +74,7 @@ export async function buildApp({ config, db, identity, google, changes, notifica
   });
 
   // ---------- the app ----------
-  const account = createAccount({ db, papers, now: () => new Date() });
+  const account = createAccount({ db, papers, now: () => new Date() }), wrong = createWrong({ db, changes, now: () => new Date() });
   const signedIn = auth(app, { identity, google, dataKey: config.DATA_KEY, secure });
   await app.register(async (v1) => {
     v1.addHook('preHandler', signedIn);
@@ -96,6 +96,10 @@ export async function buildApp({ config, db, identity, google, changes, notifica
     v1.post('/search', (req) => search(db, me(req).userId, read(Hunt, req.body).q));
     v1.get('/chat', (req) => chat.lines(me(req).userId));
     v1.post('/chat', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, (req) => chat.say(me(req).userId, read(NewLine, req.body)));
+    // ---------- "This was wrong": numbers and codes for whoever repairs it ----------
+    v1.get('/wrong', (req) => wrong.list(me(req).userId));
+    v1.post('/wrong', few, async (req, reply) => { await wrong.keep(me(req).userId, read(NewWrong, req.body)); return reply.code(204).send(); });
+    v1.delete('/wrong', few, async (req, reply) => { await wrong.drop(me(req).userId, read(z.strictObject({ ids: z.array(z.uuid()).min(1).max(100) }), req.body).ids); return reply.code(204).send(); });
     // ---------- the letters. What is found in them gets into the plan only through a change, like everything else ----------
     v1.get('/inbox', (req) => inbox.list(me(req).userId, !!read(z.strictObject({ wait: z.literal('1').optional() }), req.query).wait));
     v1.post('/inbox', { ...few, bodyLimit: 16 * 1024 * 1024 }, async (req, reply) => reply.code(201).send(await inbox.submit(me(req).userId, read(NewLetter, req.body))));

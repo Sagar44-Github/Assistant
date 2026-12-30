@@ -108,6 +108,15 @@ async function think(tx: Tx, n: Now, more = 0) {
   return { old, past, base, start, frozen, goals, known, open, asWork, work, all, far, reach };
 }
 
+const ID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
+/** What the planner sees right now, what it made of it, and why (9.1). Things are called T1, T2 and so on. This is all it takes to plan the same day again as a test. */
+export async function seen(tx: Tx, n: Now, item?: string): Promise<Record<string, unknown>> {
+  const { old, frozen, goals, known, work, all, far } = await think(tx, n), r = await runtime(tx), names = new Map<string, string>();
+  const input = { days: all.slice(0, far), items: [...work, ...goals], config: CONFIG, frozen, previous: old.filter((e) => e.kind !== 'goal').map(known) };
+  const data = { item, day: n.today, minute: n.minute, input, shown: old.map(known), overflow: r?.overflow ?? [], report: r && { ...r.report, caps: undefined } };
+  return JSON.parse(JSON.stringify(data).replace(ID, (id) => { if (!names.has(id)) names.set(id, `T${names.size + 1}`); return names.get(id)!; })) as Record<string, unknown>;
+}
+
 const LATER = 30;
 /** Too full: later ends, each as little as possible, until everything has a place. What is kept, and every exam, keeps its end (OVL-1). */
 export async function laterEnds(tx: Tx, n: Now, keep: string[]) {

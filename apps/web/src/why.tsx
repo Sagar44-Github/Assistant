@@ -9,6 +9,7 @@ import type { Agree } from './changes.ts';
 import { back, go } from './device.ts';
 import { type Common, Offline, said } from './pages.tsx';
 import { cap } from './today.tsx';
+import { ThisWasWrong } from './wrong.tsx';
 
 const FEW = 8, TITLE = ['Nothing is on today', 'Why this one today?', 'Why these two today?', 'Why these three today?', 'Why these four today?'];
 /** What stands on the tag of a key: the day, as short as possible */
@@ -34,6 +35,7 @@ export function Why({ plan, agree, onOpen, onVisit, onHole, say }: Props) {
   const what = (i: Item) => i.type === 'work' && !!i.left && <>
     <Button aria-expanded={more === i.id} aria-label={`What decided it, ${i.title}`} onClick={() => tell(more === i.id ? null : i.id)}>{more === i.id ? 'Less' : 'What decided it?'}</Button>
     {more === i.id && <ul className="decided">{decided(i, plan).map(([part, words, share]) => <li key={part}><span>{part}</span><i style={{ '--share': share } as CSSProperties} /><b>{words}</b></li>)}</ul>}
+    {more === i.id && <ThisWasWrong about={{ at: 'plan', item: i.id }} name={i.title} say={say} />}
   </>;
 
   return (
@@ -57,6 +59,7 @@ export function Why({ plan, agree, onOpen, onVisit, onHole, say }: Props) {
             </div>}
           </li>
         ); })}</ul>{others.length > FEW && <Button onClick={() => showAll(!all)}>{all ? 'Show less' : `Show ${others.length - FEW} more`}</Button>}</>}
+        {work.length > 0 && <div className="actions"><ThisWasWrong about={{ at: 'plan' }} say={say} /></div>}
         {!work.length && <p className="empty">The board is empty. Throw something in, and its key hangs here.</p>}
       </div>
     </Page>

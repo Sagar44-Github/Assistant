@@ -424,6 +424,10 @@ it('Why today: a reason beside every key, and bringing one in says its price fir
   await key('Water the plants').getByText('It is due today.').waitFor();
   await key('Water the plants').getByRole('button', { name: /^What decided it/ }).click();
   await key('Water the plants').getByText('The last day').waitFor();
+  await key('Water the plants').getByRole('button', { name: 'This was wrong, Water the plants' }).click();
+  await healthy(page);
+  await page.getByRole('button', { name: 'This should come later' }).click();
+  await line(page, /^Noted\./);
   await key('Frame the pictures').getByText('You moved it to tomorrow.').waitFor();
   await healthy(page);
   await key('Frame the pictures').getByRole('button', { name: /into today$/ }).click();
@@ -706,6 +710,16 @@ it('Chat: done, a plan that changes with one yes, taken back, and a sentence tha
   await log.getByText('Polish the trumpet is done.').waitFor();
   await log.getByRole('button', { name: 'Undo' }).click();
   await log.getByText(/^Taken back/).waitFor();
+  await log.getByRole('button', { name: /^This was wrong/ }).click(); // the answer before the undo is meant
+  await page.getByRole('button', { name: 'You took the wrong thing' }).click();
+  await line(page, /^Noted\./);
+  expect((await page.evaluate(async () => (await fetch('/v1/wrong')).json()))[0]).toMatchObject({ at: 'chat', why: 'thing', said: 'done with the trumpet', data: { did: [{ do: 'done' }] } });
+  await more(page, 'Settings');
+  await page.getByRole('button', { name: /^What was wrong/ }).click();
+  await page.getByText('You said: done with the trumpet').waitFor();
+  await healthy(page);
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('link', { name: 'Chat' }).click();
   await say('Nah, I meet some people from 8');
   await page.getByRole('button', { name: 'Yes, do it' }).click(); // away is always asked first
   await log.getByRole('button', { name: 'Undo' }).waitFor();
