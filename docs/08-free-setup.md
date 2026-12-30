@@ -51,6 +51,8 @@ Do them in this order. Everything Claude has to prepare is ready.
 | 9 | You, in Phase 6 | Groq account at <https://console.groq.com>, no card. First **Settings, Data Controls**: switch **Zero Data Retention** on. Then **API Keys**, make a key and type it yourself as one line `AI_KEY=...` into the file `.env.local` in the project folder. Git never sees that file. Render asks for the same key in step 6. It may stay empty at first. |
 | 10 | You, **before step 6** | Supabase, Storage: make a bucket called `papers`, **private**. Then Project Settings, API Keys: copy the secret key. Render asks for them in step 6: `FILES_URL` is the project address, like `https://PROJECT.supabase.co`, and `FILES_KEY` is that key. Without them the app does not start, because files on Render's own disk are wiped at every start. |
 
+**Without `assistant-private` (skipped for now):** put `MAINTENANCE_DATABASE_URL` and `DATABASE_URL` from step 4 into `.env.production` in this folder (git never sees it) and run `node --env-file=.env.production packages/db/src/cli.ts migrate`, before every deploy that changes the database. New versions are started by hand in Render (Manual Deploy). There are no backups until step 4 is done.
+
 ### The timer
 
 Run once in the Supabase SQL editor. The secret is stored in Supabase Vault, not in the job text (**verify** the current syntax first).
