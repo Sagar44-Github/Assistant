@@ -1,5 +1,5 @@
 import { and, changeSets, type Db, desc, eq, messages } from '@app/db';
-import { type Act, answers, AppError, bare, type Changed, type Line, mins, names, type NewLine, type Op, type Choice, type Plan, projectOf, tellDay, tellDays, tellWhen, tellWhy, understand } from '@app/domain';
+import { type Act, answers, AppError, bare, type Changed, fits, type Line, mins, names, type NewLine, type Op, type Choice, type Plan, projectOf, tellDay, tellDays, tellWhen, tellWhy, understand } from '@app/domain';
 import { type Llm, promptOf } from '@app/llm';
 import type { Changes } from './changes.ts';
 import { doneBelow } from './folders.ts';
@@ -103,6 +103,12 @@ export function createChat({ db, changes, inbox, llm, now }: { db: Db; changes: 
         const e = plan.entries.filter((x) => !x.done && x.kind !== 'goal' && x.day > plan.day).sort((x, y) => x.day.localeCompare(y.day))[0], open = plan.entries.some((x) => x.day === plan.day && !x.done && x.kind !== 'goal'), i = e && plan.items.find((x) => x.id === e.itemId);
         if (open) { const t = tellDay(plan, tz, plan.day); said.push(t.text); out.rows.push(...t.rows); } else if (!e || !i) said.push('Nothing waits. The time is yours.');
         else { out.items.push(i.id); said.push(`Today is done. ${i.title} comes next, ${mins(e.minutes)}. Do you want to take it now?`); offer([{ label: 'Yes, take it', is: 'yes', act: { do: 'ops', ops: [{ op: 'entry.move', id: e.id, day: plan.day }] } }, { label: 'No, enough', is: 'no', act: { do: 'say', words: 'Good. The time is yours.' } }]); }
+        break;
+      }
+      case 'gap': {
+        const l = fits(plan, a.minutes), HOW = { whole: 'all of it', bit: 'a piece of it', early: 'from another day', goal: 'a little of it' };
+        said.push(l.length ? `This fits into ${mins(a.minutes)}.` : `Nothing in your plan fits into ${mins(a.minutes)}. The time is yours.`); out.items.push(...l.map((f) => f.item.id));
+        out.rows.push(...l.map((f) => `${f.item.title}: ${mins(f.minutes)}, ${HOW[f.how]}`)); offer(l.filter((f) => f.how === 'whole' || f.how === 'bit').slice(0, 3).map((f) => ({ label: `Begin ${f.item.title}`.slice(0, 40), act: { do: 'say', words: '' }, go: `/focus/${f.item.id}` })));
         break;
       }
       case 'folder': {

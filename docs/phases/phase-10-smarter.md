@@ -22,7 +22,7 @@ The app is already finished. These are improvements, each one on its own. Pick w
 - [x] 10.12 Focus room: the window of one task fills the screen, the time runs, and the light goes out at the end (FOC-1)
 - [x] 10.13 Waiting for someone: it leaves the day, and the app asks again after some days (WAI-1)
 - [x] 10.14 First this, then that: the planner knows what has to come before (PLN-10)
-- [ ] 10.15 "I have 20 minutes": what fits into that gap right now (FOC-2)
+- [x] 10.15 "I have 20 minutes": what fits into that gap right now (FOC-2)
 - [ ] 10.16 Try it first: what would move or not fit, before anything changes (TRY-1)
 - [ ] 10.17 Hard and easy hours: heavy work goes where the head is fresh (PLN-11)
 - [ ] 10.18 The building remembers what was finished (MEM-4)

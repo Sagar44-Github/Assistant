@@ -4,7 +4,7 @@ import type { Day } from '@app/ui/stage';
 import { type FormEvent, type ReactNode, type Ref, useState } from 'react';
 import type { Send } from './changes.ts';
 import { go, remember, stored } from './device.ts';
-import { useRunning } from './focus.tsx';
+import { Gap, useRunning } from './focus.tsx';
 import { type Common, hello, Offline, said } from './pages.tsx';
 
 export const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
@@ -42,7 +42,7 @@ type Props = Common & { plan: Plan | undefined; tz: string; now: number; /** How
 const usualOf = (p: Plan, part: 'week' | 'weekend') => (p.routine ?? USUAL)[part];
 const things = (n: number) => (n === 1 ? '1 thing' : `${n} things`);
 export function Today({ plan, tz, now, steps, limitRef, onHole, say, send, onOpen, onThrow, onLife, onAgain }: Props) {
-  const [shown, fold] = useState({ done: false, later: false }), [sum, add] = useState(false), [ask, wonder] = useState(false), [held, hold] = useState<string | null>(null), run = useRunning(), [enough, stop] = useState(() => stored('enough'));
+  const [shown, fold] = useState({ done: false, later: false }), [sum, add] = useState(false), [ask, wonder] = useState(false), [held, hold] = useState<string | null>(null), run = useRunning(), [gap, find] = useState(false), [enough, stop] = useState(() => stored('enough'));
   if (!plan) return <Page onHole={onHole} head={<><h1>{onAgain ? 'I do not know your plan yet' : 'One moment'}</h1>{onAgain && <p className="small">{said('OFFLINE')}</p>}</>}>{onAgain && <Button look="main" onClick={onAgain}>Try again</Button>}</Page>;
 
   const { item, today, open, done, goals, now: fixed, later, none } = look(plan), day = plan.day, lead = open[0], name = (e: Entry) => item.get(e.itemId)!.title;
@@ -85,6 +85,7 @@ export function Today({ plan, tz, now, steps, limitRef, onHole, say, send, onOpe
           {extra.map(row)}
           {run && running && <Row name={`${running.title} is running`} note="To the focus room" tone="lamp" onOpen={() => go(`/focus/${run.id}`)} />}
           {askNow(plan).map((i) => <Row key={i.id} name={`Is it here? ${i.title}`} note={`It waits for ${i.waiting!.for}`} tone="lamp" onOpen={() => onOpen(i.id)} />)}
+          {!run && (open.length > 0 || later.some(({ i }) => i.type === 'work')) && <Row name="I have a little time" note="See what fits into it right now" onOpen={() => find(true)} />}
           {ahead.map((i) => <Row key={i.id} name={i.title} note={`${span(i, tz) || 'Today'}${passed(i.at) ? ', now' : ''}`} onOpen={() => onOpen(i.id)} />)}
           {off.length > 0 && group('done', `${off.length === 1 ? '1 light' : `${off.length} lights`} already off`)}
           {shown.done && off.map(row)}
@@ -103,6 +104,7 @@ export function Today({ plan, tz, now, steps, limitRef, onHole, say, send, onOpe
         </ul>
       </Page>
       {total > 0 && plan.capacity > 0 && <button type="button" ref={limitRef} className="limit" hidden aria-hidden="true" tabIndex={-1} onClick={() => add(true)}>Your limit, {mins(plan.capacity)}</button>}
+      {gap && <Gap plan={plan} open send={send} say={say} onOpen={onOpen} onClose={() => find(false)} />}
       <Sheet title="Is this your usual day?" open={ask && !!plan.habit} onClose={() => wonder(false)}>{plan.habit && <>
         <p>On {plan.habit.days} {plan.habit.part === 'week' ? 'weekdays' : 'weekend days'} of the last month you were still here {plan.habit.late ? `long after ${clock(usualOf(plan, plan.habit.part).sleep)}, mostly until about ${clock(plan.habit.day.sleep)}` : `long before ${clock(usualOf(plan, plan.habit.part).wake)}, mostly from about ${clock(plan.habit.day.wake)}`}.</p>
         <p className="small">I only see when you change something in the app. If it is true, I plan with the longer day.</p>
