@@ -11,7 +11,7 @@ Claude: read this at the start of a session and update it after every finished s
 1. **Backups:** done, the first copy is made and it runs every night (slice 1.13). Still to do once: run Deploy, and open a copy of the online data on this computer (`docs/09-when-something-breaks.md`).
 2. **The phone:** battery saver, speed, heat, sunlight, another Google account is refused, TalkBack (1.12, 1.14, 8.6 to 8.8).
 3. **AI (D44):** all three keys work on this computer (30 December 2026), the user still puts them into Render. **Open:** GLM was overloaded in 8 of 8 tries, so run `ai-eval --with=glm` when it answers. `chat/v2` on the big Groq model: 71 of 77 right, nothing unsafe, then the free day was over. The six misses are fixed in code (`meaning.ts`), so 77 of 77 with the same answers. Run the other 26 sentences, then `--keep` (tick 7.12).
-4. **Real texts:** a timetable, an exam notice, about 30 messages (6.3). Real days and weeks (exit gates of Phases 3 to 8).
+4. **Real texts:** the real timetable came out all correct on the phone (30 December 2026). Still open: an exam notice, handwriting, about 30 messages (6.3). Real days and weeks (exit gates of Phases 3 to 8).
 5. **The name,** then the icon (8.5, 0.10).
 
 6. **The reading engine** (slices 6.15 to 6.24) is built. It needs: a try on the real phone, 5 to 10 photos of real handwriting in `.cache/samples` (never in git), and valid AI keys. Then Claude measures handwriting with the photo model (`prompts/lines/v1`) and marks the finds inside the text for the AI (a new prompt version).

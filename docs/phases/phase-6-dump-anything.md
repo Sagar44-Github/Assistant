@@ -40,7 +40,7 @@
 
 ## Exit gate
 
-- [ ] Your real timetable and a real exam notice come out right, or the wrong parts are clearly marked
+- [ ] Your real timetable and a real exam notice come out right, or the wrong parts are clearly marked *(the real timetable came out all correct on the phone, 30 December 2026; the exam notice is open)*
 - [ ] Nothing is saved without your confirmation, in any test
 - [ ] All attack tests pass
 - [ ] The evaluation scores are written down as the level that may never drop
