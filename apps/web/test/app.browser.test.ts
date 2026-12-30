@@ -117,6 +117,7 @@ it('the first start: a dark building, a day, an order, and every step can wait',
   await page.getByRole('button', { name: 'That is my day' }).click();
   await page.getByRole('heading', { name: /What comes first/ }).waitFor();
   await page.getByRole('button', { name: 'Undo' }).click(); // the other tests want the usual day
+  await line(page, /^Taken back/); // colors do not count while it fades in
   await healthy(page);
   await page.getByRole('button', { name: 'Like this' }).click();
   await page.getByRole('button', { name: 'I have none' }).click();
