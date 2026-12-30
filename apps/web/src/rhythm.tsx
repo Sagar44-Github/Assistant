@@ -1,4 +1,4 @@
-import { CALLS, type Call, type CallKind, type Calls, clock, dayWords, type Entry, glance, inDanger, longDay, mins, nextDay, type Op, type Plan, TONES, USUAL, usual, wall, watch } from '@app/domain';
+import { CALLS, type Call, type CallKind, type Calls, clock, dayWords, type Entry, glance, inDanger, longDay, mins, nextDay, type Op, type Plan, TONES, USUAL, usual, wall, watch, hhmm } from '@app/domain';
 import { Button, Page, Row, Sheet, Steps } from '@app/ui';
 import type { Visit } from '@app/ui/stage';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,7 +8,7 @@ import { fuse, useBoard } from './board.ts';
 import type { Agree, Send } from './changes.ts';
 import { back, go } from './device.ts';
 import { Choose, type Common, hello, Offline, said } from './pages.tsx';
-import { cap, hhmm, span, time } from './today.tsx';
+import { cap, span, time } from './today.tsx';
 
 // The rhythm of a day: how it begins, how it ends, and what the app said in between.
 

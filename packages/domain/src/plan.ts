@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { Areas, area, Limits, ORDER, share } from './board.ts';
 import { Calls } from './calls.ts';
-import { addDays, clock, daysBetween, dayWords, isTimeZone, longDay, mins } from './time.ts';
+import { addDays, clock, daysBetween, dayWords, hhmm, isTimeZone, longDay, mins, wall } from './time.ts';
 
 /** What is seen in the window, see docs/design/design-system.md, section 3. */
 export const SCENES = {
@@ -184,4 +184,11 @@ export function changeWords(c: DayChange, today: string) {
   if (c.kind === 'longer') return `Your day is ${mins(c.minutes)} longer ${on(c.day)}.`;
   const days = c.from === c.to ? on(c.from) : `${on(c.from)} until ${on(c.to)}`, then = c.ease ? ` After that it gets more again, slowly, until ${on(addDays(c.to, c.ease + 1))}.` : '';
   return `${c.percent ? `I plan only ${c.percent}% of your time ${days}` : `I plan nothing ${days}`}.${then}`;
+}
+/** One thing the way the user would say it, so one fact of it can be changed. */
+export function asSaid(i: Item, tz: string): NewItem {
+  const at = i.at ? wall(new Date(i.at), tz) : null, day = at?.day ?? i.day, base = { title: i.title, scene: i.scene };
+  if (i.type === 'goal' || i.type === 'later') return { type: i.type, ...base };
+  if (i.type === 'work') return { type: 'work', kind: i.kind ?? 'deadline', ...base, day, minutes: i.minutes!, guessed: i.guessed, ...(at && { time: hhmm(at.minute) }) };
+  return i.type === 'event' ? { type: 'event', ...base, day } : { type: 'fixed', ...base, day, from: hhmm(at!.minute), to: hhmm(wall(new Date(i.end!), tz).minute), ...(i.weekdays && { weekdays: i.weekdays, ...(i.until && { until: i.until }), ...(i.every === 2 && { every: 2 as const }) }) };
 }

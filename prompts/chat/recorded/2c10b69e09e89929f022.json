@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\"acts\":[],\"add\":[{\"title\":\"call grandma\",\"kind\":\"later\",\"day_words\":null,\"day_guess\":null,\"from_words\":null,\"to_words\":null,\"minutes\":null,\"minutes_said\":false,\"scene\":\"quiet\",\"area\":\"Family\",\"parts\":[],\"quote\":\"call grandma\",\"unclear\":\"no\"}],\"say\":null}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1639,
+  "completion_tokens": 132
+ }
+}

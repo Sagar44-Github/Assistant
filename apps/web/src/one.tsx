@@ -1,10 +1,10 @@
-import { addDays, dayWords, ends, rhythm, type Item, mins, names, type NewItem, type Op, type Plan, SCENES, type Scene, wall, why, whyNotToday } from '@app/domain';
+import { addDays, dayWords, ends, rhythm, type Item, mins, names, type NewItem, type Op, type Plan, SCENES, type Scene, wall, why, whyNotToday, asSaid, hhmm } from '@app/domain';
 import { Button, Calendar, Fact, Field, type Fill, Page, Sheet, Steps } from '@app/ui';
 import { type FormEvent, useState } from 'react';
 import type { Send } from './changes.ts';
 import { back } from './device.ts';
 import { Choose, type Common, Offline, said } from './pages.tsx';
-import { asSaid, cap, due, FIRMNESS, GUESS, hhmm, LONG, span, time, WeekDays, FromTo, HowOften, weeklyOf } from './today.tsx';
+import { cap, due, FIRMNESS, GUESS, LONG, span, time, WeekDays, FromTo, HowOften, weeklyOf } from './today.tsx';
 
 type What = 'name' | 'area' | 'give' | 'due' | 'move' | 'minutes' | 'firm' | 'scene' | 'notes' | 'day' | 'time';
 type Props = Common & { plan: Plan; id: string; tz: string; send: Send; /** Everything at once, also what kind of thing it is */ onChange(i: Item): void };

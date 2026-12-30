@@ -33,7 +33,9 @@ export function candidatesOf({ things }: Found, { text, today, areas }: Around):
     const guess = t.day_guess && z.iso.date().safeParse(t.day_guess).success && t.day_guess >= addDays(today, -365) && t.day_guess <= addDays(today, 730) ? t.day_guess : null;
     const guessed = !day && !!guess && t.kind !== 'weekly';
     if (guessed) day = { day: guess, ...(guess < today && { check: 'That day is over.' }) };
-    const from = t.from_words && there(t.from_words) ? timeOf(t.from_words, t.to_words ?? '') : null, to = t.to_words && there(t.to_words) ? timeOf(t.to_words) : null;
+    // "6 to 7 pm" often comes back as "6 pm" and "7 pm". Then only the number was said, and the other time tells the half of the day.
+    const time = (s: string | null, other = '') => { const n = s?.replace(/\s*[ap]\.?m\.?\s*$/i, ''); return there(s) ? timeOf(s!, other) : n && ` ${all} `.includes(` ${plain(n)} `) ? timeOf(n, other) : null; };
+    const from = time(t.from_words, t.to_words ?? ''), to = time(t.to_words);
 
     const parts = t.parts.map((p) => p.trim()).filter(Boolean).join('\n').slice(0, 600), area = areas.find((a) => a.toLowerCase() === t.area?.toLowerCase());
     const base = { title, scene: PRIVATE.test(title) ? 'quiet' as const : t.scene, ...(area && { area }), ...(parts && { notes: parts }) };

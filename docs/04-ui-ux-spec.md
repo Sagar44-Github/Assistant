@@ -297,7 +297,7 @@ Follows the PRD ladder, and is reached from the banner on Today or Week.
 - **Quick sentences** above the field: "I'm unwell today", "Going out tonight at 8", "Done with …", "What's tomorrow?". They fill the field, the user sends them.
 - **`/` menu:** `/done`, `/progress`, `/add`, `/undo`, `/why`, `/day`.
 - **Short questions** come with buttons for the answers. One question at a time.
-- **Not sent:** the message stays with "Try again". **Dropped stream:** recovers from `GET /v1/messages?after`.
+- **Not sent:** the message stays with "Try again". **Lost connection:** the answer comes back from `GET /v1/chat`.
 - **AI not available:** a line says that simple commands still work. Done, progress, undo and "what is my day" do.
 
 ### 7.8 Throw in \[V1\]
@@ -515,7 +515,7 @@ packages/ui/        tokens, primitives, icons
 
 - **Reads.** Query hooks per resource with the backend's `planSeq` as a freshness key. A change in `planSeq` refetches the plan.
 - **Writes.** Mutations carry an idempotency key. Optimistic updates follow section 8.3.
-- **Chat.** An SSE client parses the event protocol and feeds a message store. Proposal cards read from the change set store.
+- **Chat.** Each sentence is sent with an id from the phone and answered in one piece (D41). The words appear one after the other. What did not arrive stays on the phone with "Try again".
 - **Change-set UI state machine.** `idle`, then `proposed` (card shown), then `applying`, then `applied`, then `undoable` (6 seconds), then `settled`. A stale plan error moves it back to `proposed` with a fresh diff.
 - **Time.** All display times use the user's time zone. The "day" used by Today follows the backend's waking-day rule, so a user awake at 1 AM still sees the same Today.
 

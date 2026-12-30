@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\"acts\":[],\"add\":[],\"say\":\"Take a deep breath and tackle one thing at a time.\"}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1636,
+  "completion_tokens": 49
+ }
+}

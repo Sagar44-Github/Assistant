@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\"acts\":[{\"do\":\"well_again\",\"thing\":null,\"or\":null,\"day\":null,\"until\":null,\"from\":null,\"to\":null,\"amount\":null,\"name\":null,\"maybe\":false}],\"add\":[],\"say\":null}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1642,
+  "completion_tokens": 145
+ }
+}

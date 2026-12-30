@@ -49,7 +49,9 @@ export type Month = { month: string; pad: number; days: { load: number; ev: numb
 /** The sorting table. `days`: the names on the pigeonholes, one more is for later. `hole`: which one a found thing goes into. The open letter has its words, and `marks` where the things were found. */
 export type Table = { days: string[]; open: { id: string; /** The thing that is looked at */ n: number } | null; letters: { id: string; from: string; what: string; note: boolean; finds: { state: 'open' | 'kept' | 'gone'; hole: number }[]; text?: string; marks?: { at: number; to: number; n: number }[] }[] };
 /** A place that is not the building itself. */
-export type Visit = ({ at: 'routine' } & Sill) | ({ at: 'week' } & Street) | ({ at: 'why' } & Keys) | ({ at: 'calls' } & Bells) | ({ at: 'prio' } & Letters) | ({ at: 'later' } & Luggage) | ({ at: 'settings' } & Fuses) | ({ at: 'month' } & Month) | ({ at: 'inbox' } & Table);
+/** Your flat, with the building across the street. `ids`: rooms that would change, they breathe until you decide. `changed`: another value, and you look over there for a moment. */
+export type Flat = { ids: string[]; changed: string | null };
+export type Visit = ({ at: 'chat' } & Flat) | ({ at: 'routine' } & Sill) | ({ at: 'week' } & Street) | ({ at: 'why' } & Keys) | ({ at: 'calls' } & Bells) | ({ at: 'prio' } & Letters) | ({ at: 'later' } & Luggage) | ({ at: 'settings' } & Fuses) | ({ at: 'month' } & Month) | ({ at: 'inbox' } & Table);
 export type Building = {
   /** The day changed. On the first call the building is put up, floor by floor. */
   show(day: Day): Promise<void>;

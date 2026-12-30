@@ -5,3 +5,5 @@ export { type Changes, createChanges } from './changes.ts';
 export { seal, unseal } from './seal.ts';
 export * from './read.ts';
 export { createInbox, type Inbox } from './inbox.ts';
+export { type Chat, createChat } from './chat.ts';
+export * from './meaning.ts';

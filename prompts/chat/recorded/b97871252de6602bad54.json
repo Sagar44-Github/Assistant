@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\n  \"acts\": [\n    {\n      \"do\": \"plan_on\",\n      \"thing\": 2,\n      \"or\": null,\n      \"day\": \"Saturday\",\n      \"until\": null,\n      \"from\": null,\n      \"to\": null,\n      \"amount\": null,\n      \"name\": null,\n      \"maybe\": false\n    }\n  ],\n  \"add\": [],\n  \"say\": null\n}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1640,
+  "completion_tokens": 176
+ }
+}

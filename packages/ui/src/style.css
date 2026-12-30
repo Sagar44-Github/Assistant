@@ -33,7 +33,7 @@ main:focus-visible { outline: 0; }
 /* ---------- the three parts of a page: words above, the picture, what you can do ---------- */
 .page { position: fixed; inset: 0 0 var(--nav); display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); pointer-events: none; outline: 0; }
 .page.bare { bottom: 0; }
-.page :is(a, button, input, .foot, .list) { pointer-events: auto; }
+.page :is(a, button, input, textarea, .foot, .list) { pointer-events: auto; }
 .head { display: grid; gap: 5px; padding: calc(14px + env(safe-area-inset-top, 0px)) var(--pad) 12px; text-shadow: 0 1px 14px #000a; }
 .head .button { justify-self: start; margin-top: 5px; }
 .head .up { margin: -10px 0 -4px; }
@@ -292,6 +292,43 @@ blockquote { margin: 4px 0 0; padding: 2px 0 2px 12px; border-inline-start: 3px 
 .wins [aria-pressed=true] { outline: 2px solid var(--lamp); outline-offset: 1px; }
 
 /* ---------- wide: the words in one column, the picture beside it ---------- */
+/* ---------- the talk. The newest line stands right above the field, and older ones go up into the dark ---------- */
+.page.talk .foot { display: grid; grid-template-rows: minmax(0, 1fr); height: 60dvh; max-height: none; overflow: visible; padding-bottom: 6px; }
+.talk .foot > * + * { margin-top: 0; }
+.log { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; display: flex; flex-direction: column; gap: 14px; padding: 26px 0 8px; mask-image: linear-gradient(transparent, #000 26px); pointer-events: auto; }
+.log > :first-child { margin-top: auto; }
+.log > * { flex-shrink: 0; }
+.log p { text-wrap: pretty; overflow-wrap: anywhere; }
+.theirs { max-width: 38ch; }
+.theirs > p { font: var(--text-row); line-height: 1.38; }
+.theirs > .actions { margin-top: 4px; }
+.lines { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 5px; font: var(--text-small); color: var(--soft); }
+.mine { align-self: flex-end; max-width: 80%; padding-inline-start: 24px; text-align: end; color: var(--soft); }
+.mine .button { min-height: var(--touch); }
+.word { animation: word 260ms var(--out) both; animation-delay: calc(var(--n) * 32ms); }
+@keyframes word { from { opacity: 0; } }
+.waits i { display: inline-block; width: 5px; height: 5px; margin-inline-end: 6px; border-radius: 50%; background: var(--lamp); animation: waits 1.4s ease-in-out infinite; }
+.waits i:nth-child(2) { animation-delay: .18s; }
+.waits i:nth-child(3) { animation-delay: .36s; }
+@keyframes waits { 0%, 60%, 100% { opacity: .25; } 25% { opacity: 1; } }
+.chips { display: flex; gap: 20px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin-inline: calc(var(--pad) * -1); padding-inline: var(--pad); }
+.chips button { white-space: nowrap; min-height: var(--touch); font: var(--text-small); color: var(--soft); }
+.slashes { display: grid; }
+.slashes button { min-height: var(--touch); text-align: start; font: var(--text-small); color: var(--soft); }
+.slashes b { color: var(--ink); font-weight: var(--weight-strong); margin-inline-end: 8px; }
+.say { display: grid; grid-template-columns: minmax(0, 1fr) 52px; align-items: end; border-bottom: 1px solid var(--quiet); pointer-events: auto; }
+.say:focus-within { border-color: var(--lamp); }
+.say textarea { width: 100%; min-height: 52px; max-height: 132px; field-sizing: content; resize: none; padding: 15px 0; border: 0; outline: 0; background: none; font: var(--text-field); color: var(--ink); }
+.say textarea::placeholder { color: var(--quiet); opacity: 1; }
+.say button { height: 52px; display: grid; place-items: center; color: var(--lamp); }
+.say button:disabled { color: var(--quiet); }
+[data-effects=off] .page.talk .foot { height: auto; display: block; }
+[data-effects=off] .log { overflow: visible; mask-image: none; }
+[data-effects=off] .talk :is(.say, .slashes) { position: sticky; bottom: 0; background: var(--night); }
+[data-effects=off] .word, [data-effects=light] .word { animation: none; }
+[data-effects=off] .waits i { animation: none; opacity: 1; }
+@media (max-height: 520px) { .page.talk .foot { height: 78dvh; } }
+
 @media (min-width: 600px) {
   .page { grid-template: auto minmax(0, 1fr) / var(--column) minmax(0, 1fr); bottom: 0; }
   .head { padding-top: 22px; }
@@ -299,6 +336,7 @@ blockquote { margin: 4px 0 0; padding: 2px 0 2px 12px; border-inline-start: 3px 
   .foot { grid-area: 2 / 1; align-self: end; max-height: calc(100% - var(--nav)); margin-bottom: var(--nav); }
   .page.bare .foot { margin-bottom: 0; }
   .page.scene .foot { max-height: calc(100% - var(--nav)); }
+  .page.talk .foot { height: calc(100% - var(--nav)); }
   .page:has(> .below) { grid-template-rows: auto minmax(0, 1fr); }
   .page:has(> .below) .foot { max-height: calc(100% - var(--nav)); }
   .below { grid-area: 1 / 2 / -1 / 3; align-self: end; padding-bottom: 10px; }

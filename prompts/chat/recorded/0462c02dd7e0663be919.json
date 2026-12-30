@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\"acts\":[{\"do\":\"done\",\"thing\":1,\"or\":null,\"day\":null,\"until\":null,\"from\":null,\"to\":null,\"amount\":null,\"name\":null,\"maybe\":false},{\"do\":\"done\",\"thing\":2,\"or\":null,\"day\":null,\"until\":null,\"from\":null,\"to\":null,\"amount\":null,\"name\":null,\"maybe\":false},{\"do\":\"done\",\"thing\":3,\"or\":null,\"day\":null,\"until\":null,\"from\":null,\"to\":null,\"amount\":null,\"name\":null,\"maybe\":false},{\"do\":\"done\",\"thing\":4,\"or\":null,\"day\":null,\"until\":null,\"from\":null,\"to\":null,\"amount\":null,\"name\":null,\"maybe\":false},{\"do\":\"done\",\"thing\":5,\"or\":null,\"day\":null,\"until\":null,\"from\":null,\"to\":null,\"amount\":null,\"name\":null,\"maybe\":false},{\"do\":\"done\",\"thing\":6,\"or\":null,\"day\":null,\"until\":null,\"from\":null,\"to\":null,\"amount\":null,\"name\":null,\"maybe\":false},{\"do\":\"done\",\"thing\":7,\"or\":null,\"day\":null,\"until\":null,\"from\":null,\"to\":null,\"amount\":null,\"name\":null,\"maybe\":false},{\"do\":\"done\",\"thing\":8,\"or\":null,\"day\":null,\"until\":null,\"from\":null,\"to\":null,\"amount\":null,\"name\":null,\"maybe\":false},{\"do\":\"done\",\"thing\":9,\"or\":null,\"day\":null,\"until\":null,\"from\":null,\"to\":null,\"amount\":null,\"name\":null,\"maybe\":false},{\"do\":\"done\",\"thing\":10,\"or\":null,\"day\":null,\"until\":null,\"from\":null,\"to\":null,\"amount\":null,\"name\":null,\"maybe\":false},{\"do\":\"done\",\"thing\":11,\"or\":null,\"day\":null,\"until\":null,\"from\":null,\"to\":null,\"amount\":null,\"name\":null,\"maybe\":false}],\"add\":[],\"say\":null}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1642,
+  "completion_tokens": 501
+ }
+}

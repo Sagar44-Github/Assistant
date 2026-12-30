@@ -141,7 +141,7 @@ One user does not need scaling. If a limit is ever hit, move that one part using
 | inbox | Dump intake, extraction state machine, review | inbox\_sources | `submit`, `list`, `text`, `again`, `readWaiting` | llm |
 | planning | Runs the planner, stores plan versions, produces diffs and load reports | plan\_entries, plan\_versions | `replan(user, cause)`, `getPlan(range)`, `restoreVersion` | planner, items, routine |
 | changesets | The only path for mutations: validate, policy, apply, undo | change\_sets | `propose`, `apply`, `reject`, `undo` | items, routine, planning, audit |
-| chat | Conversation orchestration, tools, context building | messages | `handleMessage` (streaming) | llm, changesets, planning |
+| chat | Conversation orchestration, context building | messages | `say`, `lines` | llm, changesets, planning |
 | notifications | Building, dispatching and escalating notifications | notifications | `rebuildFor(user, planSeq)`, `dispatchDue` | planning, identity, notify |
 | scheduling | Job definitions, cron, rollover | user\_runtime (shared with identity) | `enqueue`, schedule registry | all |
 | calendar \[V1.5\] | Google Calendar connection and sync | calendar\_connections, calendar\_sources | `connect`, `syncUser` | items, identity |
@@ -301,8 +301,8 @@ The job queue (pg-boss, from Phase 2) keeps its own tables in a separate schema.
 | POST /v1/inbox/:id/read | Try again now | V1 |
 | GET /v1/plan?from&to | Plan entries, load report, overflow, risk flags | V1 |
 | GET /v1/plan/explain?entryId, GET /v1/plan/explain?date | Reasons for one entry, or for a whole day including what is **not** on it | V1 |
-| POST /v1/chat | Streaming conversation (section 7.3) | V1 |
-| GET /v1/messages?after | Message history and resume after a dropped stream | V1 |
+| POST /v1/chat | One sentence and its answer (section 7.3) | V1 |
+| GET /v1/chat | The last lines of the talk, also after a lost connection | V1 |
 | GET /v1/plan | Everything Today needs: the day the user is in, its limit, the open things, their parts, and what found no room (Phase 2) | V1 |
 | GET /v1/changesets/:id | One proposal with its diff | V1 |
 | POST /v1/changesets (propose from the UI); POST /v1/changesets/:id/apply, /reject | Propose operations from the UI; confirm or reject a proposal | V1 |
@@ -315,21 +315,18 @@ The job queue (pg-boss, from Phase 2) keeps its own tables in a separate schema.
 | GET /healthz, GET /readyz | Liveness and readiness | V1 |
 | POST /internal/tick | Called every minute by the timer with a secret. Starts due rollovers and reminders. Safe to call twice. | V1 |
 
-### 7.3 Chat streaming protocol
+### 7.3 The chat (D41)
 
-`POST /v1/chat` takes `{ clientMessageId, text }` and answers with `text/event-stream`.
+`POST /v1/chat` takes `{ id, text, pick? }`. The phone makes the `id`, `pick` is the tapped answer to a question (`{ id, n }`). `GET /v1/chat` and `POST` both answer with the last lines of the talk.
 
-| Event | Payload | Meaning |
-| --- | --- | --- |
-| message.start | messageId | The assistant began replying |
-| message.delta | text | A piece of reply text |
-| changeset.proposed | id, summary, diff, requiresConfirmation | A proposal that is waiting. Nothing has changed yet. |
-| changeset.applied | id, planSeq, summary | A small change was applied automatically |
-| question | text, options | The assistant needs one short answer |
-| message.end | messageId | Done |
-| error | code, detail | The stream failed |
+| Field of a line | Meaning |
+| --- | --- |
+| who, text, rows | Who said it, the sentence, and lists such as the parts of a day |
+| picks | Answers to tap. Only the newest open question has any. `go` opens a page instead. |
+| change | The change set behind it, only while it is the latest one, so Undo is right there |
+| items | What it was about, so "it" can be understood |
 
-The server writes each message to the database as it streams. If the connection drops, the client reads `GET /v1/messages?after=<id>` to recover. `clientMessageId` makes a retried send safe.
+The same `id` a second time changes nothing and gives the same answer, also when the server stopped in between: the message id is the idempotency key of its change set.
 
 ### 7.4 Core shapes
 
@@ -538,7 +535,7 @@ The gateway also **counts requests and tokens per minute and per day** in `llm_c
 | extract (photo or scanned page) | `vision`, at most 3 images in one request, one request at a time | 60 s | 2, waiting as long as `retry-after` says |
 | classify | `light` | 20 s | 2 |
 | estimate | `main` | 30 s | 2 |
-| chat | `main` with tools, streaming | 60 s | 1, before streaming starts |
+| chat | `main`, one structured answer (D41) | 60 s | 1 |
 | phrase | no model call by default. Templates filled from planner facts. | n/a | n/a |
 
 The starting models are in `08-free-setup.md`. If the `main` model's daily limit is used up, the gateway falls back to `light`, then to degraded mode (11.8).
@@ -580,12 +577,11 @@ Item references in the model's output (`itemRef`) are resolved by the server by 
 
 ### 11.6 Turn algorithm
 
-1. Persist the user message (idempotent on `clientMessageId`).
-2. Build the context and call the gateway with streaming.
-3. Stream text to the client. When a tool is called, execute it as a proposal only.
-4. For each proposal run the planner on a copy and the policy engine.
-5. If allowed, apply it and emit `changeset.applied`. Otherwise emit `changeset.proposed` and wait for the client's apply or reject.
-6. Phrase the summary from diff facts. Persist the assistant message and finish.
+1. An answer to an open question is taken as that answer. Simple sentences are understood by code (`understand` in `packages/domain/src/talk.ts`), without AI.
+2. Otherwise one call: the numbered things of the plan, the last six lines and the sentence. The AI says what was meant in fixed fields (`Meant` in `packages/core/src/meaning.ts`).
+3. Code checks it: words that were never said do not count. What is unclear becomes one short question.
+4. Everything together is one change set. The planner tries it out and the policy decides: small is applied with undo, big waits for a yes. More than three changes, and a text that was passed on, always wait.
+5. Code writes the answer from the plan. The message is stored with it.
 
 ### 11.7 Cost and budgets
 

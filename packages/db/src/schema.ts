@@ -1,4 +1,4 @@
-import type { Calls, DayChange, Find, InverseOp, Letter, LetterPage, Limits, Op, Routine } from '@app/domain';
+import type { Calls, DayChange, Find, InverseOp, Letter, LetterPage, Limits, Op, Choice, Routine } from '@app/domain';
 import { sql } from 'drizzle-orm';
 import { type AnyPgColumn, boolean, check, customType, date, index, integer, jsonb, pgPolicy, pgRole, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
@@ -237,3 +237,14 @@ export const auditLog = pgTable('audit_log', {
 
 // The only table without a user: when did the timer and the backup last run?
 export const heartbeats = pgTable('heartbeats', { name: text().primaryKey(), at: time('at').notNull() }, () => [everyone()]);
+
+/** `picks`: answers to tap, `picked`: the one that was taken. `change`: what it changed. `items`: what it is about. `to`: the sentence it answers. */
+export type Told = { rows?: string[]; picks?: Choice[]; picked?: number; change?: string; items?: string[]; to?: string };
+export const messages = pgTable('messages', {
+  id: uuid().primaryKey(), // the phone chooses it, so sending twice is one message
+  userId: user(),
+  who: text({ enum: ['me', 'app'] }).notNull(),
+  text: text().notNull(),
+  data: jsonb().$type<Told>().notNull().default({}),
+  createdAt: created(),
+}, (t) => [owner(t.userId), index('messages_user').on(t.userId, t.createdAt)]);

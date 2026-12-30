@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\"acts\":[{\"do\":\"open_page\",\"thing\":null,\"or\":null,\"day\":null,\"until\":null,\"from\":null,\"to\":null,\"amount\":null,\"name\":\"call during lunch\",\"maybe\":false}],\"add\":[],\"say\":null}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1639,
+  "completion_tokens": 185
+ }
+}

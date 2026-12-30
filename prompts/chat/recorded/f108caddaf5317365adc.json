@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\"acts\":[],\"add\":[{\"title\":\"math essay\",\"kind\":\"deadline\",\"day_words\":\"next Friday\",\"day_guess\":null,\"from_words\":null,\"to_words\":null,\"minutes\":180,\"minutes_said\":true,\"scene\":\"write\",\"area\":\"Studies\",\"parts\":[],\"quote\":\"math essay due next friday, about 3 hours\",\"unclear\":\"no\"}],\"say\":null}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1643,
+  "completion_tokens": 121
+ }
+}

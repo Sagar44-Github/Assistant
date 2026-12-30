@@ -32,3 +32,5 @@ export function dayWords(day: string, today: string) {
   return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : n > 1 && n < 7 ? `on ${date(day, { weekday: 'long' })}` : `on ${date(day, { day: 'numeric', month: 'long', ...(n > 300 && { year: 'numeric' }) })}`;
 }
 export const longDay = (day: string) => date(day, { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^(\w+) /, '$1, ');
+/** Minutes after midnight as HH:MM */
+export const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;

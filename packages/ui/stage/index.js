@@ -4,12 +4,12 @@ import { Tower, trash } from './tower.js';
 import { day as shown } from './day.js';
 
 // Where a place lies on the free part of the screen, from the left and from below. The camera leaves towards it and comes back out of it.
-const PLACE = { routine: [0.88, 0.5], week: [0.5, 0.25], why: [0.25, 0.12], calls: [0.75, 0.12], prio: [0.5, 0.4], later: [0.1, 0.06], month: [0.5, 0.25], inbox: [0.5, 0.1], settings: [0.2, 0.1], desk: [0.2, 0.1] };
+const PLACE = { routine: [0.88, 0.5], week: [0.5, 0.25], why: [0.25, 0.12], calls: [0.75, 0.12], prio: [0.5, 0.4], later: [0.1, 0.06], month: [0.5, 0.25], inbox: [0.5, 0.1], chat: [0.5, 0.35], settings: [0.2, 0.1], desk: [0.2, 0.1] };
 // The other places are made when they are opened for the first time. `show`: what is seen there.
-const MAKE = { routine: async (env) => new (await import('./blinds.js')).Blinds(env), week: async () => new (await import('./week.js')).Week(), why: async (env) => new (await import('./keys.js')).Keys(env), calls: async (env) => new (await import('./bells.js')).Bells(env), later: async (env) => new (await import('./cases.js')).Cases(env), settings: async (env) => new (await import('./fuse.js')).Fuse(env), month: async () => new (await import('./month.js')).Month(),
+const MAKE = { chat: async (_, tower) => new (await import('./flat.js')).Flat(tower, _), routine: async (env) => new (await import('./blinds.js')).Blinds(env), week: async () => new (await import('./week.js')).Week(), why: async (env) => new (await import('./keys.js')).Keys(env), calls: async (env) => new (await import('./bells.js')).Bells(env), later: async (env) => new (await import('./cases.js')).Cases(env), settings: async (env) => new (await import('./fuse.js')).Fuse(env), month: async () => new (await import('./month.js')).Month(),
   inbox: async (env) => { const [{ Mail }] = await Promise.all([import('./mail.js'), ...['400 40px Barlow', '500 40px Barlow'].map((f) => document.fonts.load(f).catch(() => {}))]); return new Mail(env); },
   prio: async () => { const { Board } = await import('./board.js'); await document.fonts.load('400 25px Barlow').catch(() => {}); return new Board(); } };
-const SHOW = { routine(W, p, fresh) { W.plans = p.days; W.show(p.side, p.minute, p.quick || fresh); }, week(W, p, fresh) { if (fresh || W.from !== p.from) W.dark(); W.from = p.from; W.sel = p.sel; W.set(p.days); }, inbox(W, p, fresh) { W.show(p, fresh); }, ...Object.fromEntries(['why', 'calls', 'prio', 'later', 'settings', 'month'].map((k) => [k, (W, p) => { W.show(p); }])) };
+const SHOW = { routine(W, p, fresh) { W.plans = p.days; W.show(p.side, p.minute, p.quick || fresh); }, week(W, p, fresh) { if (fresh || W.from !== p.from) W.dark(); W.from = p.from; W.sel = p.sel; W.set(p.days); }, inbox(W, p, fresh) { W.show(p, fresh); }, chat(W, p, fresh) { if (fresh) { W.enter(); W.seen = p.changed; } W.show(p.ids); if (p.ids.length) W.watch(); else if (W.seen !== p.changed) W.watch(7); else W.rest(); W.seen = p.changed; }, ...Object.fromEntries(['why', 'calls', 'prio', 'later', 'settings', 'month'].map((k) => [k, (W, p) => { W.show(p); }])) };
 // The one canvas of the app and its one drawing loop. Words never wait for it, and it never changes data.
 export function createBuilding(host, { effects = 'full', onTap, onReady, onLost, onCord, onLine, onStreet } = {}) {
   const canvas = host.appendChild(document.createElement('canvas'));
@@ -53,7 +53,8 @@ export function createBuilding(host, { effects = 'full', onTap, onReady, onLost,
     const before = last, dt = clamp((now - last) / 1000, 0.001, 0.12), u = stage.finish.u; last = now; if (!L || over) return;
     move(dt, u); if (paused) return;
     for (const k in goal) u[k].value = still || Math.abs(u[k].value - goal[k]) > 0.2 ? goal[k] : ease(u[k].value, goal[k], dt, 12);
-    const w = world(), at = w === tower ? '' : trip ? host.dataset.at ?? '' : want?.at ?? ''; if (w !== was) { was = w; stage.cut = 0; }
+    const w = world(); if (w === tower && tower.L !== L) { tower.L = L; tower.go(true); } // the flat had it further away
+    const at = w === tower ? '' : trip ? host.dataset.at ?? '' : want?.at ?? ''; if (w !== was) { was = w; stage.cut = 0; }
     if (host.dataset.at !== at) host.dataset.at = at; // which place is really seen. The letter board draws the words of the page itself.
     if (w !== tower || tower.ready) { T += dt; w.update(dt, T); stage.render(w, T); if (w === tower) onLine?.(trip || tower.zoom || tower.shot !== 'all' || !tower.front.userData.line.visible ? null : tower.place(tower.lineAt())); else if (w === made.week && w.view) onStreet?.(w.px(0) - (w.step * w.view.s) / 2, w.step * w.view.s);
       // too slow for this device: fewer pixels, never fewer things
@@ -92,8 +93,8 @@ export function createBuilding(host, { effects = 'full', onTap, onReady, onLost,
     },
     /** Another place instead of the building, or null for the building. */
     async visit(to) {
-      const fresh = !!to && (want?.at !== to.at || !made[to.at]); if (want?.at !== to?.at && !leaving) travel((to ?? want).at, !to); want = to; canvas.style.touchAction = to?.at === 'routine' ? 'none' : '';
-      if (to && !made[to.at]) { const W = await MAKE[to.at](env); if (over) return; if (!made[to.at]) { made[to.at] = W; W.still = still; if (L) W.layout(L); } }
+      const fresh = !!to && (want?.at !== to.at || !made[to.at]); if (want?.at !== to?.at && !leaving) travel((to ?? want).at, !to); if (want?.at === 'chat' && to?.at !== 'chat') made.chat?.show([]); want = to; canvas.style.touchAction = to?.at === 'routine' ? 'none' : '';
+      if (to && !made[to.at]) { const W = await MAKE[to.at](env, tower); if (over) return; if (!made[to.at]) { made[to.at] = W; W.still = still; if (L) W.layout(L); } }
       if (want && made[want.at]) { SHOW[want.at](made[want.at], want, fresh); if (fresh) { last = performance.now(); onReady?.(); } } poke(); go();
     },
     /** The free place on the screen, in pixels. The words lie around it on the dark part. */

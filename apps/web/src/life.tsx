@@ -1,9 +1,8 @@
-import { addDays, changeWords, clock, type DayChange, mins, type Plan, USUAL, usual } from '@app/domain';
+import { addDays, changeWords, clock, type DayChange, mins, type Plan, USUAL, usual, hhmm } from '@app/domain';
 import { Button, Field, Picks, Row, Sheet } from '@app/ui';
 import { type FormEvent, useState } from 'react';
 import type { Send } from './changes.ts';
 import { Choose, said } from './pages.tsx';
-import { hhmm } from './today.tsx';
 
 // Life changed: less time, away, or a longer day. The app plans around it and never asks why.
 const KINDS = [['less', 'Less time'], ['away', 'Away for some hours'], ['longer', 'A longer day']] as const;

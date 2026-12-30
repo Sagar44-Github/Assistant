@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\"acts\":[],\"add\":[{\"title\":\"buy milk\",\"kind\":\"task\",\"day_words\":null,\"day_guess\":null,\"from_words\":null,\"to_words\":null,\"minutes\":null,\"minutes_said\":false,\"scene\":\"quiet\",\"area\":\"Errands\",\"parts\":[],\"quote\":\"buy milk\",\"unclear\":\"no\"}],\"say\":null}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1635,
+  "completion_tokens": 105
+ }
+}

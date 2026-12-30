@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\"acts\":[],\"add\":[{\"title\":\"Driving test\",\"kind\":\"exam\",\"day_words\":\"on 18 january\",\"day_guess\":null,\"from_words\":null,\"to_words\":null,\"minutes\":null,\"minutes_said\":false,\"scene\":\"quiet\",\"area\":null,\"parts\":[],\"quote\":\"Driving test\",\"unclear\":\"no\"}],\"say\":null}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1660,
+  "completion_tokens": 114
+ }
+}

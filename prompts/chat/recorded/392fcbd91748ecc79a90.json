@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\"acts\":[{\"do\":\"away\",\"thing\":null,\"or\":null,\"day\":null,\"until\":null,\"from\":\"8\",\"to\":null,\"amount\":null,\"name\":null,\"maybe\":true}],\"add\":[],\"say\":null}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1642,
+  "completion_tokens": 162
+ }
+}

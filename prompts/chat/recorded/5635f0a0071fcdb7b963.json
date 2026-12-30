@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\"acts\":[{\"do\":\"change\",\"thing\":1,\"or\":null,\"day\":\"next year\",\"until\":null,\"from\":null,\"to\":null,\"amount\":null,\"name\":null,\"maybe\":true},{\"do\":\"change\",\"thing\":2,\"or\":null,\"day\":\"next year\",\"until\":null,\"from\":null,\"to\":null,\"amount\":null,\"name\":null,\"maybe\":true},{\"do\":\"change\",\"thing\":5,\"or\":null,\"day\":\"next year\",\"until\":null,\"from\":null,\"to\":null,\"amount\":null,\"name\":null,\"maybe\":true},{\"do\":\"change\",\"thing\":8,\"or\":null,\"day\":\"next year\",\"until\":null,\"from\":null,\"to\":null,\"amount\":null,\"name\":null,\"maybe\":true},{\"do\":\"change\",\"thing\":10,\"or\":null,\"day\":\"next year\",\"until\":null,\"from\":null,\"to\":null,\"amount\":null,\"name\":null,\"maybe\":true},{\"do\":\"change\",\"thing\":11,\"or\":null,\"day\":\"next year\",\"until\":null,\"from\":null,\"to\":null,\"amount\":null,\"name\":null,\"maybe\":true}],\"add\":[],\"say\":null}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1644,
+  "completion_tokens": 417
+ }
+}

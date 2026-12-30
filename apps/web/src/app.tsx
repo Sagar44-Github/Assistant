@@ -7,6 +7,7 @@ import { registerSW } from 'virtual:pwa-register';
 import { ApiError, api } from './api.ts';
 import { useChange, usePlan } from './changes.ts';
 import { Dump } from './dump.tsx';
+import { Talk } from './chat.tsx';
 import { Full } from './full.tsx';
 import { Life } from './life.tsx';
 import { type Effects, forget, go, lastUser, useEffects, useMinutes, useOnline, usePath, useStored } from './device.ts';
@@ -27,8 +28,8 @@ import { Week } from './week.tsx';
 import { Why } from './why.tsx';
 
 // A place gets its sign when it is built, so nothing leads nowhere
-const PLACES: Place[] = [{ href: '/today', name: 'Today', icon: 'today' }, { href: '/week', name: 'Week', icon: 'week' }], MORE: Place[] = [{ href: '/inbox', name: 'Inbox', icon: 'inbox' }, { href: '/priorities', name: 'Priorities', icon: 'prio' }, { href: '/later', name: 'No date yet', icon: 'later' }, { href: '/routine', name: 'Routine', icon: 'routine' }, { href: '/calls', name: 'Notifications', icon: 'log' }, { href: '/settings', name: 'Settings', icon: 'set' }], FIRST: Place = { href: '/start', name: 'Getting started', icon: 'start' };
-const NAMES: Record<string, string> = { '/today': 'Today', '/today/full': 'Too full', '/why': 'Why today', '/week': 'Week', '/settings': 'Settings', '/start': 'Getting started', '/routine': 'Routine', '/morning': 'Good morning', '/evening': 'Good night', '/calls': 'Notifications', '/priorities': 'Priorities', '/later': 'No date yet', '/month': 'Month', '/inbox': 'Inbox', '/share': 'Inbox' };
+const PLACES: Place[] = [{ href: '/today', name: 'Today', icon: 'today' }, { href: '/week', name: 'Week', icon: 'week' }, { href: '/chat', name: 'Chat', icon: 'chat' }], MORE: Place[] = [{ href: '/inbox', name: 'Inbox', icon: 'inbox' }, { href: '/priorities', name: 'Priorities', icon: 'prio' }, { href: '/later', name: 'No date yet', icon: 'later' }, { href: '/routine', name: 'Routine', icon: 'routine' }, { href: '/calls', name: 'Notifications', icon: 'log' }, { href: '/settings', name: 'Settings', icon: 'set' }], FIRST: Place = { href: '/start', name: 'Getting started', icon: 'start' };
+const NAMES: Record<string, string> = { '/today': 'Today', '/today/full': 'Too full', '/why': 'Why today', '/week': 'Week', '/settings': 'Settings', '/start': 'Getting started', '/routine': 'Routine', '/morning': 'Good morning', '/evening': 'Good night', '/calls': 'Notifications', '/priorities': 'Priorities', '/later': 'No date yet', '/month': 'Month', '/inbox': 'Inbox', '/share': 'Inbox', '/chat': 'Chat' };
 const ROOMS: Record<Step, string> = { sign: 'desk', push: 'call', home: 'read' };
 const known = Me.safeParse(lastUser.read());
 const NONE: Letter[] = []; // always the same one: a new list on every drawing would make the table draw again, without an end
@@ -83,10 +84,10 @@ export function App() {
   const { letters = NONE, sent } = useInbox(!!me, arrived), letter = path.startsWith('/inbox/') ? letters.find((l) => l.id === path.slice(7)) : undefined, pickFind = useRef<(n: number) => void>(null), byHand = () => { throwIn(false); fillIn('new'); };
   // What was shared or thrown in without a connection goes by itself, as soon as it can (CAP-3)
   const waiting = useOutbox(!!me && online, plan.dataUpdatedAt, (id, name) => { sent(id); if (location.pathname === '/share') go(`/inbox/${id}`, true); else say(`${name} is in your Inbox now.`, ['Look', () => go(`/inbox/${id}`)]); });
-  // N is the mail slot, on every page
+  // N is the mail slot and / the chat, on every page
   const ready = !!me && path !== '/start';
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (!ready || e.key.toLowerCase() !== 'n' || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]') || (e.target as Element).closest('input, textarea, select')) return; e.preventDefault(); throwIn(true); };
+    const key = (e: KeyboardEvent) => { const chat = e.key === '/'; if (!ready || (!chat && e.key.toLowerCase() !== 'n') || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]') || (e.target as Element).closest('input, textarea, select')) return; e.preventDefault(); if (!chat) return throwIn(true); go('/chat'); requestAnimationFrame(() => document.querySelector<HTMLElement>('.say textarea')?.focus()); };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
   }, [ready]);
@@ -111,6 +112,7 @@ export function App() {
     : path === '/week' && plan.data ? <Week {...common} plan={plan.data} tz={tz} send={send} rowRef={street} tapRef={house} onVisit={show} onOpen={look} />
     : path === '/month' && plan.data ? <Month {...common} plan={plan.data} tz={tz} send={send} onVisit={show} onOpen={look} />
     : path === '/priorities' && plan.data ? <Priorities {...common} plan={plan.data} send={send} onVisit={show} />
+    : path === '/chat' && plan.data ? <Talk {...common} plan={plan.data} onVisit={show} />
     : path === '/later' && plan.data ? <Later {...common} plan={plan.data} send={send} onVisit={show} onOpen={look} onAdd={() => fillIn('later')} />
     : letter && plan.data ? <OneLetter {...common} letter={letter} letters={letters} plan={plan.data} send={send} onVisit={show} onHand={byHand} pickRef={pickFind} />
     : (path.startsWith('/inbox') || path === '/share') && plan.data ? <Inbox {...common} letters={letters} waiting={waiting} plan={plan.data} send={send} onVisit={show} onThrow={() => throwIn(true)} />

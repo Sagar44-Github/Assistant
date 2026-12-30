@@ -5,6 +5,8 @@ export * from './calls.ts';
 export * from './glance.ts';
 export * from './inbox.ts';
 export * from './plan.ts';
+export * from './talk.ts';
+export * from './tell.ts';
 export * from './time.ts';
 export * from './when.ts';
 

@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\"acts\":[],\"add\":[{\"title\":\"birthday party at Sams\",\"kind\":\"event\",\"day_words\":\"16 January\",\"day_guess\":null,\"from_words\":null,\"to_words\":null,\"minutes\":null,\"minutes_said\":false,\"scene\":\"quiet\",\"area\":\"Family\",\"parts\":[],\"quote\":\"birthday party at Sams on 16 january\",\"unclear\":\"no\"}],\"say\":null}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1641,
+  "completion_tokens": 119
+ }
+}

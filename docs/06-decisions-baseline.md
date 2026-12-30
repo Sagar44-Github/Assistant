@@ -2,7 +2,7 @@
 
 Version 1.2 · updated 29 December 2026
 
-**This file wins over every other document.** D1 to D18 were approved on 10 December 2026. D19 to D24 are the user's answers from 29 December 2026. D25 to D27 follow from them and from testing the planner. D28 to D31 are the user's choices from the design rounds, D32 to D39 come from the complete sketch, which the user asked to have written into all documents. When a decision changes, change it here first, then in the documents it touches, in the same commit.
+**This file wins over every other document.** D1 to D18 were approved on 10 December 2026. D19 to D24 are the user's answers from 29 December 2026. D25 to D27 follow from them and from testing the planner. D28 to D31 are the user's choices from the design rounds, D32 to D39 come from the complete sketch, which the user asked to have written into all documents. D40 and D41 were found while building. When a decision changes, change it here first, then in the documents it touches, in the same commit.
 
 ## 1. The situation
 
@@ -58,6 +58,7 @@ Version 1.2 · updated 29 December 2026
 | **D38** | **What the tower measures** | One window is five minutes, one floor is twelve windows, so one hour. In Week, one window is ten minutes. The next task is the lowest room. Goals get rooms of their own. The brass line is the comfortable limit of the day. | Active |
 | **D39** | **Scenes instead of icons for items** | Every item has a scene from a fixed list of 27 names (`docs/design/design-system.md`, section 3). The AI only picks a name, unsure means "desk", one tap changes it. Medical and private things always get "quiet". The icon for each item is dropped. | Active |
 | **D40** | **Smaller tools at the start** | Local Postgres comes from npm and lives in `.cache/pg`, no Docker. Plain CSS with the tokens as variables, no Tailwind. Native `<dialog>` instead of Radix, no Zustand, a tiny own router. `user_runtime` started in Phase 2, and the idempotency key is a column of `change_sets`. pg-boss, OpenAPI and `user_settings` start with the first slice that needs them, Sentry when it is needed. Why: the approved sketch needs none of it, and each can be added when a slice needs it. | Active, replaces those rows in 02, 03 and 04 |
+| **D41** | **The chat answers in one piece** | The AI only says in fixed fields what was meant and copies the words for days, times and amounts. It gets no tools. Code turns that into proposals and writes every sentence with a day, a number or a claim, so there is nothing to stream. The page shows the words one after the other. Each message has an id from the phone and is stored with its answer, so sending it again or `GET /v1/chat` brings back what was lost on the way. Why: an invented date or a "done" that is not true cannot happen, and one call for each sentence stays far inside the free limit. | Active, replaces the streaming protocol in 03, 7.3, and the tool calls in 03, 11.6 |
 
 ## 3. Which document wins
 

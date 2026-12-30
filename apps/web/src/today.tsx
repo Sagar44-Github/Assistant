@@ -1,4 +1,4 @@
-import { addDays, clock, dayWords, type Entry, type Item, KINDS as FIRM, longDay, mins, names, type NewItem, nextDay, type Op, type Plan, SCENES, type Scene, USUAL, usual, wall } from '@app/domain';
+import { addDays, asSaid, clock, dayWords, type Entry, type Item, KINDS as FIRM, longDay, mins, names, type NewItem, nextDay, type Op, type Plan, SCENES, type Scene, USUAL, usual, wall } from '@app/domain';
 import { Button, Field, Page, Picks, Row, Sheet, Steps, type Swipe } from '@app/ui';
 import type { Day } from '@app/ui/stage';
 import { type FormEvent, type ReactNode, type Ref, useState } from 'react';
@@ -8,7 +8,6 @@ import { type Common, hello, Offline, said, type Step } from './pages.tsx';
 
 export const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 export const time = (iso: string, tz: string) => clock(wall(new Date(iso), tz).minute), passed = (iso: string | null) => !!iso && Date.parse(iso) <= Date.now(), over = (e: Entry) => !e.done && passed(e.by);
-export const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const first = (a: Entry, b: Entry) => (a.by ?? '').localeCompare(b.by ?? '') || a.part - b.part;
 /** 4 PM to 5 PM, or nothing when it has no time */
 export const span = (i: Item, tz: string) => (i.at && i.end ? `${time(i.at, tz)} to ${time(i.end, tz)}` : '');
@@ -109,13 +108,6 @@ export const LONG = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480
 export const GUESS = 60; // shortcut: the same guess for everything, until the AI reads what it is about (Phase 5)
 const KINDS = [['do', 'Something to do'], ['day', 'Something that happens'], ['goal', 'A goal'], ['later', 'No date yet']] as const;
 export const FIRMNESS: Record<(typeof FIRM)[number], string> = { deadline: 'It must be done by then', exam: 'It is an exam: I learn for it', task: 'It may wait a few days' };
-/** One thing the way the user would say it, so one fact of it can be changed. */
-export function asSaid(i: Item, tz: string): NewItem {
-  const at = i.at ? wall(new Date(i.at), tz) : null, day = at?.day ?? i.day, base = { title: i.title, scene: i.scene };
-  if (i.type === 'goal' || i.type === 'later') return { type: i.type, ...base };
-  if (i.type === 'work') return { type: 'work', kind: i.kind ?? 'deadline', ...base, day, minutes: i.minutes!, guessed: i.guessed, ...(at && { time: hhmm(at.minute) }) };
-  return i.type === 'event' ? { type: 'event', ...base, day } : { type: 'fixed', ...base, day, from: hhmm(at!.minute), to: hhmm(wall(new Date(i.end!), tz).minute), ...(i.weekdays && { weekdays: i.weekdays, ...(i.until && { until: i.until }), ...(i.every === 2 && { every: 2 as const }) }) };
-}
 
 /** Something new, something new that comes every week, or the thing that is corrected. */
 export type Slip = 'new' | 'weekly' | 'later' | Item;

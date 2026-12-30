@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\n  \"acts\": [\n    {\n      \"do\": \"more_time\",\n      \"thing\": null,\n      \"or\": null,\n      \"day\": \"tonight\",\n      \"until\": null,\n      \"from\": null,\n      \"to\": null,\n      \"amount\": \"1 hour\",\n      \"name\": null,\n      \"maybe\": false\n    }\n  ],\n  \"add\": [],\n  \"say\": null\n}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1640,
+  "completion_tokens": 152
+ }
+}

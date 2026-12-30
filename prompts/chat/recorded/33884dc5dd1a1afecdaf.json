@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\"acts\":[{\"do\":\"less_time\",\"thing\":null,\"or\":null,\"day\":null,\"until\":\"three days\",\"from\":null,\"to\":null,\"amount\":\"three days\",\"name\":null,\"maybe\":false}],\"add\":[],\"say\":null}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1640,
+  "completion_tokens": 147
+ }
+}

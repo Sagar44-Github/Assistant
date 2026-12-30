@@ -3,7 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 // What this phone knows and remembers. All of it works without a connection.
 
 // ---------- where we are ----------
-const PATHS = ['/today', '/today/full', '/why', '/week', '/settings', '/start', '/routine', '/morning', '/evening', '/calls', '/priorities', '/later', '/month', '/inbox', '/share'];
+const PATHS = ['/today', '/today/full', '/why', '/week', '/settings', '/start', '/routine', '/morning', '/evening', '/calls', '/priorities', '/later', '/month', '/inbox', '/share', '/chat'];
 const known = (p: string) => PATHS.includes(p) || /^\/(items|inbox)\/[\w-]{1,64}$/.test(p);
 const listen = (...events: string[]) => (f: () => void) => { for (const e of events) addEventListener(e, f); return () => { for (const e of events) removeEventListener(e, f); }; };
 const onMove = listen('popstate');
@@ -58,4 +58,4 @@ export async function install() {
 // ---------- who was here last and what the plan was, so the app opens without a connection ----------
 const last = (key: string) => ({ read: () => { try { return JSON.parse(stored(key) ?? 'null') as unknown; } catch { return null; } }, write: (v: unknown) => remember(key, v ? JSON.stringify(v) : null) });
 export const lastUser = last('me'), lastPlan = last('plan'), /** What was corrected in a timetable before it was kept */ fixes = last('fixes');
-export const forget = () => { lastUser.write(null); lastPlan.write(null); fixes.write(null); };
+export const forget = () => { lastUser.write(null); lastPlan.write(null); fixes.write(null); remember('unsent', null); };

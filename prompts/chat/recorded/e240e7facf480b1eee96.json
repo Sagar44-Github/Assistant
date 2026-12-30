@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\"acts\":[],\"add\":[{\"title\":\"gym\",\"kind\":\"weekly\",\"day_words\":\"every Tuesday\",\"day_guess\":null,\"from_words\":\"6\",\"to_words\":\"7 pm\",\"minutes\":null,\"minutes_said\":false,\"scene\":\"sport\",\"area\":\"Health\",\"parts\":[],\"quote\":\"gym every tuesday 6 to 7 pm\",\"unclear\":\"no\"}],\"say\":null}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1643,
+  "completion_tokens": 171
+ }
+}

@@ -12,6 +12,7 @@ export default defineConfig({
       manifest: {
         id: '/', name: 'assistant', short_name: 'assistant', description: 'Your days, planned backwards from the deadlines.', lang: 'en',
         start_url: '/today', scope: '/', display: 'standalone', background_color: '#07090d', theme_color: '#07090d', categories: ['productivity'],
+        shortcuts: [{ name: 'Today', url: '/today' }, { name: 'Chat', url: '/chat' }],
         share_target: { action: '/share', method: 'POST', enctype: 'multipart/form-data', params: { title: 'title', text: 'text', url: 'url', files: [{ name: 'files', accept: ['image/*', 'application/pdf', 'text/plain', '.pdf', '.txt', '.md', '.csv'] }] } },
         icons: [192, 512].flatMap((n) => (['any', 'maskable'] as const).map((purpose) => ({ src: `/icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose }))),
       },

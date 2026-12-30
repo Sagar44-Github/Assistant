@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\"acts\":[],\"add\":[{\"title\":\"job interview\",\"kind\":\"appointment\",\"day_words\":\"monday\",\"day_guess\":null,\"from_words\":\"9:30\",\"to_words\":\"10:15\",\"minutes\":45,\"minutes_said\":true,\"scene\":\"talk\",\"area\":null,\"parts\":[],\"quote\":\"job interview monday 9:30 to 10:15\",\"unclear\":\"no\"}],\"say\":null}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1645,
+  "completion_tokens": 245
+ }
+}

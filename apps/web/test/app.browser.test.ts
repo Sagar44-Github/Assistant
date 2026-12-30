@@ -1,10 +1,10 @@
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { loadConfig } from '@app/config';
-import { createChanges, createGoogle, createIdentity, createInbox, createNotifications } from '@app/core';
+import { createChanges, createChat, createGoogle, createIdentity, createInbox, createNotifications } from '@app/core';
 import { testDatabase } from '@app/testkit';
 import { startFakeGoogle } from '@app/testkit/google';
-import { type Browser, type BrowserContext, type Page, chromium } from 'playwright';
+import { type Browser, type BrowserContext, type Locator, type Page, chromium } from 'playwright';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { buildApp } from '../../server/src/http/app.ts';
 import { createTick } from '../../server/src/jobs/tick.ts';
@@ -14,6 +14,7 @@ const PORT = 41_000 + (process.pid % 9000), URL_ = `http://localhost:${PORT}`, n
 const seen: { text: string; images: number }[] = [], found = (more: object) => ({ title: '', kind: 'task', day_words: null, day_guess: null, from_words: null, to_words: null, minutes: 30, minutes_said: false, scene: 'desk', area: null, parts: [], quote: '', unclear: 'no', ...more });
 const reader = { on: true, complete: async ({ text, images = [] }: { text: string; images?: string[] }) => {
   seen.push({ text, images: images.length });
+  if (text.includes('<plan>')) return { ok: true, prompt: 'x', data: { say: null, add: [], acts: [{ do: 'away', thing: null, or: null, day: null, until: null, from: '8', to: null, amount: null, name: null, maybe: false }] } };
   if (text.includes('Timetable')) return { ok: true, prompt: 'x', data: { things: [['Maths', 'Mon and Wed', '9:00', '10:00'], ['Physics', 'Tue', '11:00', '12:30'], ['Art', 'Tue', '12:00', '1:00 pm']].map(([title, day_words, from_words, to_words]) => found({ title, kind: 'weekly', day_words, from_words, to_words, quote: title })) } };
   return { ok: true, prompt: 'x', data: images.length ? { text: 'Pay for the bus by Friday', clear: false } : { things: [found({ title: 'Bring the kite', day_words: 'tomorrow', quote: 'Bring the kite tomorrow' }), found({ title: 'Museum trip', kind: 'event', day_guess: new Date(Date.now() + 9 * 86_400_000).toISOString().slice(0, 10), quote: 'The museum trip is soon' }), found({ title: 'Pay for the bus', kind: 'deadline', day_words: 'Friday', quote: 'Pay for the bus by Friday' })] } };
 } } as unknown as Parameters<typeof createInbox>[0]['llm'];
@@ -25,7 +26,7 @@ beforeAll(async () => {
   const [t, google] = await Promise.all([testDatabase(), startFakeGoogle([{ email: 'me@example.com', name: 'Me' }, { email: 'stranger@example.com', name: 'Stranger' }])]);
   const config = loadConfig({ PUBLIC_URL: URL_, DATABASE_URL: t.appUrl, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 's', OIDC_ISSUER: google.issuer, ALLOWED_EMAILS: 'me@example.com', TICK_SECRET: 't'.repeat(40), DATA_KEY: Buffer.alloc(32, 7).toString('base64'), VAPID_PUBLIC_KEY: 'B'.repeat(87), VAPID_PRIVATE_KEY: 'x'.repeat(43) });
   const notifications = createNotifications({ db: t.db, now, dataKey: config.DATA_KEY, push: async () => 'sent' }), changes = createChanges({ db: t.db, now }), inbox = createInbox({ db: t.db, now, llm: reader, onError: (e) => { throw e; } }), tick = createTick({ db: t.db, changes, notifications, inbox, now, onError: () => {} });
-  const app = await buildApp({ config, db: t.db, changes, notifications, inbox, tick: () => {}, startedAt: now(), webRoot: fileURLToPath(new URL('../dist', import.meta.url)), logger: false, identity: createIdentity({ db: t.db, now, allowed: config.ALLOWED_EMAILS }), google: createGoogle({ issuer: google.issuer, clientId: 'id', clientSecret: 's', redirectUri: `${URL_}/v1/auth/google/callback` }) });
+  const app = await buildApp({ config, db: t.db, changes, notifications, inbox, chat: createChat({ db: t.db, changes, inbox, llm: reader, now }), tick: () => {}, startedAt: now(), webRoot: fileURLToPath(new URL('../dist', import.meta.url)), logger: false, identity: createIdentity({ db: t.db, now, allowed: config.ALLOWED_EMAILS }), google: createGoogle({ issuer: google.issuer, clientId: 'id', clientSecret: 's', redirectUri: `${URL_}/v1/auth/google/callback` }) });
   let phones = 0; // one address may only load 250 files a day, and every test here is a new phone
   app.server.on('connection', (s) => Object.defineProperty(s, 'remoteAddress', { value: `10.0.0.${++phones % 250}` }));
   await app.listen({ port: PORT, host: 'localhost' });
@@ -66,6 +67,8 @@ const morning = () => { const off = ((10 - new Date().getUTCHours() + 36) % 24) 
 const throwIn = async (page: Page) => { await page.getByRole('navigation').getByRole('button', { name: 'Throw in' }).click(); await page.getByRole('button', { name: 'Fill it in by hand' }).click(); };
 const more = async (page: Page, place: string) => { await page.getByRole('button', { name: 'More' }).click(); await page.getByRole('link', { name: place }).click(); };
 const line = (page: Page, text: string | RegExp) => page.getByRole('status').filter({ hasText: text }).waitFor();
+/** What other tests left can be in the way, a class at the same time for example. Then the app asks first, and the answer is yes. */
+const agree = async (page: Page, done: Locator) => { const yes = page.getByRole('button', { name: 'Yes, do it' }); await yes.or(done).first().waitFor(); if (await yes.isVisible()) await yes.click(); await done.waitFor(); };
 const worker = (c: BrowserContext, page: Page) => page.evaluate(async () => { await navigator.serviceWorker.ready; if (!navigator.serviceWorker.controller) await new Promise((r) => { navigator.serviceWorker.addEventListener('controllerchange', r); setTimeout(r, 3000); }); }).then(() => c);
 
 it('a stranger stays outside, the owner comes in, and signing out closes the door', async () => {
@@ -563,11 +566,45 @@ it('a timetable is checked as a week, corrected in it, and kept with one yes', a
   await page.getByRole('button', { name: /^Art, 2\sPM to 3\sPM/ }).waitFor();
   expect(await page.getByText('are at the same time').count()).toBe(0);
   await page.getByRole('button', { name: 'Yes, every week' }).click();
-  await page.getByRole('heading', { name: 'Nothing to look through' }).waitFor();
+  await agree(page, page.getByRole('heading', { name: /^(Nothing|1 letter) to look through$/ })); // the test before leaves one letter
   await page.goto(`${URL_}/routine`);
   await page.getByRole('button', { name: /^Classes and all that comes every week 3 things/ }).click();
   for (const name of [/^Maths Every Monday and Wednesday, 9\sAM/, /^Physics Every Tuesday, 11\sAM/, /^Art Every Tuesday, 2\sPM/]) await page.getByRole('dialog').getByRole('button', { name }).waitFor();
   expect(complaints).toEqual([]);
+  await context.close();
+});
+
+it('Chat: done, a plan that changes with one yes, taken back, and a sentence that did not arrive', async () => {
+  const { page, complaints, context } = await open({ timezoneId: morning() });
+  await signIn(page);
+  await throwIn(page);
+  await page.getByLabel('What is it called?').fill('Polish the trumpet');
+  await page.getByRole('button', { name: 'Put it in my plan' }).click();
+  await line(page, /^Polish the trumpet /);
+  await page.getByRole('link', { name: 'Chat' }).click();
+  const field = page.getByRole('textbox', { name: 'What is going on?' }), log = page.getByRole('log'), say = async (s: string) => { await field.fill(s); await field.press('Enter'); };
+  await healthy(page);
+  await say('done with the trumpet');
+  await log.getByText('Polish the trumpet is done.').waitFor();
+  await log.getByRole('button', { name: 'Undo' }).click();
+  await log.getByText(/^Taken back/).waitFor();
+  await say('Nah, I meet some people from 8');
+  await page.getByRole('button', { name: 'Yes, do it' }).click(); // away is always asked first
+  await log.getByRole('button', { name: 'Undo' }).waitFor();
+  expect((await page.evaluate(async () => (await fetch('/v1/plan')).json())).changes).toHaveLength(1);
+  await say('undo');
+  await log.getByRole('button', { name: 'Undo' }).waitFor({ state: 'detached' });
+  await context.setOffline(true);
+  await say('what is tomorrow');
+  await page.getByText('Not sent.').waitFor();
+  await context.setOffline(false);
+  await page.reload(); // it is still there after the app was closed
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await log.getByText(/^Tomorrow /).waitFor();
+  await field.fill('/');
+  await page.getByRole('button', { name: /^\/undo/ }).waitFor();
+  await healthy(page);
+  expect(complaints.filter((c) => !/ERR_INTERNET_DISCONNECTED/.test(c))).toEqual([]);
   await context.close();
 });
 
@@ -609,7 +646,7 @@ it('opens without a connection and says so', async () => {
   await page.getByText('Something that happens').click();
   await page.getByLabel('What is it called?').fill('A long walk');
   await page.getByRole('button', { name: 'Put it in my plan' }).click();
-  await line(page, 'A long walk is today.');
+  await agree(page, page.getByRole('status').filter({ hasText: 'A long walk is today.' }));
   await worker(context, page);
   await stopServer();
   await context.setOffline(true);

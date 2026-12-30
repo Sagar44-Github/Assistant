@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\n  \"acts\": [],\n  \"add\": [\n    {\n      \"title\": \"going fishing\",\n      \"kind\": \"event\",\n      \"day_words\": \"12th\",\n      \"day_guess\": null,\n      \"from_words\": null,\n      \"to_words\": null,\n      \"minutes\": null,\n      \"minutes_said\": false,\n      \"scene\": \"quiet\",\n      \"area\": null,\n      \"parts\": [],\n      \"quote\": \"going fishing on the 12th\",\n      \"unclear\": \"no\"\n    }\n  ],\n  \"say\": null\n}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1896,
+  "completion_tokens": 233
+ }
+}

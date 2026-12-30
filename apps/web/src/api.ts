@@ -1,4 +1,4 @@
-import { CallList, Changed, Device, Health, KeptLetter, Letter, Me, type NewDevice, type NewLetter, type Op, Plan, Proposal, Problem, TestReminder } from '@app/domain';
+import { CallList, Changed, Device, Health, KeptLetter, Letter, Line, Me, type NewDevice, type NewLetter, type NewLine, type Op, Plan, Proposal, Problem, TestReminder } from '@app/domain';
 import { z } from 'zod';
 
 /** `code` is one of the codes in @app/domain, or OFFLINE when nobody answered. */
@@ -28,6 +28,8 @@ export const api = {
   dry: async (ops: Op[]) => Proposal.parse(await call('POST', '/changesets', { ops, dry: true }, { 'idempotency-key': crypto.randomUUID() })),
   undo: async (id: string) => Changed.parse(await call('POST', '/undo', { id })),
   /** Everything that lies on the table. `wait`: the answer comes when something was read. */
+  talk: async () => z.array(Line).parse(await call('GET', '/chat')),
+  say: async (l: NewLine) => z.array(Line).parse(await call('POST', '/chat', l, undefined, 90_000)),
   inbox: async (wait: boolean) => z.array(Letter).parse(await call('GET', `/inbox${wait ? '?wait=1' : ''}`)),
   keptLetters: async () => z.array(KeptLetter).parse(await call('GET', '/inbox/kept')),
   letter: async (id: string) => z.object({ text: z.string() }).parse(await call('GET', `/inbox/${id}`)),

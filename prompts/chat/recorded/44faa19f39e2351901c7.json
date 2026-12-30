@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\"acts\":[{\"do\":\"change\",\"thing\":7,\"or\":null,\"day\":null,\"until\":null,\"from\":\"3\",\"to\":\"4\",\"amount\":null,\"name\":null,\"maybe\":false}],\"add\":[],\"say\":null}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1643,
+  "completion_tokens": 204
+ }
+}

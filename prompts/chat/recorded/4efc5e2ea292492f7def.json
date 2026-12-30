@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\"acts\":[{\"do\":\"less_time\",\"thing\":null,\"or\":null,\"day\":\"tomorrow\",\"until\":null,\"from\":null,\"to\":null,\"amount\":null,\"name\":null,\"maybe\":true}],\"add\":[{\"title\":\"family visit\",\"kind\":\"event\",\"day_words\":\"tomorrow\",\"day_guess\":null,\"from_words\":null,\"to_words\":null,\"minutes\":null,\"minutes_said\":false,\"scene\":\"quiet\",\"area\":\"Family\",\"parts\":[],\"quote\":\"family visit\",\"unclear\":\"no\"}],\"say\":null}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1642,
+  "completion_tokens": 314
+ }
+}

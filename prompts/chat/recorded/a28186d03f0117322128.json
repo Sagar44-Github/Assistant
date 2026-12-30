@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\"acts\":[],\"add\":[{\"title\":\"going fishing on the 12th\",\"kind\":\"event\",\"day_words\":\"12th\",\"day_guess\":\"2026-01-12\",\"from_words\":null,\"to_words\":null,\"minutes\":null,\"minutes_said\":false,\"scene\":\"quiet\",\"area\":\"Hobbies\",\"parts\":[],\"quote\":\"going fishing on the 12th\",\"unclear\":\"no\"}],\"say\":null}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1640,
+  "completion_tokens": 179
+ }
+}

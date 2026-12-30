@@ -81,7 +81,7 @@ export function Picks<T extends string>({ name, list, chosen, onChoose }: { name
 
 export type Hole = { x: number; y: number; w: number; h: number };
 /** Words above, the free place for the picture, and below what you can do. `words`: a page without a picture. `scene`: the picture gets more than the list. */
-export function Page({ head, inside, below, children, look = '', onHole }: { head: ReactNode; /** Words that belong into the picture */ inside?: ReactNode; /** Right under the picture */ below?: ReactNode; children?: ReactNode; /** 'board': the words scroll together with the picture behind them */ look?: 'bare' | 'words' | 'scene' | 'board' | ''; onHole?(hole: Hole): void }) {
+export function Page({ head, inside, below, children, look = '', onHole }: { head: ReactNode; /** Words that belong into the picture */ inside?: ReactNode; /** Right under the picture */ below?: ReactNode; children?: ReactNode; /** 'board': the words scroll together with the picture behind them */ look?: 'bare' | 'words' | 'scene' | 'board' | 'talk' | ''; onHole?(hole: Hole): void }) {
   const hole = useRef<HTMLDivElement>(null), foot = useRef<HTMLDivElement>(null), tell = useRef(onHole);
   useEffect(() => { tell.current = onHole; });
   useEffect(() => {

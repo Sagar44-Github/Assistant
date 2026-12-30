@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { loadConfig } from '@app/config';
-import { type Changes, createChanges, createGoogle, createIdentity, createInbox, createNotifications } from '@app/core';
+import { type Changes, createChanges, createChat, createGoogle, createIdentity, createInbox, createNotifications } from '@app/core';
 import { addDays, Changed, Device, Plan, TestReminder } from '@app/domain';
 import { randomUUID } from 'node:crypto';
 import { createLlm } from '@app/llm';
@@ -32,10 +32,10 @@ beforeAll(async () => {
   writeFileSync(join(webRoot, 'assets', 'a-123.js'), 'let a');
   const { now } = clock, notifications = createNotifications({ db: t.db, now, dataKey: config.DATA_KEY, push: async (to, message, { ttlS }) => { pushed.push({ to, message, ttlS }); return typeof answer === 'function' ? answer(to) : answer; } });
   changes = createChanges({ db: t.db, now });
-  const inbox = createInbox({ db: t.db, now, onError: () => problemsOfJobs.push('letter'), llm: createLlm({ key: undefined, url: '', models: { main: '', light: '', vision: '' } }) }); // no key: a letter is only kept
+  const llm = createLlm({ key: undefined, url: '', models: { main: '', light: '', vision: '' } }), inbox = createInbox({ db: t.db, now, onError: () => problemsOfJobs.push('letter'), llm }); // no key: a letter is only kept
   tick = createTick({ db: t.db, changes, notifications, inbox, now, onError: (job) => problemsOfJobs.push(job) });
   app = await buildApp({
-    config, db: t.db, changes, notifications, inbox, tick: () => void tick.minute(), startedAt: now(), webRoot,
+    config, db: t.db, changes, notifications, inbox, chat: createChat({ db: t.db, changes, inbox, llm, now }), tick: () => void tick.minute(), startedAt: now(), webRoot,
     identity: createIdentity({ db: t.db, now, allowed: config.ALLOWED_EMAILS }), google: createGoogle({ issuer: google.issuer, clientId: 'id', clientSecret: 'secret', redirectUri: `${URL_}/v1/auth/google/callback` }),
     logger: { level: 'info', stream: new Writable({ write(chunk, _e, done) { log.push(String(chunk)); done(); } }) } as object,
   });
@@ -287,6 +287,17 @@ describe('the timer', () => {
     expect((await t.owner.query("select 1 from notifications where kind = 'old'")).rowCount).toBe(0);
   });
   it('no job failed in all of this', () => expect(problemsOfJobs).toEqual([]));
+});
+
+it('the talk: a sentence is answered once, only its owner can read it, and it is never logged', async () => {
+  const a = await signIn('me@example.com'), id = randomUUID(), say = (payload: object) => a.call({ method: 'POST', url: '/v1/chat', payload });
+  const first = await say({ id, text: 'my secret surprise is done' }), again = await say({ id, text: 'my secret surprise is done' });
+  expect(first.statusCode, first.body).toBe(200);
+  expect(again.json()).toEqual(first.json());
+  expect((await a.call({ url: '/v1/chat' })).json()).toEqual(first.json());
+  expect((await app.inject('/v1/chat')).statusCode).toBe(401);
+  expect((await say({ id: randomUUID(), text: '' })).statusCode).toBe(422);
+  expect(log.join('')).not.toContain('secret surprise');
 });
 
 it('the log holds no address, no name, no code from the sign-in and no key', () => {

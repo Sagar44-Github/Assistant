@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\n  \"acts\": [],\n  \"add\": [\n    {\n      \"title\": \"chemistry test\",\n      \"kind\": \"exam\",\n      \"day_words\": \"14 jan\",\n      \"day_guess\": null,\n      \"from_words\": null,\n      \"to_words\": null,\n      \"minutes\": 120,\n      \"minutes_said\": false,\n      \"scene\": \"quiet\",\n      \"area\": \"Studies\",\n      \"parts\": [\"chapters 3 to 5\"],\n      \"quote\": \"chemistry test on 14 jan chapters 3 to 5\",\n      \"unclear\": \"no\"\n    }\n  ],\n  \"say\": null\n}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1902,
+  "completion_tokens": 286
+ }
+}

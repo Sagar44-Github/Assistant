@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\"acts\":[],\"add\":[{\"title\":\"essay für geschichte bis 10 januar, 2 stunden\",\"kind\":\"task\",\"day_words\":\"10 januar\",\"day_guess\":null,\"from_words\":null,\"to_words\":null,\"minutes\":120,\"minutes_said\":true,\"scene\":\"write\",\"area\":\"Studies\",\"parts\":[],\"quote\":\"essay für geschichte bis 10 januar, 2 stunden\",\"unclear\":\"no\"}],\"say\":null}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1646,
+  "completion_tokens": 130
+ }
+}
