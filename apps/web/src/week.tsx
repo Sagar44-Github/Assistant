@@ -7,7 +7,9 @@ import { DayList, type Hand, isOn, monthOf, useDays, weekday } from './days.tsx'
 import { go } from './device.ts';
 import { type Common, Offline } from './pages.tsx';
 
-const SHORT = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'], WEEK = [0, 1, 2, 3, 4, 5, 6];
+export const SHORT = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'], WEEK = [0, 1, 2, 3, 4, 5, 6];
+/** Seven days of a plan as seven buildings */
+export const streetOf = (plan: Plan, from: string, sel: number): Visit => ({ at: 'week', from, sel, days: WEEK.map((k) => { const d = addDays(from, k); return { cap: plan.caps[daysBetween(plan.day, d)] ?? 0, event: plan.items.some((i) => isOn(i, d)), tasks: plan.entries.filter((e) => e.day === d && e.kind !== 'goal' && !e.done).map((e) => ({ id: e.id, min: e.minutes, scene: plan.items.find((i) => i.id === e.itemId)!.scene })) }; }) });
 type Props = Common & { plan: Plan; tz: string; send: Send; onOpen(id: string): void; /** What is seen on the street */ onVisit(v: Visit | null): void; /** The days lie under their buildings */ rowRef: Ref<HTMLDivElement>; /** A building was touched */ tapRef: RefObject<((k: number) => void) | null> };
 
 /** Seven days as seven buildings. A task goes to another one by its handle, or with Move and a tap on the day. */
@@ -17,10 +19,7 @@ export function Week({ plan, tz, send, onOpen, onVisit, onHole, rowRef, tapRef, 
   const days = WEEK.map((k) => k + first), worst = days.filter((k) => load(k) > limit(k)).sort((a, b) => load(b) - limit(b) - load(a) + limit(a))[0], share = (k: number) => load(k) / Math.max(1, limit(k)), fullest = days.reduce((a, b) => (share(b) > share(a) ? b : a)), none = plan.overflow.reduce((s, o) => s + o.minutes, 0);
   const shown = (drag?.over ?? null) !== null ? drag!.over! + first : to ?? sel;
 
-  const visit = useMemo<Visit>(() => ({
-    at: 'week', from: addDays(today, first), sel: Math.min(6, Math.max(0, shown - first)),
-    days: WEEK.map((k) => { const d = addDays(today, k + first); return { cap: plan.caps[k + first] ?? 0, event: plan.items.some((i) => isOn(i, d)), tasks: plan.entries.filter((e) => e.day === d && e.kind !== 'goal' && !e.done).map((e) => ({ id: e.id, min: e.minutes, scene: item.get(e.itemId)!.scene })) }; }),
-  }), [plan, item, today, first, shown]);
+  const visit = useMemo(() => streetOf(plan, addDays(today, first), Math.min(6, Math.max(0, shown - first))), [plan, today, first, shown]);
   useEffect(() => { onVisit(visit); }, [visit, onVisit]);
   useEffect(() => () => onVisit(null), [onVisit]);
   const touch = (k: number) => { if (moving) { if (day(k) !== moving.day) aim(day(k)); } else if (k === sel && !k) go('/today'); else select(k); };

@@ -216,7 +216,7 @@ export const endOfPart = (e: Entry, p: Plan) => e.by ?? (p.times === false ? '9'
 export const Changed = z.object({ id: z.uuid(), summary: z.string(), plan: Plan });
 export type Changed = z.infer<typeof Changed>;
 /** Too big to happen without a yes. Nothing was changed yet. */
-export const Proposal = z.object({ ask: z.string(), seq: z.int(), /** Minutes that would still find no room */ left: z.int() });
+export const Proposal = z.object({ ask: z.string(), seq: z.int(), /** Minutes that would still find no room */ left: z.int(), /** Only when it was tried: the plan as it would be (TRY-1) */ plan: Plan.optional() });
 export type Proposal = z.infer<typeof Proposal>;
 
 // ---------- the planner's reasons, in words ----------

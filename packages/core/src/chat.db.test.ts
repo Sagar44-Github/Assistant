@@ -140,3 +140,10 @@ it('too full: it says how much, tries the ways out, and does not say it again af
   expect(card.text).toBeTruthy();
   expect((await t.db.asUser(u.id, (tx) => tx.select().from(items))).length).toBe(4);
 });
+
+it('"What if" only tries it, and does it after a yes (TRY-1)', async () => {
+  const u = await person(), before = shape(await u.plan()), l = await u.say('What if I am away from Wednesday to Thursday?');
+  expect(l.text).toMatch(/^It would be like this: /); expect(l.text).toContain('Nothing has changed yet.'); expect(l.change).toBeNull(); expect(shape(await u.plan())).toEqual(before);
+  await u.tap(l, 'Yes, do it'); expect((await u.plan()).changes.map((c) => c.change)).toMatchObject([{ kind: 'less', from: '2026-12-30', to: '2026-12-31', percent: 0 }]);
+  expect(u.asked).toHaveLength(0);
+});

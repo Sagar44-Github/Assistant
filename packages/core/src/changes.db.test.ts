@@ -1,7 +1,7 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { and, devices, eq, notifications, planEntries, users } from '@app/db';
 import type { Changed, NewItem, Op, Plan, Proposal } from '@app/domain';
-import { addDays, askNow, missedWords, reviewWords, whyNotToday } from '@app/domain';
+import { addDays, askNow, compare, missedWords, reviewWords, whyNotToday } from '@app/domain';
 import { fakeClock, testDatabase } from '@app/testkit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createChanges, createHistory, createNotifications } from './index.ts';
@@ -511,6 +511,11 @@ describe('when life changes', () => {
     const w = (await u.send({ op: 'item.wait', id: id('Write'), waiting: { for: 'R', ask: '2026-12-30' } })).plan; expect(w.entries).toEqual([]); expect(w.notToday.map((x) => whyNotToday(x, w))).toEqual(['Write comes first.', 'Write comes first.']);
     // it is done: nothing holds the others any more
     await u.send({ op: 'item.wait', id: id('Write'), waiting: null }); const d = (await u.send({ op: 'item.progress', id: id('Write'), percent: 100 })).plan; expect(d.items.find((i) => i.title === 'Print')!.after).toEqual([]); expect(d.entries.some((e) => e.itemId === id('Print') && !e.done)).toBe(true);
+  });
+  it('tries it first (TRY-1): the plan as it would be, and nothing is changed', async () => {
+    const u = await person(); await u.add(work('Essay', '2027-01-04', 600)); const before = await u.all(), r = await u.changes.apply(u.id, crypto.randomUUID(), [{ op: 'day.change', change: { kind: 'less', from: '2026-12-30', to: '2026-12-31', percent: 0, ease: 0 } }], undefined, true);
+    if (!('ask' in r)) throw new Error('it was done'); expect(await u.all()).toEqual(before);
+    const { moved, short } = compare(before.plan, r.plan!); expect(r.plan!.entries.some((e) => ['2026-12-30', '2026-12-31'].includes(e.day))).toBe(false); expect(moved.map((m) => m.title)).toEqual(['Essay']); expect(short).toEqual([]);
   });
   it('any change and its undo give back exactly the same plan, in a random life', async () => {
     const u = await person(); await u.add(work('First', '2027-01-20', 120)); let seed = 11;

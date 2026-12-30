@@ -16,6 +16,7 @@ const EXAMPLES = ['Done with …', 'Half of …', 'What’s tomorrow?', 'Going o
 const DOWN = { off: 'The AI is not set up yet, so I only understand simple sentences.', full: 'The free AI limit is used up for now. Simple sentences still work.', down: 'The AI does not answer right now. Simple sentences still work.', unclear: 'I did not understand that. Say it in other words, or simpler.' };
 /** Written by somebody else and only passed on. Then it needs a yes, however small it is. */
 const PASSED_ON = /^\s*(?:dear\b|from:|subject:|fwd?:|hi (?:all|everyone|class)|hello (?:all|everyone|students|class))|<from_outside>/im;
+const WHAT_IF = /^\s*(?:what (?:if|happens (?:if|when)|would happen if)|try (?:it )?(?:first|out)?:)\s+/i;
 type Reply = { text: string; rows: string[]; picks: Choice[]; change?: string; items: string[]; did?: unknown; by?: string };
 type Row = typeof messages.$inferSelect;
 const leave: Choice = { label: 'Leave it', is: 'no', act: { do: 'say', words: 'Fine, everything stays as it is.' } };
@@ -68,7 +69,7 @@ export function createChat({ db, changes, inbox, llm, now }: { db: Db; changes: 
   const about = (ops: Op[], p: Plan) => [...new Set(ops.flatMap((o) => (o.op === 'item.progress' || o.op === 'item.update' || o.op === 'item.archive' ? [o.id] : o.op === 'entry.done' || o.op === 'entry.move' ? p.entries.filter((e) => e.id === o.id).map((e) => e.itemId) : o.op === 'day.change' ? p.entries.filter((e) => !e.done && e.day === ('from' in o.change && o.change.kind === 'less' ? o.change.from : 'day' in o.change ? o.change.day : '')).map((e) => e.itemId) : [])))].slice(0, 20);
 
   /** Does what was understood. First what changes something, all of it as one change set, so one undo takes it back. Then the questions, about the plan as it is now. */
-  async function perform(userId: string, key: string, acts: Act[], p: Plan, tz: string, { careful = false, notes = [] as string[] } = {}): Promise<Reply> {
+  async function perform(userId: string, key: string, acts: Act[], p: Plan, tz: string, { careful = false, trying = false, notes = [] as string[] } = {}): Promise<Reply> {
     const said: string[] = [], out: Reply = { text: '', rows: [], picks: [], items: [], did: bare(acts) }, ops: Op[] = [], extra: string[] = [];
     let yes: number | undefined, plan = p, more: Choice[] = [];
     const offer = (l: Choice[]) => { if (!out.picks.length) out.picks = l; };
@@ -80,9 +81,9 @@ export function createChat({ db, changes, inbox, llm, now }: { db: Db; changes: 
     if (acts.length > 1) yes = undefined; // a yes counts only for what was seen
     if (ops.length) {
       out.items.push(...about(ops, p));
-      const r = await changes.apply(userId, key, ops, yes, yes === undefined && (careful || ops.length > MANY)).catch((e: unknown) => { if (e instanceof AppError) return e; throw e; });
+      const r = await changes.apply(userId, key, ops, yes, yes === undefined && (careful || trying || ops.length > MANY)).catch((e: unknown) => { if (e instanceof AppError) return e; throw e; });
       if (r instanceof AppError) said.push(r.detail ?? 'That did not work. Nothing was changed.');
-      else if ('ask' in r) { said.unshift(`${r.ask}${r.left > p.overflow.reduce((s, o) => s + o.minutes, 0) ? ` ${mins(r.left)} would find no room.` : ''} Is that all right?`); out.picks = [{ label: 'Yes, do it', is: 'yes', act: { do: 'ops', ops, yes: r.seq, ...(extra.length && { and: extra.join(' ') }) } }, leave]; }
+      else if ('ask' in r) { said.unshift(`${trying ? 'It would be like this: ' : ''}${r.ask}${r.left > p.overflow.reduce((s, o) => s + o.minutes, 0) ? ` ${mins(r.left)} would find no room.` : ''} ${trying ? 'Nothing has changed yet. Shall I do it?' : 'Is that all right?'}`); out.picks = [{ label: 'Yes, do it', is: 'yes', act: { do: 'ops', ops, yes: r.seq, ...(extra.length && { and: extra.join(' ') }) } }, leave]; }
       else {
         const done = r as Changed; plan = done.plan; out.change = done.id;
         said.unshift(done.summary, ...notes, ...extra);
@@ -147,13 +148,15 @@ export function createChat({ db, changes, inbox, llm, now }: { db: Db; changes: 
     if (first[0]?.do === 'say') first.pop(); // "Nah, actually ...": what comes after it is the answer
     if (text.length > LONG || text.split('\n').filter((x) => x.trim()).length > NEAR) return perform(userId, m.id, [...first, { do: 'letter', text }], p, tz);
 
+    // "What if I am away on Friday?": the same sentence, but only tried (TRY-1)
+    const trying = WHAT_IF.test(text); if (trying) text = text.replace(WHAT_IF, '');
     const passed = PASSED_ON.test(text), act = passed ? null : understand(text, p, near.findLast((r) => r.who === 'app' && r.data.items?.length === 1)?.data.items![0]);
-    if (act) return perform(userId, m.id, [...first, act], p, tz);
+    if (act) return perform(userId, m.id, [...first, act], p, tz, { trying });
     const words = near.map((r) => ({ who: r.who, text: r.text })), ask = around(p, tz, now(), words, text, await notesFor(db, userId, `${words.filter((w) => w.who === 'me').map((w) => w.text).join('\n')}\n${text}`)), r = await llm.complete({ prompt: promptOf('chat'), text: ask.text, schema: Meant, book: createBook(db, userId) });
     if (!r.ok) { const f = first.length ? await perform(userId, m.id, first, p, tz) : null; return { text: [f?.text, DOWN[r.why]].filter(Boolean).join(' '), rows: [...(f?.rows ?? []), ...EXAMPLES], picks: f?.picks.length ? f.picks : r.why === 'full' || r.why === 'down' ? [{ label: 'Read it later', act: { do: 'letter', text } }] : [], items: f?.items ?? [], ...(f?.change && { change: f.change }) }; }
     const { acts, notes, say } = actsOf(r.data, ask.list, p, tz, text, words.filter((w) => w.who === 'me').map((w) => w.text).join('\n'));
     if (!first.length && !acts.length) return { ...(say ? { text: say, rows: [] } : { text: DOWN.unclear, rows: EXAMPLES }), picks: [], items: [], by: r.prompt };
-    return { ...await perform(userId, m.id, [...first, ...acts], p, tz, { careful: passed, notes }), by: r.prompt };
+    return { ...await perform(userId, m.id, [...first, ...acts], p, tz, { careful: passed, trying, notes }), by: r.prompt };
   }
 
   return {

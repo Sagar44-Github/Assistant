@@ -142,6 +142,13 @@ export function understand(text: string, plan: Plan, topic?: string): Act | null
   m = /^(?:i'm |i am )?(?:going out|away|going to a party|out)(?: with (?:some )?(?:friends|family))?(?: tonight| this evening| today)?(?: (?:from|at) ([\d:.]+ ?(?:[ap]\.?m\.?)?))?(?: (?:to|until|till) ([\d:.]+ ?(?:[ap]\.?m\.?)?))?(?: tonight| this evening| today)?$/.exec(s);
   if (m && /going|out|tonight/.test(s)) return away(plan, plan.day, m[1] ? evening(m[1], true, m[2]) : null, m[2] ? evening(m[2], true) : null);
 
+  // "I am gone from Friday to Sunday", "away for the weekend"
+  m = /^(?:i'm |i am |i'll be |i )?(?:go(?:ing)? away|away|gone|off|on (?:holiday|vacation))(?: for| on| over| from)?(?: the| this)? (.+?)(?: (?:to|until|till) (.+))?$/.exec(s);
+  if (m) {
+    const at = (w: string) => { const d = DAY.test(w) ? whenOf(w, plan.day) : null; return d && !d.or && d.day >= plan.day ? d.day : null; }, weekend = m[1] === 'weekend' && !m[2] ? addDays(plan.day, (6 - new Date(plan.day).getUTCDay() + 7) % 7) : null, from = weekend ?? at(m[1]!), to = weekend ? addDays(weekend, 1) : m[2] ? at(m[2]) : from;
+    if (from && to && to >= from) return less(from, to, 0);
+  }
+
   m = /^(?:how (?:is|are|far (?:is|are|am i (?:with|in|on)))|how's|(?:what is |what's )?(?:the )?(?:status|state) of|where (?:do i stand|am i) (?:with|in|on)) (?:my |the )?(.+?)(?: project| folder)?(?: going| doing| coming along| standing)?$/.exec(s);
   const project = m && !DAY.test(m[1]!) && belongs(m[1]!, plan.folders);
   if (project) return { do: 'folder', id: project.id };

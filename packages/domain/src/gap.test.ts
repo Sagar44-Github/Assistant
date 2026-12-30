@@ -6,6 +6,10 @@ import { understand } from './talk.ts';
 const today = '2026-12-29', item = (id: string, more: object = {}) => ({ id, title: id, type: 'work', kind: 'task', left: 60, minutes: 60, day: '2027-01-05', at: null, after: [], waiting: null, ...more }), part = (itemId: string, minutes: number, day = today, more: object = {}) => ({ id: `e-${itemId}`, itemId, day, minutes, kind: 'work', part: 1, parts: 1, by: null, done: false, pinned: false, ...more });
 const plan = { day: today, items: [item('Mail'), item('Essay'), item('Call'), item('Exam', { kind: 'exam' }), item('Print', { after: ['x'] }), item('Run', { type: 'goal' }), item('Class', { type: 'fixed', at: '2026-12-29T10:32:00.000Z' })], entries: [part('Essay', 90, today, { by: '2026-12-29T12:00:00.000Z' }), part('Mail', 15, today, { by: '2026-12-29T20:00:00.000Z' }), part('Call', 20, '2026-12-30'), part('Exam', 20, '2026-12-30'), part('Print', 10), part('Run', 20, today, { kind: 'goal' })], folders: [], areas: [], missed: [], overflow: [] } as unknown as Plan;
 
+describe('gone for some days, said in one line', () => {
+  const days = (t: string) => { const a = understand(t, plan), o = a?.do === 'ops' ? a.ops[0] : null; return o?.op === 'day.change' && o.change.kind === 'less' ? [o.change.from, o.change.to, o.change.percent] : null; }; // it is Tuesday
+  it('knows the weekend and one or two days', () => { expect(days("I'm away for the weekend")).toEqual(['2027-01-02', '2027-01-03', 0]); expect(days('I am gone from Friday to Sunday')).toEqual(['2027-01-01', '2027-01-03', 0]); expect(days('I go away on Thursday')).toEqual(['2026-12-31', '2026-12-31', 0]); expect(days('I am away from home')).toBeNull(); });
+});
 describe('what fits into a gap (FOC-2)', () => {
   it('first what is whole, then a piece of something long, then from another day, then a goal', () => {
     expect(fits(plan, 20).map((f) => [f.item.title, f.how, f.minutes])).toEqual([['Mail', 'whole', 15], ['Essay', 'bit', 20], ['Call', 'early', 20], ['Run', 'goal', 20]]);

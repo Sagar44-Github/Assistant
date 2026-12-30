@@ -2,12 +2,13 @@ import { addDays, changeWords, clock, type DayChange, mins, type Plan, USUAL, us
 import { Button, Field, Picks, Row, Sheet } from '@app/ui';
 import { type FormEvent, useState } from 'react';
 import type { Send } from './changes.ts';
+import { go as page } from './device.ts';
 import { Choose, said } from './pages.tsx';
 
 // Life changed: less time, away, or a longer day. The app plans around it and never asks why.
 const KINDS = [['less', 'Less time'], ['away', 'Away for some hours'], ['longer', 'A longer day']] as const;
-type Quick = 'sick' | 'out' | 'less' | 'more' | 'other' | 'new';
-const QUICK: [Quick, string, string][] = [['sick', 'I am unwell today', 'Only what cannot wait stays'], ['out', 'I am going out', 'You say from when, the evening stays free'], ['less', 'I have less time today', 'I move what can wait'], ['more', 'I have more time today', 'The day gets 30 minutes longer'], ['new', 'Something new came in', 'You throw it in, I find the place'], ['other', 'Another day, or several', 'You tell me exactly']];
+type Quick = 'try' | 'sick' | 'out' | 'less' | 'more' | 'other' | 'new';
+const QUICK: [Quick, string, string][] = [['sick', 'I am unwell today', 'Only what cannot wait stays'], ['out', 'I am going out', 'You say from when, the evening stays free'], ['less', 'I have less time today', 'I move what can wait'], ['more', 'I have more time today', 'The day gets 30 minutes longer'], ['new', 'Something new came in', 'You throw it in, I find the place'], ['other', 'Another day, or several', 'You tell me exactly'], ['try', 'Try it first', 'You see what would move, and nothing changes']];
 type Props = { plan: Plan; send: Send; onThrow(): void; onClose(): void };
 export const Life = ({ open, ...rest }: Props & { open: boolean }) => <Sheet title="Something changed?" open={open} onClose={rest.onClose}><Slip {...rest} /></Sheet>;
 
@@ -27,7 +28,7 @@ function Slip({ plan, send, onThrow, onClose }: Props) {
   if (!step) return (
     <>
       {plan.changes.length > 0 && <ul className="list">{plan.changes.map((c) => <Row key={c.id} name={changeWords(c.change, today)} note="Tap to take it back" tone="lamp" disabled={busy} onOpen={() => void go({ op: 'day.back', id: c.id })} />)}</ul>}
-      <Choose list={QUICK} onChoose={(q) => (q === 'sick' ? less(0) : q === 'more' ? change({ kind: 'longer', day: today, minutes: 30 }) : q === 'new' ? onThrow() : show(q))} />
+      <Choose list={QUICK} onChoose={(q) => (q === 'sick' ? less(0) : q === 'more' ? change({ kind: 'longer', day: today, minutes: 30 }) : q === 'new' ? onThrow() : q === 'try' ? (onClose(), page('/try')) : show(q))} />
       {problem}{leave}
     </>
   );
