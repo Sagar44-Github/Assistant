@@ -16,7 +16,7 @@ Claude: read this at the start of a session and update it after every finished s
 
 6. **The reading engine** (slices 6.15 to 6.24) is built. It needs: a try on the real phone, 5 to 10 photos of real handwriting in `.cache/samples` (never in git), and valid AI keys. Then Claude measures handwriting with the photo model (`prompts/lines/v1`) and marks the finds inside the text for the AI (a new prompt version).
 
-**Phase 10 has begun** (30 December 2026, wish of the user). 10.0 WhatsApp is built and needs the user's Meta account: `docs/08-free-setup.md`, section 7. 10.1 is built. 10.2 to 10.14 and 10.21 are built, on this computer only (8 commits not pushed). **Next slice: 10.15,** then in the order of the numbers.
+**Phase 10 has begun** (30 December 2026, wish of the user). 10.0 WhatsApp is built and needs the user's Meta account: `docs/08-free-setup.md`, section 7. 10.1 is built. 10.2 to 10.19 and 10.21 are built, on this computer only (14 commits not pushed). **Next slice: 10.20,** the last one. Then: a production build, the browser tests once, push.
 
 **Phase 9, real use, goes on** beside it. 9.1 is built. For 9.2 and 9.3 the user copies the notes from Settings, "What was wrong", into the chat. A plan note holds the whole planner input, so `plan(data.input)` makes the same day again: that becomes the fixture. A chat note becomes a sentence in `prompts/chat/cases.json`, with made-up names.
 
@@ -32,6 +32,15 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 - Name of the app
 
 ## Log
+
+### Slices 10.15 to 10.19 (31 December 2026)
+
+- **10.15** `fits` in `packages/domain/src/gap.ts`: what fits into the time there is right now. **10.16** page `/try`: the real change is made and taken back in one transaction (`dry`), the page compares both plans.
+- **10.17** Planner rule 3.18: hard work is finished inside the fresh hours. It changes only the time inside a day, never the day. The app guesses what is hard until the user says it.
+- **10.18** `remember` in `packages/domain/src/review.ts`: a folder with everything done, or one thing of three hours or more, is a plant (page `/finished`, and in front of the house on Today).
+- **10.19** Weather: 03, section 15.5, D53. Needs the city in Settings, "Weather outside". Without it everything looks as before.
+- Fixed on the way: between midnight and 4 AM the building had morning light already. When you change the light of the building, write into `goal`, never make a new one, the weather is in there too.
+- Looked at on this computer at phone size, with made-up plants and weather. Not proved: the real phone (speed with 2,400 snowflakes), a real rainy evening, the browser tests since 10.7.
 
 ### Slice 10.14, first this, then that (31 December 2026)
 

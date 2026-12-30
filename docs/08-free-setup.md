@@ -18,6 +18,7 @@ The app must cost nothing (D21). This file says which free services it uses, the
 | Code, checks, daily backup | GitHub: the code is public in `Sagar44-Github/Assistant`, backup and deploy are in the private `assistant-private` (D43). GitHub Actions | Checks in the public one cost nothing. The private one has 2,000 minutes a month (**verify**) | |
 | Landing page | GitHub Pages, from the public `Assistant` | Free for public code. Limits: 1 GB for the page, about 100 GB of visits a month (one visit is up to 15 MB) | [limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) |
 | Forwarding from WhatsApp | Meta's WhatsApp Cloud API, test number | Receiving is free, no card. We send nothing. | [prices](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing) |
+| Weather outside the window | Open-Meteo | Free for private use without ads or subscriptions, under 10,000 calls a day, no key, no account. We ask once an hour at most. It has to be named in the app. | [terms](https://open-meteo.com/en/terms) |
 | Error reports | Sentry, developer plan | Enough for one user (**verify**) | |
 
 **Never add a payment card** to Render or Supabase. Without a card, a used-up limit pauses the app. With a card, it creates a bill.

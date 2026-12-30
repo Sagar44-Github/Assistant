@@ -106,7 +106,7 @@ Each item has a priority from its category and context. The app proposes a ranki
 | FIX-1 | The user uploads a class timetable once and it repeats weekly. | V1 |
 | FIX-2 | Other fixed-time items (exams, meetings, appointments) are stored as fixed. | V1 |
 | FIX-3 | Flexible tasks are always planned around fixed items. | V1 |
-| FIX-4 | Read-only import of Google Calendar events as fixed items. | V1.5 |
+| FIX-4 | Read-only import of Google Calendar events as fixed items, through the secret address of the calendar. | V1.5 |
 | FIX-5 | Two-way Google Calendar sync. | LATER |
 
 ### 7.4 Planner
@@ -125,7 +125,9 @@ The planning engine is deterministic code. The AI model reads input and explains
 | PLN-8 | Long-term goals are scheduled as low-priority daily reminders. | V1 |
 | PLN-9 | The plan uses stored estimate corrections to be more accurate over time. | V1.5 |
 | PLN-10 | The plan keeps an order the user gave: first this, then that. | V1.5 |
+| PLN-11 | Hard work goes into the hours when the head is fresh, as much as fits. The user says when that is. | V1.5 |
 | PLN-12 | Study for an exam is spread over several sessions with days between them, and the last one is right before the exam. | V1.5 |
+| RPT-1 | A task can come again: every so many days, weeks, months or years. When one is done, the next plans itself. | V1.5 |
 
 ### 7.5 Effort estimation
 
@@ -143,6 +145,9 @@ The planning engine is deterministic code. The AI model reads input and explains
 | PRG-1 | The user can mark a task done. | V1 |
 | PRG-2 | The user can mark partial completion ("Chemistry, 40% done"). | V1 |
 | PRG-3 | After partial completion, only the remainder is replanned. The finished part never counts as failed. | V1 |
+| FOC-1 | **Focus room.** One task fills the screen, the time runs, and the light goes out at the end. | V1.5 |
+| FOC-2 | The user says how much time there is right now, and the app shows what fits into it. | V1.5 |
+| WAI-1 | A task can wait for somebody else. It leaves the day, and the app asks again on a day the user chose. | V1.5 |
 
 ### 7.7 Replanning
 
@@ -185,6 +190,7 @@ When the work does not fit in the available time, the app follows this ladder:
 | SUD-2 | The app judges the impact and its duration, asking one short question only if unclear. | V1 |
 | SUD-3 | It drops or shrinks the affected time, flags anything urgent that cannot wait, and redistributes the rest using the normal rules. | V1 |
 | SUD-4 | After an illness or similar disruption, it eases the user back in with lighter days before returning to normal load. | V1 |
+| TRY-1 | **Try it first.** The user sees what would move or not fit before anything changes. | V1.5 |
 
 ### 7.11 Finishing early
 
@@ -217,6 +223,7 @@ The app keeps three layers of memory.
 | MEM-1 | Every area or project is a folder with its notes and files. Details: section 7.17. | V1 |
 | MEM-2 | The planner and chat can read this context when planning and answering. | V1 |
 | MEM-3 | Richer project status tracking and context use. | V1.5 |
+| MEM-4 | What is finished stays visible: a finished project is a plant, a month is a frame of lit windows. | V1.5 |
 
 ### 7.14 Conversational interface
 
@@ -257,6 +264,7 @@ Chat is the main way to control the app. The plan view stays available as a visu
 | VEW-6 | **Month:** which days have something fixed or a deadline, with the way to any day. | V1 |
 | VEW-7 | **Search** over items, notes, papers and places in the app. | V1 |
 | VEW-8 | Every item has a scene that fits it, chosen from a fixed list. The user can change it. Medical and private things always get the neutral one. | V1 |
+| WEA-1 | The real weather of the city the user names is outside the window. It never changes the plan. | V1.5 |
 
 Which place in the building each page is: `docs/design/building-plan.md`.
 

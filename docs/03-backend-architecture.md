@@ -783,14 +783,11 @@ Punctuality (time from `scheduled_for` to `sent_at`), failure rate by push servi
 
 ### 15.1 Google Calendar (read-only first)
 
-- **Connection.** OAuth authorization code with PKCE and the read-only Calendar scope. Tokens are encrypted before storage. The user chooses which calendars to include.
-- **Sync.** `events.list` with `singleEvents=true` so recurring events arrive as instances. The first sync covers 7 days back and 90 days forward. After that each calendar uses its `syncToken` for incremental updates. A 410 response triggers a full resync of that calendar.
-- **Schedule.** Poll every 15 minutes per connected user and once when the app opens (debounced to 5 minutes). Push webhooks (`events.watch`) are a later optimization because channels expire and need renewal.
 - **Mapping**
 
 | Google event | Result |
 | --- | --- |
-| Timed event | Fixed item with `external_ref` (calendar id, event id, etag) |
+| Timed event | Fixed item, `items.feed` says where it comes from |
 | All-day event | Event item on that date |
 | Cancelled | The fixed item is archived |
 | Declined by the user | Skipped |
@@ -820,7 +817,14 @@ The system records the time of the last tick on each day. Tick times show when t
 - **What happens to it?** `inbox.pass` puts words that come within 20 seconds into one letter, and the timer reads it. A photo or file leaves one letter that says to use Share. Logs hold only counts.
 - **Copied messages** (`[30/12, 10:05 am] Mum: …`): `copied` in `packages/domain` takes the clocks away and remembers the day of each message, so "tomorrow" counts from there.
 
-### 15.5 Later
+### 15.5 The weather outside (WEA-1, D53)
+
+- `packages/core/src/weather.ts`. The city is `users.city` (name and a point rounded to 0.1 degrees), set with the operation `city.set`. Its opposite is the city before.
+- `GET /v1/weather` asks Open-Meteo at most once an hour for each place, and only when the app is open. The answer is kept in memory. No answer means the usual fine rain, and five minutes of quiet.
+- `POST /v1/weather/places` looks for a city. A POST, so the name is in no address and in no log.
+- `skyOf` in `packages/domain` turns the numbers into rain, snow, clouds, fog and the season. The stage only draws them. The planner knows nothing about it.
+
+### 15.6 Later
 
 Two-way calendar sync needs the write scope and conflict rules. Voice input is a client capability that arrives as ordinary chat text.
 
