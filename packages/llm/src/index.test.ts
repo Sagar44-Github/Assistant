@@ -71,6 +71,11 @@ describe('the way to the AI', () => {
     expect(await t.ask()).toMatchObject({ ok: false, why: 'full', again: expect.any(Date) }); expect(t.asked.map((a) => a.model)).toEqual(['big', 'small']);
     expect(await t.ask()).toMatchObject({ why: 'full' }); expect(t.asked).toHaveLength(2); // it does not even ask again
   });
+  it('nobody waits for one that is overloaded, and it is left alone for a while', async () => {
+    const s = setup([{ status: 429, wait: '5' }, good, good]);
+    expect(await s.ask()).toMatchObject({ ok: true }); expect(await s.ask()).toMatchObject({ ok: true });
+    expect(s.asked.map((a) => a.model)).toEqual(['big', 'small', 'small']); expect(s.waits).toEqual([]);
+  });
   it('a wrong key and a refused request are not tried again', async () => {
     const s = alone([{ status: 401 }, good]); expect(await s.ask()).toEqual({ ok: false, why: 'off' }); expect(s.asked).toHaveLength(1);
   });

@@ -80,7 +80,7 @@ select cron.schedule('tick-cleanup', '17 3 * * *',
 
 ## 4. The AI models
 
-The order is in one place, `freeModels` in `packages/llm/src/index.ts`. The next one steps in when one is used up, does not answer or talks nonsense. A provider without a key is left out. All of them neither keep nor train on what they get (D23, D44).
+The order is in one place, `freeModels` in `packages/llm/src/index.ts`. The next one steps in at once when one is used up, overloaded, does not answer or talks nonsense, and the one that failed is left alone for five minutes. A provider without a key is left out. All of them neither keep nor train on what they get (D23, D44).
 
 | For | 1st | 2nd | 3rd | Last |
 | --- | --- | --- | --- | --- |
@@ -91,7 +91,7 @@ The order is in one place, `freeModels` in `packages/llm/src/index.ts`. The next
 
 **Why a 27B model for pictures?** Copying words from a page is not the same as thinking. In OmniDocBench 1.5, a test for reading documents, its maker reports 91.1 for it and 86.6 for the far bigger Claude Opus 4.6 ([table](https://huggingface.co/Qwen/Qwen3.8-27B)). Special readers with only about 1B reach 94 to 95 there. A normal PDF never goes to it: our code takes the words out of the file, and the big text model reads them.
 
-**Test a model** before it moves up: `node tools/ai-eval.ts --with=glm` (reading), `node tools/chat-eval.ts --with=glm` (chat), `node tools/look-eval.ts` (three bad pictures). *GLM and Cloudflare are built in but never asked yet, and the picture test never ran, because no valid key is on this computer (30 December 2026).*
+**Test a model** before it moves up: `node tools/ai-eval.ts --with=glm` (reading), `node tools/chat-eval.ts --with=glm` (chat), `node tools/look-eval.ts` (three bad pictures and cut-out handwritten lines). *30 December 2026: `qwen3.8-27b` read all 49 fields of the pictures right, at Groq in 2 to 3 seconds, at Cloudflare in 5 to 15, and at Groq also all 6 doubtful lines. GLM could not be measured: the free access was overloaded in every one of 8 tries within half an hour. It stays first, as the user wants, and costs less than a second when it is overloaded. Test it when it answers.*
 
 **What was looked at on 30 December 2026.** Offers and terms change, look again before you rely on them.
 

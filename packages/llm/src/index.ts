@@ -100,8 +100,9 @@ export function createLlm({ models, fetch: call = fetch, now = () => new Date(),
       if (refused?.success) return { ok: true, text: refused.data.error.failed_generation, cut: false };
       if (r?.status === 429) {
         const ms = 1000 * (Number(r.headers.get('retry-after')) || 5);
-        if (ms > (alone ? 90_000 : 10_000)) return shut('full', ms);
-        if (n >= (alone ? TRIES : 2)) return { ok: false, why: 'full', again: new Date(now().getTime() + ms) };
+        if (!alone) return shut('full', Math.max(ms, 5 * MINUTE)); // free models are often overloaded. Asking them again each time costs the user seconds, and their free day.
+        if (ms > 90_000) return shut('full', ms);
+        if (n >= TRIES) return { ok: false, why: 'full', again: new Date(now().getTime() + ms) };
         await wait(ms);
       } else if (r?.status === 400) return { ok: false, why: 'unclear' };
       else if (!alone) return shut(r?.status === 401 || r?.status === 403 ? 'off' : 'down', 5 * MINUTE);
