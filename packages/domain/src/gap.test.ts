@@ -10,6 +10,10 @@ describe('gone for some days, said in one line', () => {
   const days = (t: string) => { const a = understand(t, plan), o = a?.do === 'ops' ? a.ops[0] : null; return o?.op === 'day.change' && o.change.kind === 'less' ? [o.change.from, o.change.to, o.change.percent] : null; }; // it is Tuesday
   it('knows the weekend and one or two days', () => { expect(days("I'm away for the weekend")).toEqual(['2027-01-02', '2027-01-03', 0]); expect(days('I am gone from Friday to Sunday')).toEqual(['2027-01-01', '2027-01-03', 0]); expect(days('I go away on Thursday')).toEqual(['2026-12-31', '2026-12-31', 0]); expect(days('I am away from home')).toBeNull(); });
 });
+it('knows when the head is fresh (PLN-11)', () => {
+  const fresh = (t: string) => { const a = understand(t, plan), o = a?.do === 'ops' ? a.ops[0] : null; return o?.op === 'fresh.set' && o.fresh ? [o.fresh.from, o.fresh.to] : null; };
+  expect(fresh('My head is fresh from 9 to 12')).toEqual(['09:00', '12:00']); expect(fresh('I think best in the evening')).toEqual(['18:00', '21:00']); expect(fresh('I study best with music')).toBeNull();
+});
 describe('what fits into a gap (FOC-2)', () => {
   it('first what is whole, then a piece of something long, then from another day, then a goal', () => {
     expect(fits(plan, 20).map((f) => [f.item.title, f.how, f.minutes])).toEqual([['Mail', 'whole', 15], ['Essay', 'bit', 20], ['Call', 'early', 20], ['Run', 'goal', 20]]);

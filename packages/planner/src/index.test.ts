@@ -92,6 +92,18 @@ describe('what was missed (3.14)', () => {
     expect(of(600, 20)).toEqual([[0, 120, 'work'], [4, 120, 'work'], [8, 120, 'work'], [12, 120, 'work'], [17, 120, 'revision']]);
     expect(of(60, 2)).toEqual([[0, 40, 'work'], [1, 20, 'revision']]); expect(of(60, 1)).toEqual([[0, 60, 'work']]); expect(of(30, 10)).toHaveLength(1);
   });
+  it('heavy work is finished while the head is fresh (3.18)', () => {
+    const at = (items: ItemInput[], o: Partial<DaySpec> = {}) => Object.fromEntries(plan({ days: Array.from({ length: 12 }, (_, i) => day(i ? { free: 0 } : { free: 900, ...o }, i)), items, config: CONFIG }).entries.map((e) => [e.itemId, e.finishBy])), morning = { fresh: { start: 60, end: 240 } };
+    const light = task({ id: 'light', remaining: 60, deadlineDay: 6 }), hard = task({ id: 'hard', remaining: 120, deadlineDay: 8, heavy: true });
+    expect(at([light, hard])).toEqual({ light: 790, hard: 930 }); // 120 minutes with 15 % slack are 138, so what comes before ends at 792, rounded down
+    expect(at([light, hard], morning)).toEqual({ light: 930, hard: 240 });
+    expect(at([light, hard], { fresh: { start: 720, end: 900 } })).toEqual({ light: 760, hard: 900 }); // half an hour is left after it, too little for the light one
+    expect(at([light, hard, task({ id: 'more', remaining: 120, deadlineDay: 9, heavy: true })], morning)).toEqual({ hard: 240, light: 790, more: 930 }); // only one of them fits, the more urgent one
+    expect(at([task({ id: 'clock', remaining: 60, deadlineDay: 0, deadlineMin: 120 }), hard], morning)).toEqual({ clock: 100, hard: 240 }); // a real end wins
+    expect(at([{ ...light, deadlineDay: 9, after: ['hard'] }, { ...hard, after: [] }], morning)).toEqual({ hard: 240, light: 930 });
+    expect(at([light, { ...hard, after: ['light'] }], morning)).toEqual({ light: 100, hard: 240 }); // first this, then that
+    expect(at([light, hard], { fresh: { start: 60, end: 240 }, fixed: [{ start: 90, end: 300 }] })).toEqual({ light: 790, hard: 930 }); // a class is there, no room
+  });
   it('first this, then that (3.16)', () => {
     const days = Array.from({ length: 21 }, (_, i) => day({ free: 300 }, i)), order = (l: ItemInput[], more: Partial<PlanInput> = {}) => plan({ days, items: l, config: CONFIG, ...more }), on = (r: ReturnType<typeof order>, id: string) => r.entries.filter((e) => e.itemId === id).map((e) => e.day);
     // both get their share of the days, and the end of the first is the end of what follows it

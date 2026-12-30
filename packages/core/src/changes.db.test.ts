@@ -517,6 +517,14 @@ describe('when life changes', () => {
     if (!('ask' in r)) throw new Error('it was done'); expect(await u.all()).toEqual(before);
     const { moved, short } = compare(before.plan, r.plan!); expect(r.plan!.entries.some((e) => ['2026-12-30', '2026-12-31'].includes(e.day))).toBe(false); expect(moved.map((m) => m.title)).toEqual(['Essay']); expect(short).toEqual([]);
   });
+  it('puts hard work where the head is fresh, and gives it another time when that is over (PLN-11)', async () => {
+    const u = await person({ start: '2026-12-29T08:00:00Z' }); await u.add(work('Emails', '2026-12-29', 30)); await u.add({ ...work('Essay', '2026-12-29', 60), scene: 'write' } as NewItem);
+    const by = (p: Plan, t: string) => p.entries.find((e) => e.itemId === p.items.find((i) => i.title === t)!.id)!.by?.slice(11, 16), before = await u.all(), plain = await u.plan(); expect(by(plain, 'Essay')! > '18:00' && by(plain, 'Emails')! > '18:00').toBe(true);
+    const r = await u.send({ op: 'fresh.set', fresh: { from: '09:00', to: '12:00' } }); expect(by(r.plan, 'Essay')).toBe('12:00'); expect(by(r.plan, 'Emails')! > '18:00').toBe(true);
+    await u.undo(r); expect(await u.all()).toEqual(before);
+    await u.send({ op: 'fresh.set', fresh: { from: '09:00', to: '12:00' } }); const id = r.plan.items.find((i) => i.title === 'Essay')!.id, easy = await u.send({ op: 'item.heavy', id, heavy: false }); expect(by(easy.plan, 'Essay')! > '18:00').toBe(true); await u.undo(easy); expect(by(await u.plan(), 'Essay')).toBe('12:00');
+    u.clock.add({ hours: 4, minutes: 1 }); const later = await u.plan(); expect(by(later, 'Essay')! > '18:00').toBe(true); expect(later.entries.every((e) => e.day === '2026-12-29')).toBe(true);
+  });
   it('any change and its undo give back exactly the same plan, in a random life', async () => {
     const u = await person(); await u.add(work('First', '2027-01-20', 120)); let seed = 11;
     const any = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n; }, day = (n: number) => `2027-01-${String(1 + any(n)).padStart(2, '0')}`;

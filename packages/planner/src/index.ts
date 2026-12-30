@@ -7,7 +7,7 @@ export const CONFIG = {
 };
 
 /** All times are whole minutes from the start of that waking day. For today, minute 0 is now. */
-export type DayInput = { day: number; wakeLen: number; blocks: number; fixed: { start: number; end: number }[]; events: { id: string; penalty?: number }[]; exceptionFactor: number; stretch: number; /** The user said: never more than this */ limit?: number; /** So much stays on this day, whatever the clock says (3.15) */ least?: number };
+export type DayInput = { day: number; wakeLen: number; blocks: number; fixed: { start: number; end: number }[]; events: { id: string; penalty?: number }[]; exceptionFactor: number; stretch: number; /** The user said: never more than this */ limit?: number; /** So much stays on this day, whatever the clock says (3.15) */ least?: number; /** When the head is fresh (3.18) */ fresh?: { start: number; end: number } };
 export type ItemInput = {
   id: string; kind: 'exam' | 'deadline' | 'task' | 'goal'; remaining: number; deadlineDay: number; deadlineMin?: number;
   categoryRank: number; categoriesTotal: number; daysSinceProgress: number; missedMin7d?: number; /** It was missed and may wait: it leaves a day that is too full (3.14) */ spread?: boolean;
@@ -19,6 +19,8 @@ export type ItemInput = {
   total?: number;
   /** These have to be finished first (3.16). Who is not in the list any more is done. */
   after?: string[];
+  /** It needs a fresh head (3.18) */
+  heavy?: boolean;
 };
 export type Reason = 'GUARANTEE_SLICE' | 'BALANCING' | 'OVERFLOW_DEFERRED' | 'NEW_HIGHER_PRIORITY' | 'STRETCH_ACCEPTED' | 'TASK_MISSED' | 'CARRIED' | 'HELD' | 'CAPACITY_REDUCED' | 'DEADLINE_CHANGED' | 'IS_EVENT';
 /** One part on one day. `itemId`, `kind` and `ordinal` stay the same from plan to plan. `piece`: a part that was cut because of accepted extra time. */
@@ -60,10 +62,10 @@ const byUrgency = (a: ItemInput, b: ItemInput) => a.deadlineDay - b.deadlineDay 
 export function finishTimes<P extends Placed>(day: DayInput, placed: P[], items: ItemInput[], c: Config): (P & { finishBy: number; unreachable?: true })[] {
   const item = new Map(items.map((i) => [i.id, i])), fixed = [...day.fixed].sort((a, b) => b.start - a.start);
   const order = [...placed].sort((a, b) => (a.itemId === b.itemId ? a.ordinal - b.ordinal || text(b.kind, a.kind) : byUrgency(item.get(a.itemId)!, item.get(b.itemId)!)));
-  let t = Math.max(0, day.wakeLen - c.windDown);
-  return firstThings(order, item).reverse().map((e) => {
-    const { deadlineDay, deadlineMin } = item.get(e.itemId)!, finishBy = deadlineDay === day.day && deadlineMin !== undefined ? Math.min(t, deadlineMin) : t;
-    let left = Math.ceil(thousandths(e.minutes, 1 + c.finishBySlack));
+  const evening = Math.max(0, day.wakeLen - c.windDown), need = (e: P) => Math.ceil(thousandths(e.minutes, 1 + c.finishBySlack));
+  const walk = (l: P[], until = Infinity, hard: P[] = []) => { let t = evening; return firstThings(l, item).reverse().map((e) => {
+    const { deadlineDay, deadlineMin } = item.get(e.itemId)!, finishBy = Math.min(t, deadlineDay === day.day && deadlineMin !== undefined ? deadlineMin : Infinity, hard.includes(e) ? until : Infinity);
+    let left = need(e);
     t = finishBy;
     for (const f of fixed) {
       if (f.start >= t) continue;
@@ -75,7 +77,24 @@ export function finishTimes<P extends Placed>(day: DayInput, placed: P[], items:
     t = Math.max(0, floor5(t - left));
     t = fixed.find((f) => f.start < t && t < f.end)?.start ?? t;
     return { ...e, finishBy, ...(unreachable && { unreachable: true as const }) };
-  }).reverse();
+  }).reverse(); };
+  const plain = walk(order), heavy = day.fresh ? order.filter((e) => item.get(e.itemId)!.heavy) : [];
+  if (!heavy.length) return plain;
+
+  // 3.18: as much of the heavy work as fits is finished while the head is fresh. The most urgent of it first.
+  const start = day.fresh!.start, end = fixed.find((f) => f.start < day.fresh!.end && day.fresh!.end < f.end)?.start ?? day.fresh!.end, free = (a: number, b: number) => Math.max(0, b - a) - sum(fixed.map((f) => Math.max(0, Math.min(b, f.end) - Math.max(a, f.start))));
+  for (let n = heavy.length; n; n--) {
+    const hard = heavy.slice(0, n), others = order.filter((e) => !hard.includes(e)), before = [...others], after: P[] = [];
+    if (sum(hard.map(need)) > free(start, end)) continue;
+    for (let e = before.at(-1), room = free(end, evening); e && need(e) <= room; e = before.at(-1)) { // what is least urgent comes after it, as long as there is an evening
+      const { deadlineDay, deadlineMin } = item.get(e.itemId)!;
+      if (deadlineDay === day.day && deadlineMin !== undefined && deadlineMin - need(e) < end) break;
+      room -= need(e); after.unshift(before.pop()!);
+    }
+    const r = walk([...before, ...hard, ...after], end, hard);
+    if (r.every((e) => (!e.unreachable || plain.some((p) => keyOf(p) === keyOf(e) && p.piece === e.piece && p.unreachable)) && (!hard.some((h) => keyOf(h) === keyOf(e) && h.piece === e.piece) || e.finishBy > start))) return r;
+  }
+  return plain;
 }
 
 type Slice = { kind: 'work' | 'revision'; ordinal: number; minutes: number };

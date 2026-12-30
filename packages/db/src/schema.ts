@@ -1,4 +1,4 @@
-import type { Calls, Chain, Choice, DayChange, Find, Hints, InverseOp, Letter, LetterPage, Limits, Op, OwnPage, Paper, Routine, Waiting } from '@app/domain';
+import type { Calls, Chain, Choice, DayChange, Find, Fresh, Hints, InverseOp, Letter, LetterPage, Limits, Op, OwnPage, Paper, Routine, Waiting } from '@app/domain';
 import { sql } from 'drizzle-orm';
 import { type AnyPgColumn, boolean, check, customType, date, index, integer, jsonb, pgPolicy, pgRole, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
@@ -27,6 +27,7 @@ export const users = pgTable('users', {
   areas: jsonb().$type<string[]>(), // the letter board, the first line wins. Empty: AREAS.
   missedOnTop: boolean('missed_on_top').notNull().default(true), // what was missed comes on top of the next day, also when it is full (D47)
   finishTimes: boolean('finish_times').notNull().default(true), // off: only how long things take, not when they have to be done (D48)
+  fresh: jsonb().$type<Fresh>(), // when the head is fresh, for hard work (PLN-11). Empty: not said.
   keepLetters: boolean('keep_letters').notNull().default(false), // the words of a letter stay after it was sorted
   /** The secret address of the Google Calendar, encrypted. `at`: last looked at. `mark`: so nothing is done twice */
   calendar: jsonb().$type<{ address: string; at: string; state: 'ok' | 'gone'; count: number; mark: string }>(),
@@ -158,6 +159,7 @@ export const items = pgTable('items', {
   spentMin: integer('spent_min').notNull().default(0), // in the focus room (FOC-1)
   waiting: jsonb().$type<Waiting>(), // for somebody else, and when I ask again (WAI-1)
   after: uuid('after_ids').array().notNull().default([]), // these have to be done first (PLN-10)
+  heavy: boolean(), // it needs a fresh head (PLN-11). Empty: the app guesses.
   notes: text(),
   area: text(), // a line of users.areas
   folderId: uuid('folder_id').references(() => folders.id, { onDelete: 'set null' }),
@@ -219,7 +221,7 @@ export const userRuntime = pgTable('user_runtime', {
   createdAt: created(),
 }, (t) => [owner(t.userId), index('user_runtime_rollover').on(t.nextRolloverAt)]);
 
-export type PlanBefore = Pick<typeof userRuntime.$inferSelect, 'planDay' | 'capacityMin' | 'overflow' | 'report'> & { entries: (Omit<typeof planEntries.$inferSelect, 'userId' | 'finishBy' | 'createdAt'> & { finishBy: string | null })[] };
+export type PlanBefore = Pick<typeof userRuntime.$inferSelect, 'planDay' | 'capacityMin' | 'overflow' | 'report'> & { /** When it has to be made again */ next?: string; entries: (Omit<typeof planEntries.$inferSelect, 'userId' | 'finishBy' | 'createdAt'> & { finishBy: string | null })[] };
 export const changeSets = pgTable('change_sets', {
   id: uuid().primaryKey(),
   userId: user(),

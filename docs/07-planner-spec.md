@@ -305,6 +305,16 @@ Only with `config.examParts` (the app uses 3), so the worked examples stay as th
 4. A day without room: the next one with room before the review, then an earlier one, then the stages C to F as always.
 5. The reason why it is not on today is `SPREAD`.
 
+### 3.18 Hours with a fresh head (added in version 1.7, PLN-11)
+
+Only on a day with `fresh`, a time from `start` to `end`, and only for items with `heavy`. It changes the finish-by times and the order inside a day, never the day itself. So the worked examples stay as they are.
+
+1. The heavy parts of the day are taken by urgency, as many as fit into the free time from `start` to `end`, each with its slack. They may finish at `end` at the latest. If `end` lies inside a fixed thing, its start counts.
+2. What is least urgent of all the others comes after `end`, as long as the evening has room for it. The rest comes before the heavy parts. A real end on the clock always wins, and so does the order of 3.16.
+3. If a part would become unreachable that way, or a heavy part would end before `start`, one heavy part less is tried. With none left, the day is as in 3.8.
+4. When `end` is over and a heavy part is still open, the `planning` module makes the plan once more. The part stays on today and gets a usual time.
+5. The app guesses `heavy` from the kind (an exam) and the scene (maths, code, writing and so on), until the user says it.
+
 ## 4. Worked examples
 
 Every example uses the example configuration. "Free" is minutes of free time per day before the load factor. With free = 500: loadCap 400, hardCap 500.

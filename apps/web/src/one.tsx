@@ -1,4 +1,4 @@
-import { addDays, againWords, askDay, comesAfter, dayWords, ends, rhythm, type Item, mins, names, type NewItem, type Op, type Plan, SCENES, type Scene, wall, why, whyNotToday, asSaid, hhmm } from '@app/domain';
+import { addDays, againWords, askDay, comesAfter, dayWords, ends, freshWords, rhythm, type Item, mins, names, type NewItem, type Op, type Plan, SCENES, type Scene, wall, why, whyNotToday, asSaid, hhmm } from '@app/domain';
 import { Button, Calendar, Fact, Field, type Fill, Page, Sheet, Steps } from '@app/ui';
 import { type FormEvent, useState } from 'react';
 import type { Send } from './changes.ts';
@@ -44,6 +44,7 @@ export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
             {i.spent > 0 && <Fact name="In the focus room" value={mins(i.spent)} />}
             {could.length > 0 && <Fact name="First comes" value={titles(i.after) || 'Nothing'} onOpen={() => ask('first')} />}
             {then.length > 0 && <Fact name="Then comes" value={titles(then.map((x) => x.id))} />}
+            {i.left ? <Fact name="For the head" value={i.heavy ? 'Hard' : 'Easy'} note={!i.heavy ? 'any time is fine' : plan.fresh ? `when it is fresh, ${freshWords(plan.fresh)}` : 'say in the settings when it is fresh'} onOpen={() => change({ op: 'item.heavy', id: i.id, heavy: !i.heavy })} /> : null}
             <Fact name="How firm" value={FIRMNESS[i.kind ?? 'deadline']} onOpen={() => ask('firm')} /></>}
           {(i.type === 'event' || i.type === 'fixed') && <><Fact name="Day" value={i.weekdays ? `${cap(rhythm(i))}${ends(i)}` : on(i.day)} {...(!i.feed && { onOpen: () => ask('day') })} /><Fact name="Time" value={span(i, tz) || (i.feed ? 'The whole day' : 'No time yet')} {...(!i.feed && { onOpen: () => ask('time') })} /></>}
           {i.type !== 'goal' && i.type !== 'later' && !i.weekdays && !i.feed && !(work && !i.left) && <Fact name="Comes again" value={i.again ? cap(againWords(i.again)) : 'No'} onOpen={() => ask('again')} />}

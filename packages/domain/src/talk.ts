@@ -137,6 +137,12 @@ export function understand(text: string, plan: Plan, topic?: string): Act | null
   m = /^(?:i(?:'ve| have)?(?: got)?(?: only)?(?: have)?|what (?:fits|can i do) in(?:to)?)(?: only| just| about)? ((?:\d+|an?|one|two|three|half an) ?(?:h|hrs?|hours?|m|mins?|minutes?)(?: and a half)?)(?: (?:left|free|now|right now|to spare|of time|time))*$/.exec(s);
   const gap = m && minutesOf(m[1]!);
   if (gap && gap <= 480) return { do: 'gap', minutes: gap };
+  // "I think best in the morning", "my head is fresh from 9 to 12" (PLN-11)
+  m = /^(?:my head is (?:fresh|clear)|(?:i'm|i am) (?:fresh|sharpest|most awake|at my best)|i (?:think|work|study|focus|concentrate|learn) best) (?:in the (mornings?|afternoons?|evenings?)|at (nights?)|from ([\d:.]+ ?(?:[ap]\.?m\.?)?) (?:to|until|till) ([\d:.]+ ?(?:[ap]\.?m\.?)?))$/.exec(s);
+  if (m) {
+    const part = (m[1] ?? m[2] ?? '').replace(/s$/, ''), late = usual(plan.routine ?? USUAL, plan.day).sleep, early = usual(plan.routine ?? USUAL, plan.day).wake + 30, set = part === 'morning' ? [hhmm(early), hhmm(Math.max(720, early + 120))] : part === 'afternoon' ? ['14:00', '17:00'] : part === 'evening' ? ['18:00', '21:00'] : part ? [hhmm((late - 210) % 1440), hhmm((late - 30) % 1440)] : [evening(m[3]!, false, m[4]), evening(m[4]!, false)];
+    if (set[0] && set[1] && set[0] !== set[1]) return { do: 'ops', ops: [{ op: 'fresh.set', fresh: { from: set[0], to: set[1] } }] };
+  }
   if (/^(?:i'm |i am |i feel |feeling )(?:much |a bit |all )?(?:better|well again|fine again|healthy|good again)(?: now| again)?$|^i have time again$/.test(s)) return { do: 'well' };
   if (/^(?:i'm |i am |i feel |feeling )?(?:a bit |really |so |very )?(?:sick|unwell|ill|not (?:feeling )?(?:well|good))(?: today)?$/.test(s)) return less(plan.day, plan.day, 0, CARE);
   m = /^(?:i'm |i am )?(?:going out|away|going to a party|out)(?: with (?:some )?(?:friends|family))?(?: tonight| this evening| today)?(?: (?:from|at) ([\d:.]+ ?(?:[ap]\.?m\.?)?))?(?: (?:to|until|till) ([\d:.]+ ?(?:[ap]\.?m\.?)?))?(?: tonight| this evening| today)?$/.exec(s);
