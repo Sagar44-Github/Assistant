@@ -38,9 +38,10 @@ export function building(p: Plan | undefined, tz: string, now: number, offline: 
 }
 
 type Props = Common & { plan: Plan | undefined; tz: string; now: number; /** How many floors of the first start have light. Empty: no line about it */ steps: number | null; send: Send; /** The words on the brass line of the picture */ limitRef: Ref<HTMLButtonElement>; onOpen(itemId: string): void; onThrow(): void; onLife(): void; onAgain?(): void };
+const usualOf = (p: Plan, part: 'week' | 'weekend') => (p.routine ?? USUAL)[part];
 const things = (n: number) => (n === 1 ? '1 thing' : `${n} things`);
 export function Today({ plan, tz, now, steps, limitRef, onHole, say, send, onOpen, onThrow, onLife, onAgain }: Props) {
-  const [shown, fold] = useState({ done: false, later: false }), [sum, add] = useState(false), [held, hold] = useState<string | null>(null), [enough, stop] = useState(() => stored('enough'));
+  const [shown, fold] = useState({ done: false, later: false }), [sum, add] = useState(false), [ask, wonder] = useState(false), [held, hold] = useState<string | null>(null), [enough, stop] = useState(() => stored('enough'));
   if (!plan) return <Page onHole={onHole} head={<><h1>{onAgain ? 'I do not know your plan yet' : 'One moment'}</h1>{onAgain && <p className="small">{said('OFFLINE')}</p>}</>}>{onAgain && <Button look="main" onClick={onAgain}>Try again</Button>}</Page>;
 
   const { item, today, open, done, goals, now: fixed, later, none } = look(plan), day = plan.day, lead = open[0], name = (e: Entry) => item.get(e.itemId)!.title;
@@ -89,6 +90,7 @@ export function Today({ plan, tz, now, steps, limitRef, onHole, say, send, onOpe
           {total > 0 && <Row name="How today adds up" note={`${mins(total)} planned. Your limit is ${mins(plan.capacity)}.`} onOpen={() => add(true)} />}
           {plan.items.some((i) => i.type === 'work') && <Row name="Why these?" note="The reason for each one, and why the others wait" onOpen={() => go('/why')} />}
           {plan.items.length > 0 && <Row name="Something changed?" note={plan.changes.length ? 'I plan around it' : 'Less time, away, or a longer day'} {...(plan.changes.length && { tone: 'lamp' as const })} onOpen={onLife} />}
+          {plan.habit && <Row name={plan.habit.late ? 'You are up later than you said' : 'You are up earlier than you said'} note="Shall I change your usual day?" tone="lamp" onOpen={() => wonder(true)} />}
           {!plan.routine && <Row name="Your usual day" note="Tell me when you sleep and eat, and your classes" tone="lamp" onOpen={() => go('/routine')} />}
           {steps !== null && <Row name="Getting started" note={`${steps} of 6 floors have light`} tone="lamp" onOpen={() => go('/start')} />}
           {idle > 0 && <Row name="No date yet" note={`${idle === 1 ? '1 thing waits' : `${idle} things wait`} for a time`} onOpen={() => go('/later')} />}
@@ -97,6 +99,11 @@ export function Today({ plan, tz, now, steps, limitRef, onHole, say, send, onOpe
         </ul>
       </Page>
       {total > 0 && plan.capacity > 0 && <button type="button" ref={limitRef} className="limit" hidden aria-hidden="true" tabIndex={-1} onClick={() => add(true)}>Your limit, {mins(plan.capacity)}</button>}
+      <Sheet title="Is this your usual day?" open={ask && !!plan.habit} onClose={() => wonder(false)}>{plan.habit && <>
+        <p>On {plan.habit.days} {plan.habit.part === 'week' ? 'weekdays' : 'weekend days'} of the last month you were still here {plan.habit.late ? `long after ${clock(usualOf(plan, plan.habit.part).sleep)}, mostly until about ${clock(plan.habit.day.sleep)}` : `long before ${clock(usualOf(plan, plan.habit.part).wake)}, mostly from about ${clock(plan.habit.day.wake)}`}.</p>
+        <p className="small">I only see when you change something in the app. If it is true, I plan with the longer day.</p>
+        <div className="actions"><Button look="main" data-first="" onClick={() => { const { part, day: d } = plan.habit!; wonder(false); change({ op: 'routine.set', part, day: d }); }}>Yes, my day {plan.habit.late ? `ends at ${clock(plan.habit.day.sleep)}` : `begins at ${clock(plan.habit.day.wake)}`}</Button><Button onClick={() => { wonder(false); change({ op: 'hint.seen', what: 'habit' }); }}>No, leave it</Button></div></>}
+      </Sheet>
       <Sheet title={`${mins(total + minutes(goals))} of ${mins(plan.capacity)}`} open={sum} onClose={() => add(false)}>
         <ul className="adds">{[...today, ...goals].map((e) => <li key={e.id}><span>{name(e)}</span><i className={e.done ? 'off' : undefined} style={{ width: `${Math.min(100, (e.minutes / Math.max(plan.capacity, total, 1)) * 100)}%` }} /><b>{mins(e.minutes)}</b></li>)}</ul>
         <p className="small">{free > both ? `${mins(free - both)} stay free on purpose, so a surprise does not break the day.` : free < 0 ? `That is ${mins(-free)} more than your limit.` : 'The day is full to the line.'}</p>

@@ -1,4 +1,4 @@
-import type { Calls, Choice, DayChange, Find, InverseOp, Letter, LetterPage, Limits, Op, OwnPage, Paper, Routine } from '@app/domain';
+import type { Calls, Choice, DayChange, Find, Hints, InverseOp, Letter, LetterPage, Limits, Op, OwnPage, Paper, Routine } from '@app/domain';
 import { sql } from 'drizzle-orm';
 import { type AnyPgColumn, boolean, check, customType, date, index, integer, jsonb, pgPolicy, pgRole, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
@@ -28,6 +28,7 @@ export const users = pgTable('users', {
   missedOnTop: boolean('missed_on_top').notNull().default(true), // what was missed comes on top of the next day, also when it is full (D47)
   finishTimes: boolean('finish_times').notNull().default(true), // off: only how long things take, not when they have to be done (D48)
   keepLetters: boolean('keep_letters').notNull().default(false), // the words of a letter stay after it was sorted
+  hints: jsonb().$type<Hints>(), // what the app said or asked by itself, and when the user last answered it
   limits: jsonb().$type<Limits>(), // the most work a day may hold, Sunday first. Empty: as much as fits.
   createdAt: created(),
   updatedAt: updated(),

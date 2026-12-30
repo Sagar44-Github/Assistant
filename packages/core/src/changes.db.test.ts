@@ -440,6 +440,25 @@ describe('when life changes', () => {
     const took = await u.send({ op: 'item.took', id, minutes: 240 }); expect(plain(took.summary)).toBe('Essay four took 4 h. I guess better next time.'); expect(took.plan.pace[0]).toMatchObject({ n: 4 }); expect(took.plan.pace[0]!.times).toBeGreaterThan(1.5);
     expect((await u.undo(took)).plan.pace[0]!.times).toBeLessThan(1.5);
   });
+  it('another kind of day counts only while it lasts, and a free day holds nothing, not even what was missed', async () => {
+    const u = await person(), day = { wake: 420, sleep: 1380, blocks: [] }, usual = (await u.add(work('Essay', '2027-01-08', 600))).plan, cap = (p: Plan, d: number) => p.caps[d];
+    const exam = { id: randomUUIDv7(), name: 'Exam weeks', day: { wake: 360, sleep: 1500, blocks: [] }, from: '2026-12-31', to: '2027-01-02' }, r = await u.send({ op: 'routine.kind', kind: exam });
+    expect(plain(r.summary)).toContain('Exam weeks, Thursday, 31 December to Saturday, 2 January: your day goes from 6 AM to 1 AM.');
+    expect([0, 1, 5].map((d) => cap(r.plan, d) === cap(usual, d))).toEqual([true, true, true]); expect(cap(r.plan, 2)).toBeGreaterThan(cap(usual, 2)!); expect(r.plan.routine).toMatchObject({ week: { wake: 420 }, kinds: [exam] });
+    await expect(u.send({ op: 'routine.kind', kind: { ...exam, id: randomUUIDv7(), name: 'Holiday', from: '2027-01-02', to: '2027-01-05' } })).rejects.toMatchObject({ message: expect.any(String) });
+    const free = await u.send({ op: 'routine.kind', kind: { id: randomUUIDv7(), name: 'My day', day, weekdays: [3], most: 0 } });
+    expect(cap(free.plan, 1)).toBe(0); expect(free.plan.entries.some((e) => e.day === '2026-12-30')).toBe(false); // a Wednesday
+    u.clock.add({ days: 1 }); expect((await u.plan()).entries.filter((e) => e.day === '2026-12-30')).toEqual([]); // Tuesday was missed
+    expect((await u.send({ op: 'routine.drop', id: exam.id })).plan.routine!.kinds).toHaveLength(1);
+  });
+  it('somebody who is up much later than they said is asked once, and a no counts for a month', async () => {
+    const u = await person({ start: '2026-11-30T08:00:00Z' }), usual = { wake: 420, sleep: 1380, blocks: [] };
+    await u.send({ op: 'routine.set', part: 'week', day: usual }); const id = (await u.add(work('Essay', '2027-02-08', 600))).plan.items[0]!.id;
+    for (let d = 0; d < 14; d++) { u.clock.add({ minutes: d ? 1440 : 16 * 60 + 40 }); await u.send({ op: 'item.progress', id, percent: 5 + d * 5 }); } // each night at 0:40
+    const { habit } = await u.plan(); expect(habit).toMatchObject({ part: 'week', late: true, day: { wake: 420, sleep: 1485 } }); expect(habit!.days).toBeGreaterThanOrEqual(10);
+    expect((await u.send({ op: 'hint.seen', what: 'habit' })).plan.habit).toBeNull();
+    u.clock.add({ days: 31 }); expect((await u.plan()).habit).toBeNull(); // nothing new was seen
+  });
   it('any change and its undo give back exactly the same plan, in a random life', async () => {
     const u = await person(); await u.add(work('First', '2027-01-20', 120)); let seed = 11;
     const any = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n; }, day = (n: number) => `2027-01-${String(1 + any(n)).padStart(2, '0')}`;

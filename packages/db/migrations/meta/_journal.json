@@ -134,6 +134,13 @@
       "when": 1798655474744,
       "tag": "0018_first_guess",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798656972656,
+      "tag": "0019_kinds_and_hints",
+      "breakpoints": true
     }
   ]
 }

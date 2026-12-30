@@ -1,7 +1,7 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { and, auditLog, changeSets, dayChanges, type Db, desc, eq, folders, inArray, inboxSources, items, ne, type PlanBefore, papers, planEntries, sql, type Tx, users } from '@app/db';
-import { addDays, AppError, areaWords, callWords, type Changed, changeWords, clock, daysBetween, comesOn, dayWords, ends, type InverseOp, limitWords, mins, minuteOf, moment, names, type NewItem, nextDay, type Op, type Plan, type Proposal, rhythm, SCENES, type Scene, USUAL, usualProblem, wall } from '@app/domain';
+import { addDays, AppError, areaWords, callWords, type Changed, changeWords, clock, daysBetween, comesOn, dayWords, ends, type InverseOp, kindProblem, kindWhen, limitWords, mins, minuteOf, moment, names, type NewItem, nextDay, type Op, type Plan, type Proposal, rhythm, SCENES, type Scene, USUAL, usualProblem, wall } from '@app/domain';
 import { allFolders, folderOf, isMine, runFolder } from './folders.ts';
 import { dayOf, followTheDay, here, laterEnds, lock, meets, type Now, picture, putBack, replan, runtime, view } from './planning.ts';
 import { paced } from './pace.ts';
@@ -176,6 +176,27 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
       await tx.update(users).set({ routine: { ...(u!.routine ?? USUAL), [op.part]: op.day } });
       return { back: { op: 'routine.put', routine: u!.routine }, words: `Your ${op.part === 'week' ? 'weekdays' : 'weekends'} go from ${clock(wake)} to ${clock(sleep)}.` };
     }
+    case 'routine.kind': {
+      const [u] = await tx.select({ routine: users.routine }).from(users), was = u!.routine ?? USUAL, k = op.kind, wrong = kindProblem(k, was);
+      if (wrong) throw new AppError('VALIDATION_FAILED', wrong);
+      if (k.to && k.to < n.today) throw new AppError('VALIDATION_FAILED', 'That is already over.');
+      const others = (was.kinds ?? []).filter((o) => o.id !== k.id && !(o.to && o.to < n.today)); // what is over goes by itself
+      if (others.length >= 8) throw new AppError('VALIDATION_FAILED', 'Eight kinds of days are enough. Take one away first.');
+      await tx.update(users).set({ routine: { ...was, kinds: [...others, k] } });
+      return { back: { op: 'routine.put', routine: u!.routine }, words: `${k.name}, ${kindWhen(k)}: ${k.most === 0 ? 'nothing is planned then' : `your day goes from ${clock(k.day.wake)} to ${clock(k.day.sleep)}${k.most ? `, with at most ${mins(k.most)} of work` : ''}`}.` };
+    }
+    case 'routine.drop': {
+      const [u] = await tx.select({ routine: users.routine }).from(users), gone = u!.routine?.kinds?.find((k) => k.id === op.id);
+      if (!gone) throw meanwhile();
+      await tx.update(users).set({ routine: { ...u!.routine!, kinds: u!.routine!.kinds!.filter((k) => k.id !== op.id) } });
+      return { back: { op: 'routine.put', routine: u!.routine }, words: `${gone.name} is gone. Your usual day counts there again.` };
+    }
+    case 'hint.seen':
+      await tx.update(users).set({ hints: { ...n.hints, [op.what]: n.today } });
+      return { back: { op: 'hint.put', hints: n.hints }, words: op.what === 'habit' ? 'Good, everything stays as it is. I do not ask again for a month.' : 'Good.' };
+    case 'hint.put':
+      await tx.update(users).set({ hints: op.hints });
+      return { back: op };
     case 'routine.put':
       await tx.update(users).set({ routine: op.routine });
       return { back: op };
@@ -269,9 +290,9 @@ function effects(before: PlanBefore | null, p: Plan, full: string[], mine: Set<s
 /** Thrown to take everything back: nothing may stay before the user said yes. */
 class Ask extends Error { proposal: Proposal; constructor(p: Proposal) { super('needs a yes'); this.proposal = p; } }
 const FOLDERS: Op['op'][] = ['folder.create', 'folder.update', 'folders.sort', 'folder.write', 'folder.drop', 'paper.link', 'paper.set', 'paper.drop', 'letter.file'];
-const ALWAYS = new Set<Op['op']>(['item.archive', 'folder.drop', 'paper.drop', 'day.change', 'day.back', 'routine.set', 'ends.later']), SMALL = new Set<Op['op']>(['entry.done', 'item.took', 'missed.set', 'times.set', 'item.progress', 'settings.update', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
+const ALWAYS = new Set<Op['op']>(['item.archive', 'folder.drop', 'paper.drop', 'day.change', 'day.back', 'routine.set', 'routine.kind', 'routine.drop', 'ends.later']), SMALL = new Set<Op['op']>(['entry.done', 'hint.seen', 'item.took', 'missed.set', 'times.set', 'item.progress', 'settings.update', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
 /** The plan stays as it is */
-const STILL = new Set<Op['op']>(['entry.done', 'item.took', 'times.set', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
+const STILL = new Set<Op['op']>(['entry.done', 'hint.seen', 'item.took', 'times.set', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
 
 export function createChanges({ db, now }: { db: Db; now: () => Date }) {
   const locked = <T>(userId: string, work: (tx: Tx, n: Now) => Promise<T>) => db.asUser(userId, async (tx) => {
@@ -300,8 +321,8 @@ export function createChanges({ db, now }: { db: Db; now: () => Date }) {
       const also = effects(planBefore, p, r.report.full, new Set(did.flatMap((d) => d.id ?? [])), new Set(did.flatMap((d) => d.part ?? []))), clash = did.flatMap((d) => d.clash ?? []);
       // many new things at once: how many, and which of them found too little room
       const made = ops.flatMap((o, k) => (o.op === 'item.create' ? [did[k]!.id!] : [])), many = made.length > 3, short = names(p.overflow.filter((o) => made.includes(o.itemId)).map((o) => p.items.find((i) => i.id === o.itemId)!.title));
-      const summary = [...(many ? [`${made.length} things are in your plan now.${short && ` Too little room for ${short}.`}`] : []), ...did.filter((d) => !many || !made.includes(d.id ?? '')).map((d) => d.words ?? placed(p, d.id!, then)).filter(Boolean), ...(clash.length ? [`That is at the same time as ${names(clash)}.`] : []), ...also.say, ...(!also.say.length && p.entries.length && ops.some((o) => o.op === 'routine.set') ? ['Everything stays on its day.'] : []), ...(ops.some((o) => o.op === 'day.change' && o.change.kind === 'over') ? [nextDay(p, then.tz)] : [])].join(' ');
-      if (dry || (yes !== seq && (ops.some((o) => ALWAYS.has(o.op) && (o.op !== 'routine.set' || p.items.length > 0)) || /* a first routine moves nothing */ clash.length || did.some((d) => d.late) || (also.big && !ops.every((o) => SMALL.has(o.op)))))) throw new Ask({ ask: summary, seq, left: p.overflow.reduce((s, o) => s + o.minutes, 0) });
+      const summary = [...(many ? [`${made.length} things are in your plan now.${short && ` Too little room for ${short}.`}`] : []), ...did.filter((d) => !many || !made.includes(d.id ?? '')).map((d) => d.words ?? placed(p, d.id!, then)).filter(Boolean), ...(clash.length ? [`That is at the same time as ${names(clash)}.`] : []), ...also.say, ...(!also.say.length && p.entries.length && ops.some((o) => o.op.startsWith('routine.')) ? ['Everything stays on its day.'] : []), ...(ops.some((o) => o.op === 'day.change' && o.change.kind === 'over') ? [nextDay(p, then.tz)] : [])].join(' ');
+      if (dry || (yes !== seq && (ops.some((o) => ALWAYS.has(o.op) && (!o.op.startsWith('routine.') || p.items.length > 0)) || /* a first routine moves nothing */ clash.length || did.some((d) => d.late) || (also.big && !ops.every((o) => SMALL.has(o.op)))))) throw new Ask({ ask: summary, seq, left: p.overflow.reduce((s, o) => s + o.minutes, 0) });
 
       await tx.update(changeSets).set({ planBefore: null }).where(sql`${changeSets.planBefore} is not null`);
       const id = randomUUIDv7();

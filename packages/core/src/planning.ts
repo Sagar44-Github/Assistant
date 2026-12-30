@@ -1,8 +1,9 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { and, asc, dayChanges, eq, gte, inArray, items, lt, max, ne, or, type PlanBefore, planEntries, type Report, sql, type Tx, userRuntime, users } from '@app/db';
-import { addDays, AREAS, type Calls, comesOn, daysBetween, endedAt, type Entry, type Item, type Limits, minuteOf, moment, NIGHT, type Plan, rank, type Routine, USUAL, USUAL_CALLS, usual, wall } from '@app/domain';
+import { addDays, AREAS, type Calls, comesOn, daysBetween, endedAt, type Entry, type Hints, type Item, kindOn, type Limits, minuteOf, moment, NIGHT, type Plan, rank, type Routine, USUAL, USUAL_CALLS, usual, wall } from '@app/domain';
 import { caps, CONFIG, type ItemInput, type Placed, plan } from '@app/planner';
 import { allFolders } from './folders.ts';
+import { habitNow } from './habit.ts';
 import { paceNow } from './pace.ts';
 import { remind } from './reminders.ts';
 
@@ -10,17 +11,17 @@ import { remind } from './reminders.ts';
 
 type ItemRow = typeof items.$inferSelect;
 /** Everything is worked out for one moment: where the user is in the day, and when the day began. */
-export type Now = { userId: string; at: Date; tz: string; routine: Routine; calls: Calls; areas: string[]; ordered: boolean; limits: Limits | null; /** Letters stay after they were sorted */ keep: boolean; /** What was missed comes on top of the next day */ onTop: boolean; /** Things have a time to finish by */ times: boolean; today: string; minute: number };
+export type Now = { userId: string; at: Date; tz: string; routine: Routine; calls: Calls; areas: string[]; ordered: boolean; limits: Limits | null; /** Letters stay after they were sorted */ keep: boolean; /** What was missed comes on top of the next day */ onTop: boolean; /** Things have a time to finish by */ times: boolean; hints: Hints; today: string; minute: number };
 
 const ALL_DAY = 360, WEEKS = 14; // the Week page shows two of them, also when the plan ends earlier
 /** The day changes in the middle of the sleep before it. So at 1 AM it is still the day the user is in. */
 const turn = (r: Routine, day: string) => Math.max(0, Math.round((usual(r, addDays(day, -1)).sleep - 1440 + usual(r, day).wake) / 2));
 
 type Life = Pick<Now, 'tz' | 'routine'>;
-const wakingDay = (at: Date, { tz, routine }: Life) => { const w = wall(at, tz); return w.minute < turn(routine, w.day) ? { day: addDays(w.day, -1), minute: w.minute + 1440 } : w; };
+export const wakingDay = (at: Date, { tz, routine }: Life) => { const w = wall(at, tz); return w.minute < turn(routine, w.day) ? { day: addDays(w.day, -1), minute: w.minute + 1440 } : w; };
 export async function here(tx: Tx, userId: string, at: Date): Promise<Now> {
-  const [u] = await tx.select({ tz: users.timezone, routine: users.routine, calls: users.calls, areas: users.areas, limits: users.limits, keep: users.keepLetters, onTop: users.missedOnTop, times: users.finishTimes }).from(users), life = { tz: u!.tz, routine: u!.routine ?? USUAL }, { day, minute } = wakingDay(at, life);
-  return { userId, at, ...life, calls: u!.calls ?? USUAL_CALLS, areas: u!.areas ?? AREAS, ordered: !!u!.areas, limits: u!.limits, keep: u!.keep, onTop: u!.onTop, times: u!.times, today: day, minute };
+  const [u] = await tx.select({ tz: users.timezone, routine: users.routine, calls: users.calls, areas: users.areas, limits: users.limits, keep: users.keepLetters, onTop: users.missedOnTop, times: users.finishTimes, hints: users.hints }).from(users), life = { tz: u!.tz, routine: u!.routine ?? USUAL }, { day, minute } = wakingDay(at, life);
+  return { userId, at, ...life, calls: u!.calls ?? USUAL_CALLS, areas: u!.areas ?? AREAS, ordered: !!u!.areas, limits: u!.limits, keep: u!.keep, onTop: u!.onTop, times: u!.times, hints: u!.hints ?? {}, today: day, minute };
 }
 /** One change after the other for each user. The lock ends with the transaction. */
 export const lock = (tx: Tx, userId: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`);
@@ -51,11 +52,12 @@ async function think(tx: Tx, n: Now, more = 0, slipped: Slipped[] = []) {
   const old = await tx.select().from(planEntries).where(eq(planEntries.status, 'planned')).orderBy(asc(planEntries.planDate), asc(planEntries.sliceIdx));
   const changes = (await tx.select().from(dayChanges).where(gte(dayChanges.until, today)).orderBy(asc(dayChanges.id))).map((c) => c.change);
   // Less time on a day, and after it a little more each day until it is normal again
-  const factor = (day: string) => changes.reduce((f, c) => {
+  // On a free day nothing is planned, so nothing is caught up there either
+  const factor = (day: string) => (kindOn(n.routine, day)?.most === 0 ? 0 : changes.reduce((f, c) => {
     if (c.kind !== 'less' || day < c.from) return f;
     const after = Math.max(0, daysBetween(c.to, day));
     return after > c.ease ? f : (f * (c.percent + ((100 - c.percent) * after) / (c.ease + 1))) / 100;
-  }, 1);
+  }, 1));
   const calm = factor(today) === 1, strict = n.onTop && calm; // whoever is ill or has less time does not have to catch up (3.14)
   const open = await tx.select().from(items).where(eq(items.status, 'open')).orderBy(asc(items.id));
   const past = new Map((await tx.select({
@@ -96,7 +98,7 @@ async function think(tx: Tx, n: Now, more = 0, slipped: Slipped[] = []) {
   const busy = [...things.filter((t) => t.i.type === 'fixed' && !t.i.weekdays).map((t) => ({ startAt: t.i.startAt!, endAt: t.i.endAt! })), ...away];
   const weekly = things.filter((t) => t.i.weekdays).map(({ i }) => ({ i, first: wall(i.startAt!, tz), len: (i.endAt!.getTime() - i.startAt!.getTime()) / 60_000 }));
   // The limit of a day is for all of it, so what is done today already counts. Only what came on top does not, as far as the day would be too full with it.
-  const mostOf = (day: number) => n.limits?.[new Date(addDays(today, day)).getUTCDay()] ?? null, all0 = [...past.values()], done = all0.reduce((s, p) => s + p.doneToday, 0);
+  const mostOf = (day: number) => kindOn(n.routine, addDays(today, day))?.most ?? n.limits?.[new Date(addDays(today, day)).getUTCDay()] ?? null, all0 = [...past.values()], done = all0.reduce((s, p) => s + p.doneToday, 0);
   const grown = Math.min(all0.reduce((s, p) => s + p.carriedToday, 0), Math.max(0, done + ofToday.reduce((s, e) => s + e.plannedMin, 0) - (mostOf(0) ?? Infinity)));
   const limit = (day: number) => { const most = mostOf(day); return most === null ? {} : { limit: Math.max(0, most - (day ? 0 : done - grown)) }; };
   // one week more than the last end, because a task that can wait may slip that far
@@ -227,7 +229,7 @@ export async function view(tx: Tx, n: Now): Promise<Plan> {
     seq: r?.planSeq ?? 0, notToday: report?.notToday.filter((x) => ids.includes(x.itemId)) ?? [], overload: report?.overload ?? null, changes: changes.map((c) => ({ id: c.id, change: c.change })), offer: offer?.id ?? null,
     missed: rows.filter((x) => x.i.status === 'open' && report?.missed.includes(x.i.id)).map((x) => x.i.id),
     behind: slow!.min > week.reduce((s, m) => s + m, 0) / Math.max(1, week.length) / 4 ? slow!.min : 0, calls: n.calls, areas: n.areas, ordered: n.ordered, limits: n.limits, keep: n.keep, onTop: n.onTop, times: n.times, pace: await paceNow(tx), longer: report?.longer ?? 0, folders: (await allFolders(tx)).map(({ id, up, name, away, page, usedAt }) => ({ id, up, name, away, page, quiet: Math.max(0, Math.floor((n.at.getTime() - usedAt.getTime()) / 86_400_000)) })),
-    day: n.today, routine: said!.routine, capacity: r?.capacityMin ?? 0, caps: report?.caps ?? [], overflow: r?.overflow ?? [],
+    habit: said!.routine && (await habitNow(tx, n)), day: n.today, routine: said!.routine, capacity: r?.capacityMin ?? 0, caps: report?.caps ?? [], overflow: r?.overflow ?? [],
     items: rows.map(({ i, day, t }): Item => ({ id: i.id, type: i.type, kind: i.kind, area: i.area, folder: i.folderId, risk: report?.risks[i.id] ?? 0, title: i.title, scene: i.scene as Item['scene'], day, at: iso(i.dueAt ?? t.startAt), end: iso(t.endAt), weekdays: i.weekdays, until: i.until, every: i.every, minutes: i.effortMin, left: i.leftMin, guessed: i.guessed, guess: i.firstGuess, notes: i.notes, waited: Math.max(0, daysBetween(doneOn.get(i.id) ?? wakingDay(i.createdAt, n).day, n.today)) })),
     // Without finish-by times only a real end with a time is shown. The order still is the one the planner would take.
     entries: counted.filter(({ e }) => e.planDate >= n.today).sort((a, b) => (n.times ? 0 : a.e.planDate.localeCompare(b.e.planDate) || (a.e.finishBy?.getTime() ?? 0) - (b.e.finishBy?.getTime() ?? 0))).map(({ e, part }): Entry => ({ id: e.id, itemId: e.itemId, day: e.planDate, minutes: e.plannedMin, by: iso(n.times ? e.finishBy : ends.get(`${e.itemId} ${e.planDate}`) ?? null), done: e.status === 'done', kind: e.kind, pinned: e.pinned, reason: e.reason, ...(e.kind === 'goal' ? { part: 1, parts: 1 } : { part, parts: parts.get(e.itemId)! }) })),
