@@ -10,6 +10,7 @@ export * from './search.ts';
 export * from './talk.ts';
 export * from './tell.ts';
 export * from './time.ts';
+export * from './long.ts';
 export * from './when.ts';
 
 // ---------- errors: one list for the server and the app ----------

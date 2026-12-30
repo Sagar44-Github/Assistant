@@ -1,3 +1,4 @@
+import { DATE } from './long.ts';
 import { addDays } from './time.ts';
 
 // The AI only copies the words of a date. What day that is, is decided here (UND-1, rule 6).
@@ -133,5 +134,6 @@ export function timeOf(words: string, end = ''): { time: string; check?: string 
 }
 
 const flat = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
-/** Lines with a weekday and a time that nothing was made of. The user has to see them, because the AI can miss something, or a text can tell it to leave something out. shortcut: a table that has its days only in the top row is not checked, once real timetables show that it is needed. */
-export const overlooked = (text: string, quotes: string[]) => text.split('\n').map((l) => l.trim()).filter((l) => weekdaysOf(l).length > 0 && /\b\d{1,2}[:.]\d{2}\b|\b\d{1,2} ?[ap]\.?m\b/i.test(l) && !quotes.some((q) => flat(q) && (flat(l).includes(flat(q)) || flat(q).includes(flat(l)))));
+/** Lines with a day that nothing was made of: a date, or a weekday and a time. The user has to see them, because the AI can miss something, or a text can tell it to leave something out. shortcut: a table that has its days only in the top row is not checked, once real timetables show that it is needed. */
+const dated = new RegExp(`(?<![\\w/.-])${DATE}(?![\\w/-])`, 'i');
+export const overlooked = (text: string, quotes: string[]) => text.split('\n').flatMap((l) => (l.length > 200 && !l.startsWith('|') ? l.split(/(?<=[.!?]) (?=\p{Lu})/u) : [l])).map((l) => l.trim()).filter((l) => !/^(?:Date|From): |\b(?:class(?:es)?|term|semester|lessons?)\b.*\b(?:begins?|starts?|ends?|until|to)\b/i.test(l) && (dated.test(l) || (weekdaysOf(l).length > 0 && /\b\d{1,2}[:.]\d{2}\b|\b\d{1,2} ?[ap]\.?m\b/i.test(l))) && !quotes.some((q) => flat(q) && (flat(l).includes(flat(q)) || flat(q).includes(flat(l)))));

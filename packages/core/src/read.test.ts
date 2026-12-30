@@ -1,8 +1,9 @@
 import { fileURLToPath } from 'node:url';
 import { createLlm, freeModels } from '@app/llm';
 import { recorded } from '@app/testkit/recorded';
+import { worthReading } from '@app/domain';
 import { describe, expect, it } from 'vitest';
-import { candidatesOf, type Found, pieces, read } from './read.ts';
+import { candidatesOf, type Found, read } from './read.ts';
 
 const today = '2026-12-30', areas = ['Studies', 'Health'];
 type Thing = Found['things'][number];
@@ -46,9 +47,12 @@ describe('what the AI found is checked by code', () => {
     expect(candidatesOf({ things: [thing({}), thing({}), thing({ title: '  ' })] }, { text: 'x', today, areas })).toHaveLength(1);
     expect(candidatesOf({ things: many }, { text: '', today, areas })).toHaveLength(60);
   });
-  it('long texts are cut between paragraphs and nothing gets lost', () => {
-    const text = Array.from({ length: 40 }, (_, n) => `Line ${n} ${'word '.repeat(40)}`.trim()).join('\n'), p = pieces(text, 1000);
-    expect(p.every((x) => x.length <= 1000)).toBe(true); expect(p.join('\n')).toBe(text); expect(pieces('  ')).toEqual([]); expect(pieces('y'.repeat(2500), 1000)).toHaveLength(3);
+  it('of a long text the AI only gets the parts that can hold something to do, under their headings', () => {
+    const fill = (n: number) => `Quiet words about nothing ${n}. `.repeat(60).trim(), text = Array.from({ length: 40 }, (_, n) => `# Chapter ${n}\n${fill(n)}${n === 7 ? '\nHand in the essay by 26 February 2027.' : ''}${n === 30 ? '\n\n| Test | Date |\n| Two | 20 April 2027 |' : ''}`).join('\n\n'), { asks, skipped } = worthReading(text);
+    expect(asks).toHaveLength(1); expect(skipped).toBe(0); expect(asks[0]).toContain('# Chapter 7\n'); expect(asks[0]).toContain('# Chapter 30\n| Test | Date |\n| Two |'); expect(asks[0]!.length).toBeLessThan(3000);
+    expect(worthReading('Buy milk')).toEqual({ asks: ['Buy milk'], skipped: 0 }); expect(worthReading(' ').asks).toEqual([]);
+    const full = worthReading(Array.from({ length: 900 }, (_, n) => `Task ${n} is due on 3 May 2027, and here is why it matters to all of us.`).join('\n\n'));
+    expect(full.asks.length).toBeLessThan(4); expect(full.asks.every((x) => x.length <= 7000)).toBe(true); expect(full.skipped).toBeGreaterThan(500);
   });
   it('without a kept answer a test does not ask the AI', async () => {
     const llm = createLlm({ models: freeModels({ groq: 'k', openrouter: undefined, cloudflare: undefined, account: undefined }), fetch: recorded(fileURLToPath(new URL('./nothing-here', import.meta.url))) });

@@ -1,8 +1,9 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { type Db, llmCalls } from '@app/db';
-import { addDays, type Candidate, endOf, longDay, minuteOf, NewItem, orderOf, type Question, said, SCENES, type Scene, startOf, timeOf, weekdaysOf, whenOf } from '@app/domain';
+import { addDays, type Candidate, endOf, longDay, minuteOf, NewItem, orderOf, type Question, said, SCENES, type Scene, startOf, timeOf, weekdaysOf, whenOf, worthReading } from '@app/domain';
 import { type Answer, type Book, type Llm, outside, promptOf } from '@app/llm';
 import { z } from 'zod';
+import { findsIn, type Thing } from './finds.ts';
 
 /** What the AI may answer. Words are copied, the code decides what they mean. It gets no tools, so this is all it can do. */
 export const Found = z.strictObject({
@@ -21,9 +22,9 @@ const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').tr
 const MOST = 60, GUESS = 60;
 
 /** Makes things the app knows out of the answer. What is not certain says so. Nothing is saved here. */
-export function candidatesOf({ things }: Found, { text, today, areas, doubts = [] }: Around): Candidate[] {
+export function candidatesOf({ things }: { things: Thing[] }, { text, today, areas, doubts = [] }: Around, most = MOST): Candidate[] {
   const all = plain(text), there = (s: string | null) => !!s && all.includes(plain(s)), order = orderOf(text), seen = new Set<string>();
-  return things.slice(0, MOST).flatMap((t): Candidate[] => {
+  return things.slice(0, most).flatMap((t): Candidate[] => {
     const check = new Set<string>(), title = t.title.replace(/\s+/g, ' ').trim().slice(0, 200).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
     if (!title) return [];
     if (!there(t.quote)) check.add('I cannot find these words in your text.');
@@ -63,7 +64,8 @@ export function candidatesOf({ things }: Found, { text, today, areas, doubts = [
       if (t.kind === 'weekly') {
         const weekdays = weekdaysOf(t.day_words ?? '');
         if (!weekdays.length || !from) return later('Which day of the week, and at what time?');
-        const first = startOf(text, today) ?? today, until = endOf(text, first), words = `${t.day_words} ${t.quote}`, second = /\b[Ww](?:eek|EEK) B\b/.test(words) || /\beven weeks?\b/i.test(words), every = second || /\b[Ww](?:eek|EEK) A\b/.test(words) || /\b(?:odd weeks?|every (?:second|other|2nd)|alternat\w*|fortnight\w*|bi-?weekly)\b/i.test(words);
+        const first = t.exact?.first ?? startOf(text, today) ?? today, until = t.exact ? t.exact.until : endOf(text, first), words = `${t.day_words} ${t.quote}`, second = /\b[Ww](?:eek|EEK) B\b/.test(words) || /\beven weeks?\b/i.test(words), every = second || /\b[Ww](?:eek|EEK) A\b/.test(words) || /\b(?:odd weeks?|every (?:second|other|2nd)|alternat\w*|fortnight\w*|bi-?weekly)\b/i.test(words);
+        if (t.exact) return { type: 'fixed', ...base, day: first, weekdays, ...span(), ...(until && { until }), ...(t.exact.every && { every: t.exact.every }) };
         if (every) check.add(`It comes every second week. Is the first one in the week of ${said(addDays(first, second ? 7 : 0))}?`);
         return { type: 'fixed', ...base, day: addDays(first, second ? 7 : 0), weekdays, ...span(), ...(until && { until }), ...(every && { every: 2 as const }) };
       }
@@ -86,27 +88,16 @@ export function candidatesOf({ things }: Found, { text, today, areas, doubts = [
   });
 }
 
-const PIECE = 7000;
-/** Long texts are read in pieces, cut between paragraphs, because the free plan only takes so much in a minute. */
-export function pieces(text: string, most = PIECE) {
-  const out: string[] = [];
-  for (let rest = text.trim(); rest;) {
-    if (rest.length <= most) { out.push(rest); break; }
-    const cut = ['\n\n', '\n', '. ', ' '].map((s) => rest.lastIndexOf(s, most)).find((n) => n > most / 2) ?? most;
-    out.push(rest.slice(0, cut).trim()); rest = rest.slice(cut).trim();
-  }
-  return out;
-}
-
-/** Reads a text. All or nothing: when one piece cannot be read, the whole text is read again later. */
+/** Reads a text. What is clear, code understands alone. The AI only gets the rest, and nothing at all when there is no rest.
+ *  All or nothing: when one piece cannot be read, the whole text is read again later. */
 export async function read(llm: Llm, book: Book, around: Around): Promise<Answer<Candidate[]>> {
-  const prompt = promptOf('read'), things: Found['things'] = [], head = `Today is ${longDay(around.today)} ${around.today.slice(0, 4)}.\nAreas: ${around.areas.join(', ') || 'none'}\n${around.notes ?? ''}\n`;
-  for (const piece of pieces(around.text)) {
+  const prompt = promptOf('read'), { things, rest } = findsIn(around.text, around.today), own = things.length, head = `Today is ${longDay(around.today)} ${around.today.slice(0, 4)}.\nAreas: ${around.areas.join(', ') || 'none'}\n${around.notes ?? ''}\n`;
+  for (const piece of worthReading(rest).asks) {
     const r = await llm.complete({ prompt, text: head + outside(piece), schema: Found, book });
     if (!r.ok) return r;
     things.push(...r.data.things);
   }
-  return { ok: true, data: candidatesOf({ things }, around), prompt: prompt.id };
+  return { ok: true, data: candidatesOf({ things }, around, MOST + own), prompt: prompt.id };
 }
 
 /** The count behind the free limit. Only numbers go in, never a word of what was read. */

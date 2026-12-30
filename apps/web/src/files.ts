@@ -49,10 +49,11 @@ async function photo(file: File, name: string): Promise<Part> {
 async function pdf(file: File, name: string): Promise<Part> {
   const doc = await openPdf(file, MOST.pages).catch((e: Error) => { throw new Unreadable(e.message === 'PasswordException' ? `${name} has a password. I cannot open it.` : `I cannot open ${name}. Is it a whole PDF?`); });
   try {
-    const extra: Extra[] = [], pictures = new Map<number, NewPage[]>(), shots: { page: number; blob: Blob; on: Piece['on'] }[] = [], able = doc.pages.some((p) => p.holes.length) && await canRead(); let many = 0, left = 0, unread = false;
+    const extra: Extra[] = [], pictures = new Map<number, NewPage[]>(), shots: { page: number; blob: Blob; on: Piece['on'] }[] = [], able = doc.pages.some((p) => p.holes.length) && await canRead(); let many = 0, left = 0, tries = 0, unread = false;
     for (const { page, w, h, holes } of doc.pages) for (const box of holes) {
       const big = box.w * box.h > 0.2 * w * h;
       if (!able && !big) continue; // a small picture is mostly a logo
+      if (able && tries++ >= MOST.scans) { left++; continue; }
       const part = await doc.picture(page, box).catch(() => null), seen = part && await look(part, page, true);
       if (seen?.sheet && !poor(seen.sheet)) { extra.push({ page, ...placed(seen.sheet, box) }); shots.push({ page, blob: seen.picture, on: [box.x / w, box.y / h, box.w / w, box.h / h].map((v) => Math.round(v * 1000)) as Piece['on'] }); continue; }
       if (!big) continue;
@@ -62,7 +63,7 @@ async function pdf(file: File, name: string): Promise<Part> {
       many++; pictures.set(page, [...(pictures.get(page) ?? []), kept ? await pictureOf(kept) : await doc.picture(page, box).then(drawn)]); // the first drawing went to the worker
     }
     const { pages: read, hidden } = await doc.write(extra), where: number[] = [], pages = doc.pages.reduce<NewPage[]>((l, s, k) => { where.push(l.length); return [...l, ...(read[k]!.text ? [read[k]!] : []), ...(pictures.get(s.page) ?? [])]; }, []), help = shots.length ? await helpFor(read, where, shots) : undefined;
-    const note = [doc.total > MOST.pages && `I take the first ${MOST.pages} of ${doc.total} pages.`, left && `${left} pictures in it are left out, ${MOST.pictures} at once is the most.`, doc.broken.length && `I cannot open page ${doc.broken.join(', ')}.`, hidden.length > 3 && 'It has words that one cannot see. I did not use them.'].filter(Boolean).join(' ');
+    const note = [doc.total > MOST.pages && `I take the first ${MOST.pages} of ${doc.total} pages.`, left && `${left} ${left === 1 ? 'picture' : 'pictures'} in it ${left === 1 ? 'is' : 'are'} left out, that is more than I can read at once.`, doc.broken.length && `I cannot open page ${doc.broken.join(', ')}.`, hidden.length > 3 && 'It has words that one cannot see. I did not use them.'].filter(Boolean).join(' ');
     return { kind: 'pdf', name, pages, ...(help && { help }), file: { form: 'pdf', name, blob: file }, ...(note && { note }), ...(unread && { unread: file }) };
   } finally { await doc.close(); }
 }

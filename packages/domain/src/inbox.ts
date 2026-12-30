@@ -4,7 +4,7 @@ import { Candidate } from './plan.ts';
 // What the user throws in (CAP-1, CAP-2). Everything that came in together is one letter. A file never leaves the phone: only its words do, or pictures of pages that have no words.
 
 /** The most in one letter. A picture costs a whole question to the AI, and there are about 95 of those a day. */
-export const MOST = { pages: 50, pictures: 10, letters: 100_000, megabytes: 20, side: 1600 };
+export const MOST = { pages: 200, pictures: 10, /** Pages without words that this device reads itself */ scans: 30, letters: 400_000, megabytes: 20, side: 1600 };
 const words = z.string().max(MOST.letters);
 /** Where a piece of the text comes from, see `Span` in packages/reader: from, to, page, x, y, w, h, reader, how sure, doubtful letters */
 const Span = z.array(z.int().min(0)).min(9).max(60);

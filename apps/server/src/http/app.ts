@@ -111,7 +111,7 @@ export async function buildApp({ config, db, identity, google, changes, notifica
       if (!(req.body instanceof Readable)) throw new AppError('VALIDATION_FAILED');
       return reply.code(201).send(await papers.add(me(req).userId, read(NewPaper, what), req.body, Number(req.headers['content-length']) || 0));
     });
-    v1.post('/papers/:id/words', { bodyLimit: 512 * 1024 }, async (req, reply) => { await papers.words(me(req).userId, read(id, req.params).id, read(z.strictObject({ text: z.string().min(1).max(MOST.letters) }), req.body).text); return reply.code(204).send(); });
+    v1.post('/papers/:id/words', { bodyLimit: MOST.letters * 4 }, async (req, reply) => { await papers.words(me(req).userId, read(id, req.params).id, read(z.strictObject({ text: z.string().min(1).max(MOST.letters) }), req.body).text); return reply.code(204).send(); });
     v1.get('/papers/:id/words', (req) => papers.read(me(req).userId, read(id, req.params).id));
     // the file never changes, so this phone may keep it. Nobody in between may.
     v1.get('/papers/:id/file', async (req, reply) => {
