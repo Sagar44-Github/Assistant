@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\n  \"things\": [\n    {\n      \"title\": \"go fishing\",\n      \"kind\": \"event\",\n      \"day_words\": \"12th\",\n      \"day_guess\": \"2026-12-12\",\n      \"from_words\": null,\n      \"to_words\": null,\n      \"minutes\": null,\n      \"minutes_said\": false,\n      \"scene\": \"sport\",\n      \"area\": \"Hobbies\",\n      \"parts\": [],\n      \"quote\": \"go fishing on the 12th\",\n      \"unclear\": \"no\"\n    }\n  ]\n}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1134,
+  "completion_tokens": 228
+ }
+}

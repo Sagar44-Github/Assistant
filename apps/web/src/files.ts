@@ -29,7 +29,9 @@ async function pdf(file: File, name: string): Promise<Part> {
     const pages: NewPage[] = []; let pictures = 0, left = 0;
     for (let n = 1; n <= Math.min(doc.numPages, MOST.pages); n++) {
       const page = await doc.getPage(n), text = (await page.getTextContent()).items.map((i) => ('str' in i ? i.str + (i.hasEOL ? '\n' : '') : '')).join('').trim();
-      if (text.length >= 20) pages.push({ text });
+      // a table loses its columns as text, and with them the days. So a timetable is read as a picture.
+      const week = new Set(text.toLowerCase().match(/\b(?:mon|tue|wed|thu|fri|sat)/g)).size >= 3;
+      if (text.length >= 20 && (!week || pictures === MOST.pictures)) pages.push({ text });
       else if (pictures === MOST.pictures) left++;
       else {
         pictures++;

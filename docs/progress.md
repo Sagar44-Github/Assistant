@@ -6,7 +6,7 @@ Claude: read this at the start of a session and update it after every finished s
 
 ## Next step
 
-Phase 6 goes on: 6.1, 6.2 and 6.4 to 6.8 are done. 6.3 stays open until the user gives about 30 real examples. The Groq key is there. Next is 6.9. Phases 4 and 5 are built, their exit gates need several real days with a real phone.
+Phase 6 goes on: 6.1, 6.2 and 6.4 to 6.10 are done. 6.3 stays open until the user gives about 30 real examples. The Groq key is there. Next is 6.11. Phases 4 and 5 are built, their exit gates need several real days with a real phone.
 
 **Build slices in the order of their numbers** (the user complained about jumping around). **Few tests, no repeated rounds** (the user complained about that several times). Folders have no slice yet, ask the user where they belong.
 
@@ -17,6 +17,19 @@ Still open and needs the user: the accounts and the phone, steps 1 to 8 in `docs
 - Name of the app, and which phone it is tested on
 
 ## Log
+
+### Phase 6, the timetable: 6.10 (30 December 2026)
+
+- Two or more weekly things in one letter are shown as a week. One yes keeps all of them in one change set, so one undo takes all of them back. Two classes at the same time are said, a wrong one is changed or thrown away right there. Corrections wait in the page (`mine`) until the yes, a reload forgets them.
+- "Classes begin on 11 January" is found by code (`startOf` in `when.ts`), the user can change the day. A class never gets a question about its day.
+- A PDF page with three or more weekdays is read as a picture, because its text loses the columns and with them the days.
+- Not proved: a real timetable. Not there: the end of a term, a class every second week.
+
+### Phase 6, one short question: 6.9 (30 December 2026)
+
+- The code asks, never the AI (`ask` on a found thing). Four cases: two days are possible (3/4), the day was only guessed, something needs a day and has none, or there is only a name and a day. At most one question, the day first. Every answer is the finished thing, so one tap keeps it.
+- `When.or` is the other possible day. "Please check" stays for what is only a small doubt, such as a guessed end.
+- Prompt `read/v3`: v2 hardly ever estimated how long work takes, so nearly everything got the standard hour. The cases check estimates and questions now. `node tools/ai-eval.ts NAME` tries single cases.
 
 ### Phase 6, throwing in and looking through: 6.6 to 6.8 (30 December 2026)
 

@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\n  \"things\": [\n    {\n      \"title\": \"fee\",\n      \"kind\": \"deadline\",\n      \"day_words\": \"12 December 2026\",\n      \"day_guess\": \"2026-12-12\",\n      \"from_words\": null,\n      \"to_words\": null,\n      \"minutes\": 15,\n      \"minutes_said\": false,\n      \"scene\": \"quiet\",\n      \"area\": \"Money\",\n      \"parts\": [],\n      \"quote\": \"The fee was due on 12 December 2026, please pay it\",\n      \"unclear\": \"no\"\n    }\n  ]\n}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1142,
+  "completion_tokens": 214
+ }
+}

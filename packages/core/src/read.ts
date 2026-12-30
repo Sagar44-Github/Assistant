@@ -1,6 +1,6 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { type Db, llmCalls } from '@app/db';
-import { addDays, type Candidate, longDay, minuteOf, NewItem, orderOf, SCENES, type Scene, timeOf, weekdaysOf, whenOf } from '@app/domain';
+import { addDays, type Candidate, longDay, minuteOf, NewItem, orderOf, type Question, said, SCENES, type Scene, startOf, timeOf, weekdaysOf, whenOf } from '@app/domain';
 import { type Answer, type Book, type Llm, outside, promptOf } from '@app/llm';
 import { z } from 'zod';
 
@@ -24,48 +24,59 @@ const MOST = 60, GUESS = 60;
 export function candidatesOf({ things }: Found, { text, today, areas }: Around): Candidate[] {
   const all = plain(text), there = (s: string | null) => !!s && all.includes(plain(s)), order = orderOf(text), seen = new Set<string>();
   return things.slice(0, MOST).flatMap((t): Candidate[] => {
-    const check: string[] = [], title = t.title.replace(/\s+/g, ' ').trim().slice(0, 200).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
+    const check = new Set<string>(), title = t.title.replace(/\s+/g, ' ').trim().slice(0, 200).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
     if (!title) return [];
-    if (!there(t.quote)) check.push('I cannot find these words in your text.');
+    if (!there(t.quote)) check.add('I cannot find these words in your text.');
 
     // The day: the words count, and the guess of the AI only when the words say nothing
     let day = there(t.day_words) ? whenOf(t.day_words!, today, order) : null;
     const guess = t.day_guess && z.iso.date().safeParse(t.day_guess).success && t.day_guess >= addDays(today, -365) && t.day_guess <= addDays(today, 730) ? t.day_guess : null;
-    if (!day && guess && t.kind !== 'weekly') day = { day: guess, check: guess < today ? 'That day is over.' : 'I guessed the day.' };
+    const guessed = !day && !!guess && t.kind !== 'weekly';
+    if (guessed) day = { day: guess, ...(guess < today && { check: 'That day is over.' }) };
     const from = t.from_words && there(t.from_words) ? timeOf(t.from_words, t.to_words ?? '') : null, to = t.to_words && there(t.to_words) ? timeOf(t.to_words) : null;
 
     const parts = t.parts.map((p) => p.trim()).filter(Boolean).join('\n').slice(0, 600), area = areas.find((a) => a.toLowerCase() === t.area?.toLowerCase());
     const base = { title, scene: PRIVATE.test(title) ? 'quiet' as const : t.scene, ...(area && { area }), ...(parts && { notes: parts }) };
-    const later = (why?: string) => { if (why) check.push(why); return { type: 'later' as const, ...base }; };
+    const later = (why?: string) => { if (why) check.add(why); return { type: 'later' as const, ...base }; };
     const span = () => { // from and to, and an end is needed
-      if (from!.check) check.push(from!.check);
+      if (from!.check && t.kind !== 'weekly') check.add(from!.check); // a timetable is looked at as a whole week, there it is easy to see
       if (to && minuteOf(to.time) > minuteOf(from!.time)) return { from: from!.time, to: to.time };
-      check.push('I guessed when it ends.');
+      check.add('I guessed when it ends.');
       const end = Math.min(minuteOf(from!.time) + 60, 1439);
       return { from: from!.time, to: `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}` };
     };
-    const dated = <T>(make: (day: string) => T) => { if (day!.check) check.push(day!.check); return make(day!.day); };
+    const happens = t.kind === 'event' || t.kind === 'appointment';
+    /** The thing on this day. A time that was said is never lost, whatever the AI calls it. */
+    const on = (d: string, attend = happens): NewItem => {
+      if (attend) return from ? { type: 'fixed', ...base, day: d, ...span() } : { type: 'event', ...base, day: d };
+      if (from?.check) check.add(from.check);
+      const told = t.minutes_said && /\d|hour|minute|half/i.test(t.quote), minutes = Math.min(6000, Math.max(5, Math.round((t.minutes ?? GUESS) / 5) * 5));
+      return { type: 'work', kind: t.kind === 'exam' || t.kind === 'deadline' ? t.kind : 'task', ...base, minutes, ...(!told && { guessed: true }), day: d, ...(from && { time: from.time }) };
+    };
 
     const item: NewItem = (() => {
       if (t.kind === 'goal') return { type: 'goal', ...base };
       if (t.kind === 'weekly') {
         const weekdays = weekdaysOf(t.day_words ?? '');
         if (!weekdays.length || !from) return later('Which day of the week, and at what time?');
-        return { type: 'fixed', ...base, day: today, weekdays, ...span() };
+        return { type: 'fixed', ...base, day: startOf(text, today) ?? today, weekdays, ...span() };
       }
-      if (!day) return later(t.kind === 'later' || t.kind === 'task' ? undefined : 'I found no day for it.');
-      const attend = t.kind === 'event' || t.kind === 'appointment'; // a time that was said is never lost, whatever the AI calls it
-      if (attend && !from) return dated((d) => ({ type: 'event', ...base, day: d }));
-      if (attend) return dated((d) => ({ type: 'fixed', ...base, day: d, ...span() }));
-      if (from?.check) check.push(from.check);
-      const said = t.minutes_said && /\d|hour|minute|half/i.test(t.quote), minutes = Math.min(6000, Math.max(5, Math.round((t.minutes ?? GUESS) / 5) * 5));
-      return dated((d) => ({ type: 'work', kind: t.kind === 'later' ? 'task' : t.kind as 'exam' | 'deadline' | 'task', ...base, minutes, ...(!said && { guessed: true }), day: d, ...(from && { time: from.time }) }));
+      if (!day) return later();
+      if (day.check) check.add(day.check);
+      return on(day.day);
     })();
+
+    // One question at most. The day first, because without it nothing can be planned.
+    const late = { type: 'later' as const, ...base }, none = { label: 'No date yet', item: late };
+    const ask: Question | undefined = t.kind === 'weekly' ? undefined : day?.or ? { words: `Is it ${said(day.day)} or ${said(day.or)}?`, answers: [day.day, day.or].map((d) => ({ label: said(d), item: on(d) })) }
+      : day && guessed && !day.check ? { words: 'Which day is it? I can only guess.', answers: [{ label: said(day.day), item }, { label: 'Another day', item, open: true }, none] }
+      : !day && (happens || t.kind === 'exam' || t.kind === 'deadline') ? { words: 'When is it?', answers: [{ label: 'Choose the day', item: on(today), open: true }, none] }
+      : day && t.unclear === 'kind' && t.kind !== 'goal' ? { words: `Do you have to finish it by ${said(day.day)}, or does it happen on that day?`, answers: [{ label: 'I have to do it', item: on(day.day, false) }, { label: 'It happens', item: on(day.day, true) }] } : undefined;
 
     const key = JSON.stringify([item.type, plain(title), 'day' in item && item.day, 'from' in item && item.from, 'weekdays' in item && item.weekdays]);
     if (seen.has(key) || !NewItem.safeParse(item).success) return [];
     seen.add(key);
-    return [{ item, check, quote: t.quote.trim().slice(0, 300), unclear: t.unclear }];
+    return [{ item, ...(ask && { ask }), check: [...check], quote: t.quote.trim().slice(0, 300), unclear: t.unclear }];
   });
 }
 

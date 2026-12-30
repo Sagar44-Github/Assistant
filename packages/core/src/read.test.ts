@@ -16,14 +16,24 @@ describe('what the AI found is checked by code', () => {
   });
   it('words that are not in the text do not count, and a guess says that it is one', () => {
     const c = one('Essay soon', { title: 'Essay', kind: 'deadline', day_words: 'Friday', day_guess: '2027-01-04', quote: 'Essay on Friday' });
-    expect(c?.item).toMatchObject({ day: '2027-01-04' }); expect(c?.check).toEqual(['I cannot find these words in your text.', 'I guessed the day.']);
-    expect(one('Essay', { title: 'Essay', kind: 'exam', day_guess: '2099-01-01' })).toMatchObject({ item: { type: 'later' }, check: ['I found no day for it.'] });
+    expect(c?.item).toMatchObject({ day: '2027-01-04' }); expect(c?.check).toEqual(['I cannot find these words in your text.']); expect(c?.ask?.answers.map((a) => a.label)).toEqual(['Monday 4 January', 'Another day', 'No date yet']);
+    expect(one('Essay', { title: 'Essay', kind: 'exam', day_guess: '2099-01-01' })).toMatchObject({ item: { type: 'later' }, ask: { words: 'When is it?', answers: [{ open: true, item: { type: 'work', kind: 'exam' } }, { item: { type: 'later' } }] } });
+  });
+  it('one question, only when it is really unclear, and every answer is the finished thing', () => {
+    expect(one('Form by 3/4', { title: 'Form', kind: 'deadline', day_words: '3/4', unclear: 'kind' })?.ask).toMatchObject({ words: 'Is it Saturday 3 April or Thursday 4 March?', answers: [{ item: { day: '2027-04-03' } }, { item: { day: '2027-03-04' } }] });
+    expect(one('Maths 8 Jan', { title: 'Maths', day_words: '8 Jan', unclear: 'kind' })?.ask?.answers.map((a) => a.item.type)).toEqual(['work', 'event']);
+    expect(one('Maths 8 Jan', { title: 'Maths', day_words: '8 Jan' })?.ask).toBeUndefined(); expect(one('Photos', { title: 'Photos', kind: 'later' })?.ask).toBeUndefined();
   });
   it('a class every week, an appointment, and a doctor in the quiet room', () => {
     expect(one('Physics Mon and Wed 10-11:30 am', { title: 'Physics', kind: 'weekly', day_words: 'Mon and Wed', from_words: '10', to_words: '11:30 am' })?.item).toMatchObject({ type: 'fixed', weekdays: [1, 3], from: '10:00', to: '11:30' });
     expect(one('Dr. Rao 4pm tomorrow', { title: 'Dr. Rao', kind: 'appointment', day_words: 'tomorrow', from_words: '4pm', scene: 'chem' })).toMatchObject({ item: { type: 'fixed', scene: 'quiet', from: '16:00', to: '17:00' }, check: ['I guessed when it ends.'] });
     expect(one('7 pm at lena', { title: 'lena', kind: 'event', day_guess: '2027-01-02', from_words: '7 pm' })?.item).toMatchObject({ type: 'fixed', title: 'Lena', from: '19:00' });
     expect(one('Fishing on the 12th', { title: 'Fishing', kind: 'appointment', day_words: 'the 12th' })?.item).toEqual({ type: 'event', title: 'Fishing', scene: 'desk', day: '2027-01-12' });
+  });
+  it('a class has no question about its day, and counts from the day the classes begin', () => {
+    const c = one('Classes begin on 11 January 2027\nWed 9:00 - 10:00 Maths', { title: 'Maths', kind: 'weekly', day_words: 'Wed', from_words: '9:00', to_words: '10:00' });
+    expect(c).toMatchObject({ item: { day: '2027-01-11', weekdays: [3], from: '09:00', to: '10:00' }, check: [] }); expect(c?.ask).toBeUndefined();
+    expect(one('Class starts at 9 on the ground floor\nWed 9-10 Maths', { title: 'Maths', kind: 'weekly', day_words: 'Wed', from_words: '9', to_words: '10' })?.item).toMatchObject({ day: today });
   });
   it('nothing twice, nothing empty, and never more than a page of it', () => {
     const many = Array.from({ length: 90 }, (_, n) => thing({ title: `Task ${n}` }));

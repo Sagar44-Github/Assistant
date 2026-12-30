@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\n  \"things\": [\n    {\n      \"title\": \"robotics\",\n      \"kind\": \"task\",\n      \"day_words\": \"8 january\",\n      \"day_guess\": \"2027-01-08\",\n      \"from_words\": null,\n      \"to_words\": null,\n      \"minutes\": 60,\n      \"minutes_said\": false,\n      \"scene\": \"quiet\",\n      \"area\": null,\n      \"parts\": [],\n      \"quote\": \"robotics 8 january\",\n      \"unclear\": \"kind\"\n    }\n  ]\n}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1132,
+  "completion_tokens": 244
+ }
+}

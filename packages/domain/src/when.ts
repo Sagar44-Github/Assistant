@@ -5,12 +5,14 @@ import { addDays } from './time.ts';
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'], MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const NUMBERS: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, ten: 10 };
 const DAY = '(sun|mon|tue|wed|thu|fri|sat)(?:s|r|rs|nes|ur|day|sday|nesday|rsday|ursday|urday)*', MONTH = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(?:uary|ruary|ch|il|e|y|ust|t|tember|ober|ember)?\\.?';
-const weekday = (day: string) => new Date(day).getUTCDay(), said = (day: string) => new Date(day).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '');
+const weekday = (day: string) => new Date(day).getUTCDay();
+/** Saturday 3 April */
+export const said = (day: string) => new Date(day).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '');
 const make = (y: number, m: number, d: number) => { const t = new Date(Date.UTC(y, m - 1, d)); return m >= 1 && m <= 12 && d >= 1 && t.getUTCMonth() === m - 1 ? t.toISOString().slice(0, 10) : null; };
 
 export type Order = 'day' | 'month';
 /** `check`: why the user should look at it. Without it the words were clear. */
-export type When = { day: string; check?: string };
+export type When = { day: string; check?: string; /** The other day it can be, just as likely */ or?: string };
 
 /** 3/4 is 3 April or 4 March. One other date in the same text that can only be read one way decides it for all. */
 export function orderOf(text: string): Order | null {
@@ -22,6 +24,12 @@ export function orderOf(text: string): Order | null {
     if (b > 12 && a <= 12) month = true;
   }
   return day === month ? null : day ? 'day' : 'month';
+}
+
+/** "Classes begin on 11 January": from when on a timetable counts. null: it says nothing about it, or the day is over. */
+export function startOf(text: string, today: string): string | null {
+  const m = /\b(?:begin|start|commence|resume)s?\b[^\n]{0,24}?\b(?:on|from)\b ([^\n.;]{3,30})/i.exec(text), w = m && whenOf(m[1]!, today, orderOf(text));
+  return w && !w.check && !w.or && w.day > today ? w.day : null;
 }
 
 /** The day these words mean, seen from today. null: they do not name a day. */
@@ -55,7 +63,7 @@ export function whenOf(words: string, today: string, order: Order | null = null)
     if (!one || !two || a === b) return one ?? two;
     if (order) return order === 'day' ? one : two;
     if (wd >= 0 && (weekday(one.day) === wd) !== (weekday(two.day) === wd)) return weekday(one.day) === wd ? one : two;
-    return { day: one.day, check: `It can also be ${said(two.day)}.` };
+    return { day: one.day, or: two.day };
   }
 
   if (/\bday after (?:tomorrow|tmrw|tmr)\b/.test(s)) return { day: addDays(today, 2) };
@@ -68,8 +76,8 @@ export function whenOf(words: string, today: string, order: Order | null = null)
   if (wd >= 0) {
     const inWeek = addDays(monday, (wd + 6) % 7), coming = inWeek > today ? inWeek : addDays(inWeek, 7), later = addDays(inWeek, 7);
     if (week) return { day: later };
-    if (next) return coming === later ? { day: later } : { day: later, check: `It can also be ${said(coming)}.` };
-    return inWeek === today ? { day: today, check: `It can also be ${said(later)}.` } : { day: coming };
+    if (next) return coming === later ? { day: later } : { day: later, or: coming };
+    return inWeek === today ? { day: today, or: later } : { day: coming };
   }
   const loose = 'No exact day was given.';
   if (/\bweekend\b/.test(s)) { const sat = addDays(monday, next ? 12 : 5); return { day: sat < today ? today : sat, check: loose }; }

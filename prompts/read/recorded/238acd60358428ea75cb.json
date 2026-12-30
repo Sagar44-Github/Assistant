@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\n  \"things\": [\n    {\n      \"title\": \"School trip\",\n      \"kind\": \"event\",\n      \"day_words\": \"21st\",\n      \"day_guess\": \"2027-01-21\",\n      \"from_words\": null,\n      \"to_words\": null,\n      \"minutes\": null,\n      \"minutes_said\": false,\n      \"scene\": \"quiet\",\n      \"area\": \"Studies\",\n      \"parts\": [],\n      \"quote\": \"School trip from 21st to 23rd January\",\n      \"unclear\": \"no\"\n    }\n  ]\n}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1138,
+  "completion_tokens": 218
+ }
+}

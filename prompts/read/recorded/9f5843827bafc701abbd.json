@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\n  \"things\": [\n    {\n      \"title\": \"Data Structures\",\n      \"kind\": \"weekly\",\n      \"day_words\": \"Mon & Wed\",\n      \"day_guess\": \"2027-01-04\",\n      \"from_words\": \"9:00\",\n      \"to_words\": \"10:00\",\n      \"minutes\": null,\n      \"minutes_said\": false,\n      \"scene\": \"code\",\n      \"area\": \"Studies\",\n      \"parts\": [],\n      \"quote\": \"Mon & Wed 9:00-10:00 Data Structures\",\n      \"unclear\": \"no\"\n    },\n    {\n      \"title\": \"Operating Systems\",\n      \"kind\": \"weekly\",\n      \"day_words\": \"Tue\",\n      \"day_guess\": \"2027-01-05\",\n      \"from_words\": \"11:00\",\n      \"to_words\": \"12:30\",\n      \"minutes\": null,\n      \"minutes_said\": false,\n      \"scene\": \"code\",\n      \"area\": \"Studies\",\n      \"parts\": [],\n      \"quote\": \"Tue 11:00-12:30 Operating Systems\",\n      \"unclear\": \"no\"\n    },\n    {\n      \"title\": \"Networks Lab\",\n      \"kind\": \"weekly\",\n      \"day_words\": \"Fri\",\n      \"day_guess\": \"2027-01-01\",\n      \"from_words\": \"14:00\",\n      \"to_words\": \"16:00\",\n      \"minutes\": null,\n      \"minutes_said\": false,\n      \"scene\": \"circuit\",\n      \"area\": \"Studies\",\n      \"parts\": [],\n      \"quote\": \"Fri 14:00-16:00 Networks Lab\",\n      \"unclear\": \"no\"\n    }\n  ]\n}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1164,
+  "completion_tokens": 708
+ }
+}

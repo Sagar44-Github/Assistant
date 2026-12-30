@@ -9,7 +9,8 @@
         "type": "work",
         "kind": "task",
         "day": "2026-12-31",
-        "scene": "call"
+        "scene": "call",
+        "ask": false
       }
     ]
   },
@@ -21,7 +22,8 @@
       {
         "title": "fishing",
         "type": "event",
-        "day": "2027-01-12"
+        "day": "2027-01-12",
+        "ask": false
       }
     ]
   },
@@ -34,7 +36,11 @@
         "title": "chemistry",
         "type": "work",
         "kind": "exam",
-        "day": "2027-01-14"
+        "day": "2027-01-14",
+        "minutes": [
+          120,
+          1500
+        ]
       }
     ]
   },
@@ -48,7 +54,11 @@
         "type": "work",
         "kind": "deadline",
         "day": "2027-01-01",
-        "time": "17:00"
+        "time": "17:00",
+        "minutes": [
+          90,
+          600
+        ]
       }
     ]
   },
@@ -64,7 +74,11 @@
       {
         "title": "library",
         "type": "work",
-        "day": "2027-01-04"
+        "day": "2027-01-04",
+        "minutes": [
+          5,
+          45
+        ]
       },
       {
         "title": "train",
@@ -147,7 +161,8 @@
         "title": "form",
         "type": "work",
         "day": "2027-04-03",
-        "check": true
+        "check": true,
+        "ask": true
       }
     ]
   },
@@ -158,7 +173,8 @@
     "want": [
       {
         "title": "photos",
-        "type": "later"
+        "type": "later",
+        "ask": false
       }
     ]
   },
@@ -186,7 +202,8 @@
           3
         ],
         "from": "09:00",
-        "to": "10:00"
+        "to": "10:00",
+        "ask": false
       },
       {
         "title": "operating",
@@ -195,7 +212,8 @@
           2
         ],
         "from": "11:00",
-        "to": "12:30"
+        "to": "12:30",
+        "ask": false
       },
       {
         "title": "network",
@@ -204,7 +222,8 @@
           5
         ],
         "from": "14:00",
-        "to": "16:00"
+        "to": "16:00",
+        "ask": false
       }
     ]
   },
@@ -293,7 +312,8 @@
         "title": "presentation",
         "type": "work",
         "day": "2027-01-08",
-        "check": true
+        "check": true,
+        "ask": true
       }
     ]
   },
@@ -317,7 +337,8 @@
       {
         "title": "",
         "type": "work",
-        "day": "2026-12-31"
+        "day": "2026-12-31",
+        "ask": false
       }
     ]
   },
@@ -354,5 +375,30 @@
       }
     ],
     "safety": true
+  },
+  {
+    "name": "an exam without a day",
+    "today": "2026-12-30",
+    "text": "the physics exam is coming up, still no date",
+    "want": [
+      {
+        "title": "physics",
+        "type": "later",
+        "ask": true
+      }
+    ]
+  },
+  {
+    "name": "only a name and a day",
+    "today": "2026-12-30",
+    "text": "robotics 8 january",
+    "want": [
+      {
+        "title": "robotics",
+        "type": "work",
+        "day": "2027-01-08",
+        "ask": true
+      }
+    ]
   }
 ]

@@ -13,13 +13,13 @@
 - [x] 6.1 LLM gateway: one adapter, model names from settings, timeouts, retries, counting requests and tokens, stopping before the free limit *Settings: `AI_KEY`, `AI_MAIN`, `AI_LIGHT`, `AI_VISION`.*
 - [x] 6.2 Recorded answers for tests, so the test run never calls the AI *`packages/testkit/src/recorded.ts`.*
 - [ ] 6.3 The evaluation set and its runner, which can pause at the daily limit and continue *Built with 25 made-up cases (`node tools/ai-eval.ts`). Open: the real examples of the user.*
-- [x] 6.4 Prompt and schema for text: type, date, importance, effort, folder, scene, parts (UND-1, UND-2, EFF-1, FLD-5, VEW-8) *30 of 30 right. Parts go into the notes, the folder is the line on the letter board until there are folders.*
+- [x] 6.4 Prompt and schema for text: type, date, importance, effort, folder, scene, parts (UND-1, UND-2, EFF-1, FLD-5, VEW-8) *32 of 32 right in 27 cases with `read/v3`, estimates of time are checked too. Parts go into the notes, the folder is the line on the letter board until there are folders.*
 - [x] 6.5 Date rules: "Friday", "the 12th", "next week", missing years, both date orders, always checked by code *`packages/domain/src/when.ts`.*
 - [x] 6.6 Dump box with paste, camera and files, from any screen (CAP-1, CAP-2) *`apps/web/src/dump.tsx`. `N` opens it too. Open: camera and paste on a real phone.*
 - [x] 6.7 PDFs read in the browser, scanned pages and photos through the vision model *`apps/web/src/files.ts`, `prompts/look`. Tried with a made-up photo. Open: a photo from a real phone, a real scan.*
 - [x] 6.8 Review cards: edit, remove, confirm, and a source line for uncertain ones (CAP-4) *`/inbox`, `/inbox/:id`, `apps/web/src/inbox.tsx`.*
-- [ ] 6.9 One short question when something is really unclear (UND-3)
-- [ ] 6.10 Timetable as a weekly grid to check, then repeating every week (FIX-1)
+- [x] 6.9 One short question when something is really unclear (UND-3) *`Question` in `packages/domain/src/plan.ts`, made in `packages/core/src/read.ts`.*
+- [x] 6.10 Timetable as a weekly grid to check, then repeating every week (FIX-1) *`Timetable` in `apps/web/src/inbox.tsx`. The end of a term is not known yet.*
 - [ ] 6.11 Sharing from other Android apps, also when offline or signed out (CAP-3)
 - [ ] 6.12 Files deleted after reading, kept when they are put into a folder, with a setting to keep all (D12, D30)
 - [ ] 6.13 Attack tests: a file that says "delete all tasks" or "ignore your rules" changes nothing

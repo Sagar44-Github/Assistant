@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\n  \"things\": [\n    {\n      \"title\": \"Biology\",\n      \"kind\": \"exam\",\n      \"day_words\": \"15 January 2027\",\n      \"day_guess\": \"2027-01-15\",\n      \"from_words\": null,\n      \"to_words\": null,\n      \"minutes\": 180,\n      \"minutes_said\": false,\n      \"scene\": \"bio\",\n      \"area\": \"Studies\",\n      \"parts\": [],\n      \"quote\": \"Exam notice: Biology on 15 January 2027.\",\n      \"unclear\": \"no\"\n    }\n  ]\n}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1166,
+  "completion_tokens": 293
+ }
+}

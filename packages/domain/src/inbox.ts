@@ -21,6 +21,8 @@ export type NewLetter = z.infer<typeof NewLetter>;
 export const Find = Candidate.extend({ state: z.enum(['open', 'kept', 'gone']) });
 export type Find = z.infer<typeof Find>;
 /** waiting without a `why`: it is being read right now. With one: it is safe, and read again later. */
+/** The user has to look at it before it is kept */
+export const unsure = (f: Find) => !!f.ask || f.check.length > 0;
 export const Letter = z.object({ id: z.uuid(), kind, name: z.string(), status: z.enum(['waiting', 'found', 'failed']), why: z.enum(['off', 'full', 'down', 'unclear']).nullable(), finds: z.array(Find), createdAt: z.iso.datetime() });
 export type Letter = z.infer<typeof Letter>;
 export const isReading = (l: Letter) => l.status === 'waiting' && !l.why;

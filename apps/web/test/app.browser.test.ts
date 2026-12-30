@@ -14,6 +14,7 @@ const PORT = 41_000 + (process.pid % 9000), URL_ = `http://localhost:${PORT}`, n
 const seen: { text: string; images: number }[] = [], found = (more: object) => ({ title: '', kind: 'task', day_words: null, day_guess: null, from_words: null, to_words: null, minutes: 30, minutes_said: false, scene: 'desk', area: null, parts: [], quote: '', unclear: 'no', ...more });
 const reader = { on: true, complete: async ({ text, images = [] }: { text: string; images?: string[] }) => {
   seen.push({ text, images: images.length });
+  if (text.includes('Timetable')) return { ok: true, prompt: 'x', data: { things: [['Maths', 'Mon and Wed', '9:00', '10:00'], ['Physics', 'Tue', '11:00', '12:30'], ['Art', 'Tue', '12:00', '1:00 pm']].map(([title, day_words, from_words, to_words]) => found({ title, kind: 'weekly', day_words, from_words, to_words, quote: title })) } };
   return { ok: true, prompt: 'x', data: images.length ? { text: 'Pay for the bus by Friday', clear: false } : { things: [found({ title: 'Bring the kite', day_words: 'tomorrow', quote: 'Bring the kite tomorrow' }), found({ title: 'Museum trip', kind: 'event', day_guess: new Date(Date.now() + 9 * 86_400_000).toISOString().slice(0, 10), quote: 'The museum trip is soon' }), found({ title: 'Pay for the bus', kind: 'deadline', day_words: 'Friday', quote: 'Pay for the bus by Friday' })] } };
 } } as unknown as Parameters<typeof createInbox>[0]['llm'];
 /** Two pages: one with words, one without, like a scan. */
@@ -527,9 +528,10 @@ it('a text and a PDF are read, looked through one by one, and nothing is in the 
   await page.getByRole('button', { name: 'Keep all' }).click();
   await line(page, 'Look at this one first');
   await page.getByRole('heading', { name: 'Museum trip' }).waitFor();
-  await page.getByText('I guessed the day.').waitFor();
+  await page.getByText('Which day is it?').waitFor();
+  await healthy(page);
   expect(await page.locator('blockquote').textContent()).toContain('The museum trip is soon');
-  await page.getByRole('button', { name: 'Change it' }).click();
+  await page.getByRole('button', { name: 'Another day' }).click();
   await page.getByLabel('What is it called?').fill('Trip to the museum');
   await page.getByRole('button', { name: 'Put it in my plan' }).click();
   await line(page, /^Trip to the museum is on/);
@@ -540,6 +542,30 @@ it('a text and a PDF are read, looked through one by one, and nothing is in the 
   await page.getByRole('heading', { name: 'Nothing to look through' }).waitFor();
   await page.getByRole('button', { name: 'Undo' }).click();
   await page.getByRole('heading', { name: '1 letter to look through' }).waitFor();
+  expect(complaints).toEqual([]);
+  await context.close();
+});
+
+it('a timetable is checked as a week, corrected in it, and kept with one yes', async () => {
+  const { page, complaints, context } = await open({ timezoneId: morning() });
+  await signIn(page);
+  await page.getByRole('navigation').getByRole('button', { name: 'Throw in' }).click();
+  await page.getByRole('textbox', { name: 'What is it?' }).fill('Timetable\nMon and Wed 9:00 - 10:00 Maths\nTue 11:00 - 12:30 Physics\nTue 12:00 - 1:00 pm Art');
+  await page.getByRole('button', { name: 'Read it' }).click();
+  await page.getByRole('heading', { name: '4 classes every week. Is it right?' }).waitFor();
+  await page.getByText('Physics and Art are at the same time').waitFor();
+  await healthy(page);
+  await page.getByRole('button', { name: /^Art, 12 noon/ }).click();
+  await page.getByRole('button', { name: 'Change this one' }).click();
+  await page.getByLabel('From').fill('14:00'); await page.getByLabel('Until').fill('15:00');
+  await page.getByRole('button', { name: 'Put it in the week' }).click();
+  await page.getByRole('button', { name: /^Art, 2\sPM to 3\sPM/ }).waitFor();
+  expect(await page.getByText('are at the same time').count()).toBe(0);
+  await page.getByRole('button', { name: 'Yes, every week' }).click();
+  await page.getByRole('heading', { name: 'Nothing to look through' }).waitFor();
+  await page.goto(`${URL_}/routine`);
+  await page.getByRole('button', { name: /^Classes and all that comes every week 3 things/ }).click();
+  for (const name of [/^Maths Every Monday and Wednesday, 9\sAM/, /^Physics Every Tuesday, 11\sAM/, /^Art Every Tuesday, 2\sPM/]) await page.getByRole('dialog').getByRole('button', { name }).waitFor();
   expect(complaints).toEqual([]);
   await context.close();
 });

@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\n  \"things\": [\n    {\n      \"title\": \"bank jaana hai\",\n      \"kind\": \"task\",\n      \"day_words\": \"kal\",\n      \"day_guess\": \"2026-12-31\",\n      \"from_words\": null,\n      \"to_words\": null,\n      \"minutes\": 30,\n      \"minutes_said\": false,\n      \"scene\": \"shop\",\n      \"area\": \"Errands\",\n      \"parts\": [],\n      \"quote\": \"kal bank jaana hai, aur Friday tak assignment submit karna hai\",\n      \"unclear\": \"no\"\n    },\n    {\n      \"title\": \"assignment submit karna hai\",\n      \"kind\": \"deadline\",\n      \"day_words\": \"Friday\",\n      \"day_guess\": \"2027-01-01\",\n      \"from_words\": null,\n      \"to_words\": null,\n      \"minutes\": 120,\n      \"minutes_said\": false,\n      \"scene\": \"quiet\",\n      \"area\": \"Studies\",\n      \"parts\": [],\n      \"quote\": \"kal bank jaana hai, aur Friday tak assignment submit karna hai\",\n      \"unclear\": \"no\"\n    }\n  ]\n}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1140,
+  "completion_tokens": 490
+ }
+}
