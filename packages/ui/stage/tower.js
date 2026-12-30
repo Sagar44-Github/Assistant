@@ -6,8 +6,11 @@ import { Person } from './people.js';
 import { sky } from './stage.js';
 import { floors, burning, ROW } from './plan.js';
 import { day } from './day.js';
+import { potted } from './plants.js';
+import { Batch } from './kit.js';
 export { WIDE, GROUND, level };
 // Today. One floor is one hour, one window is five minutes. The next task is the lowest room. Everything here is read from the day the page hands in.
+const SPOT = [9.27, 6.18, 12.1, 8.5, 10.05, 6.95, 5.4, 11.35]; // beside the pillars and between them, never in front of the door
 const MOVING = (w) => !['work', 'gone'].includes(w.state), HERE = ['work', 'enter', 'arrive'], C = new THREE.Color(), hash = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7);
 const off = (w, quick, box) => { if (quick ? w.state !== 'gone' : HERE.includes(w.state)) w.finish(quick, box); }, on = (w, quick) => { if (quick ? w.state !== 'work' : !HERE.includes(w.state)) w.back(quick); };
 export const trash = (S) => S.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) m?.dispose?.(); o.shadow?.map?.dispose(); });
@@ -43,7 +46,7 @@ export class Tower {
     for (const w of want) { let R = this.rooms.find((r) => r.key === w.key && !next.includes(r)) ?? this.take(w.key); if (!R) { R = w.t ? (w.p.main ? build : extra)(w.t.scene ?? 'desk', w.p.n, { double: w.p.h > 1, seed: hash(w.t.id) + w.p.y }) : empty(w.p.n, 80 + w.p.y * 3 + w.p.x); R.key = w.key; if (!w.t) R.lights(false, 0, true); if (first) { place(R, w); this.wake(R, w.t, true, true); } await step(); if (old()) { if (!first) this.keep(R); return; } } next.push(R); }
     for (const r of this.rooms) if (!next.includes(r)) this.keep(r); const before = this.units; this.rooms = next; this.units = new Map(); next.forEach((R, i) => place(R, want[i]));
     for (const t of all.values()) { const mine = next.filter((r) => r.id === t.id), room = mine.find((r) => r.part.main), U = { id: t.id, t, rooms: mine, room, worker: room.worker, goal: t.u || (t.type === 'goal' ? 0.4 : 0) }; this.units.set(t.id, U); if (room.isNew && !first) { this.wake(room, t, quick || before.has(t.id)); } room.isNew = false; this.dim(U, quick || first); }
-    this.ground(); this.signs(); this.blinds(); this.guests(quick); if (this.guest && this.units.has(this.guest.id)) this.unvisit(); if (this.zoom && !this.get(this.zoom)) this.focus(null); else this.go();
+    this.ground(); this.pots(); this.signs(); this.blinds(); this.guests(quick); if (this.guest && this.units.has(this.guest.id)) this.unvisit(); if (this.zoom && !this.get(this.zoom)) this.focus(null); else this.go();
   }
   // a new room: on the first look the lamps go on one after the other, later the person comes in and switches them on
   wake(R, t, quick, first) { const w = R.worker; if (w) { w.u = t.u || (t.type === 'goal' ? 0.4 : 0); w.others = []; if (t.done) return w.finish(true); if (w.state !== 'work') w.back(true); if (!quick) { w.finish(true); w.back(false); return; } } if (first && t) { for (const l of R.lamps) { l.k = 0; l.goal = 0; } R.lights(true, 0.14); } }
@@ -54,6 +57,11 @@ export class Tower {
   blinds() { const U = this.front.userData, M = new THREE.Matrix4(), lit = new Set(); for (const u of this.units.values()) if (!u.t.done) for (const R of u.rooms) for (let y = 0; y < R.part.h; y++) for (let x = 0; x < R.part.n; x++) lit.add((R.part.y + y) * ROW + R.part.x + x); for (let i = 0; i < ROW * this.rows; i++) { M.makeTranslation(((i % ROW) + 0.5) * PANE, level((i / ROW) | 0) + HIGH - 0.03, -0.06); if (lit.has(i)) M.scale(new THREE.Vector3(0, 0, 0)); U.blinds.setMatrixAt(i, M); } U.blinds.instanceMatrix.needsUpdate = true; }
   // The ground floor belongs to what is fixed: the next event of the day. Left of it sits the night watch.
   ground() { const e = day.event, kind = !e || day.sick ? 'none' : e.scene; this.desk ??= lobby().put(0, 0.42); if (this.hallIs === kind) return; if (this.hall) trash(this.hall.scene); this.hallIs = kind; const R = (this.hall = kind === 'lecture' ? lecture() : kind === 'none' ? empty(9, 7) : build(kind, 9, { seed: 31 })); if (kind === 'none') R.lights(false, 0, true); if (R.sash) R.sash.visible = false; R.gain = R.gainGoal = 0.7; R.put(3 * PANE, 0.42); R.time(); if (R.worker) R.worker.u = 0.5; this.event = e; }
+  // what is finished stays: up to eight plants along the wall
+  pots() {
+    const l = (day.plants ?? []).slice(0, SPOT.length), key = JSON.stringify(l); if (this.potted?.key === key && this.potted.on === this.front) return; if (this.potted?.on === this.front) { this.front.remove(this.potted.g); trash(this.potted.g); }
+    const g = new THREE.Group(), s = new Batch(6); l.forEach((p, i) => potted(s, p.seed, SPOT[i], 0, 0.66, lerp(0.95, 1.75, p.size))); if (l.length) s.build(g); this.front.add(g); this.front.userData.lamp.shadow.needsUpdate = true; this.potted = { key, g, on: this.front };
+  }
   guests(quick) { const who = day.waiting.slice(0, 4), ids = new Set(who.map((t) => t.id)); for (const [id, W] of this.crowd) if (!ids.has(id) && !W.way) { if (quick) { this.front.remove(W.p.group); this.crowd.delete(id); } else W.leave(this.units.has(id)); } let i = 0; for (const t of who) { while ([...this.crowd.values()].some((w) => w.i === i && w.id !== t.id)) i++; if (!this.crowd.has(t.id)) { const W = new Waiter(t, i); this.crowd.set(t.id, W); this.front.add(W.p.group); } i++; } }
 
   // ---------- the camera ----------

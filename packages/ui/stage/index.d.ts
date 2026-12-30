@@ -27,6 +27,8 @@ export type Day = {
   late: boolean;
   offline: boolean;
   sick: boolean;
+  /** Finished projects, the newest first. They stand in front of the house (MEM-4). `size`: 0 to 1 */
+  plants?: { seed: number; size: number }[];
 };
 /** A usual day, in minutes from 4 AM (240) to 4 AM (1680). */
 export type SillDay = { wake: number; sleep: number; blocks: { at: number; len: number; kind: 'breakfast' | 'meal' | 'sport' | 'away' | 'own' }[] };
@@ -48,12 +50,14 @@ export type Fuses = { rows: { id: string; x: number; y: number; fix: 'dial' | 's
 export type Month = { month: string; pad: number; days: { load: number; ev: number; past: boolean; over: boolean; seed: number }[]; read(): { x: number; y: number; w: number; h: number }[] };
 /** The sorting table. `days`: the names on the pigeonholes, one more is for later. `hole`: which one a found thing goes into. The open letter has its words, and `marks` where the things were found. */
 export type Table = { days: string[]; open: { id: string; /** The thing that is looked at */ n: number } | null; letters: { id: string; from: string; what: string; note: boolean; finds: { state: 'open' | 'kept' | 'gone'; hole: number }[]; text?: string; marks?: { at: number; to: number; n: number }[] }[] };
+/** The wall of the roof terrace. A plant for each finished project, or `n` for a month: a frame with so many lit windows, twelve at most. */
+export type Terrace = { rows: { id: string; x: number; y: number; seed: number; size: number; n: number }[]; box: Keys['box']; read(): number };
 /** A place that is not the building itself. */
 /** Your flat, with the building across the street. `ids`: rooms that would change, they breathe until you decide. `changed`: another value, and you look over there for a moment. */
 export type Flat = { ids: string[]; changed: string | null };
 /** The archive in the cellar. `signs`: the folders on the shelves, `hot`: something is due soon, `dark`: nobody was here for weeks. `desk`: the papers of the open folder lie there, each with its own first words or its photo. */
 export type Archive = { folder: string | null; name: string; desk: boolean; /** This one is held up to the eyes */ picked: string | null; signs: { id: string; name: string; hot: boolean; dark: boolean }[]; papers: { id: string; look: 'syllabus' | 'timetable' | 'material' | 'notes' | 'other' | 'photo' | 'link' | 'own'; name: string; words: string; photo?: string; rows?: { kind: 'text' | 'head' | 'point' | 'open' | 'done'; text: string }[] }[] };
-export type Visit = ({ at: 'folders' } & Archive) | ({ at: 'chat' } & Flat) | ({ at: 'routine' } & Sill) | ({ at: 'week' } & Street) | ({ at: 'why' } & Keys) | ({ at: 'calls' } & Bells) | ({ at: 'prio' } & Letters) | ({ at: 'later' } & Luggage) | ({ at: 'settings' } & Fuses) | ({ at: 'month' } & Month) | ({ at: 'inbox' } & Table);
+export type Visit = ({ at: 'garden' } & Terrace) | ({ at: 'folders' } & Archive) | ({ at: 'chat' } & Flat) | ({ at: 'routine' } & Sill) | ({ at: 'week' } & Street) | ({ at: 'why' } & Keys) | ({ at: 'calls' } & Bells) | ({ at: 'prio' } & Letters) | ({ at: 'later' } & Luggage) | ({ at: 'settings' } & Fuses) | ({ at: 'month' } & Month) | ({ at: 'inbox' } & Table);
 export type Building = {
   /** The day changed. On the first call the building is put up, floor by floor. */
   show(day: Day): Promise<void>;

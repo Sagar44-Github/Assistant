@@ -32,7 +32,7 @@ export function Work({ plan, onOpen, onVisit, onHole }: Common & { plan: Plan; o
         {rows.length > 0 ? <ul>{rows.map((r) => <li key={r.id} data-key={r.id} {...(r.tag && { 'data-tag': r.tag })}>{r.open ? <button type="button" className="name" onClick={() => onOpen(r.id)}><b>{r.title}</b></button> : <b>{r.title}</b>}<p>{r.line.filter(Boolean).join(', ')}</p></li>)}</ul>
           : <p className="empty">{at === 'done' && !done.data ? (done.isError ? said(done.error) : 'One moment') : HEADS.find(([s]) => s === at)![2]}</p>}
         {list.length > more && <Button onClick={() => show(more + 100)}>Show {Math.min(100, list.length - more)} more</Button>}
-        <div className="actions"><Button onClick={() => go('/review')}>Look back at the week</Button></div>
+        <div className="actions"><Button onClick={() => go('/review')}>Look back at the week</Button><Button onClick={() => go('/finished')}>What you have finished</Button></div>
       </div>
     </Page>
   );
