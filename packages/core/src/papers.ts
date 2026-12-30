@@ -3,6 +3,7 @@ import { type Readable, Transform } from 'node:stream';
 import { and, type Db, desc, eq, folders, inboxSources, isNull, items, papers, sql } from '@app/db';
 import { AppError, type FolderInside, MOST, type Paper, type Papers, paperName, ROOM } from '@app/domain';
 import { z } from 'zod';
+import { doneBelow } from './folders.ts';
 import type { Store } from './store.ts';
 
 export const NewPaper = z.strictObject({ form: z.enum(['pdf', 'photo', 'text']), name: paperName, /** The letter it came in with */ letter: z.uuid().optional() });
@@ -65,7 +66,7 @@ export function createPapers({ db, store, now }: { db: Db; store: Store; now: ()
     inside: (userId: string, id: string): Promise<FolderInside> => db.asUser(userId, async (tx) => {
       const [f] = await tx.select({ page: folders.page }).from(folders).where(and(eq(folders.id, id), isNull(folders.goneAt)));
       if (!f) throw new AppError('NOT_FOUND');
-      return { ...f, done: await tx.select({ id: items.id, title: items.title }).from(items).where(and(eq(items.folderId, id), eq(items.status, 'done'))).orderBy(desc(items.updatedAt)).limit(50) };
+      return { ...f, all: await doneBelow(tx, id), done: await tx.select({ id: items.id, title: items.title }).from(items).where(and(eq(items.folderId, id), eq(items.status, 'done'))).orderBy(desc(items.updatedAt)).limit(50) };
     }),
     /** Every file of this user. The rows go with the account. */
     async burn(userId: string) { for (const p of await db.asUser(userId, (tx) => tx.select({ stored: papers.stored }).from(papers))) if (p.stored) await store.drop(p.stored); },

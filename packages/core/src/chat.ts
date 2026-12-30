@@ -1,7 +1,8 @@
 import { and, changeSets, type Db, desc, eq, messages } from '@app/db';
-import { type Act, answers, AppError, bare, type Changed, type Line, mins, names, type NewLine, type Op, type Choice, type Plan, tellDay, tellDays, tellWhen, tellWhy, understand } from '@app/domain';
+import { type Act, answers, AppError, bare, type Changed, type Line, mins, names, type NewLine, type Op, type Choice, type Plan, projectOf, tellDay, tellDays, tellWhen, tellWhy, understand } from '@app/domain';
 import { type Llm, promptOf } from '@app/llm';
 import type { Changes } from './changes.ts';
+import { doneBelow } from './folders.ts';
 import type { Inbox } from './inbox.ts';
 import { actsOf, around, Meant } from './meaning.ts';
 import { notesFor, search } from './memory.ts';
@@ -26,7 +27,7 @@ export function createChat({ db, changes, inbox, llm, now }: { db: Db; changes: 
     const [last] = await tx.select({ at: messages.createdAt }).from(messages).orderBy(desc(messages.createdAt)).limit(1);
     await tx.insert(messages).values({ ...row, userId, createdAt: new Date(Math.max(now().getTime(), (last?.at.getTime() ?? 0) + 1)) });
   });
-  const latest = (userId: string) => db.asUser(userId, async (tx) => (await tx.select({ id: changeSets.id }).from(changeSets).where(eq(changeSets.status, 'applied')).orderBy(desc(changeSets.id)).limit(1))[0]?.id);
+  const latest = (userId: string) => db.asUser(userId, async (tx) => (await tx.select({ id: changeSets.id }).from(changeSets).where(and(eq(changeSets.status, 'applied'), eq(changeSets.proposedBy, 'ui'))).orderBy(desc(changeSets.id)).limit(1))[0]?.id);
   /** The question that still waits: the newest one, and only as long as the talk is near it. */
   const asked = (l: Row[]) => l.findLast((r) => r.data.picks?.length);
   async function lines(userId: string): Promise<Line[]> {
@@ -102,6 +103,11 @@ export function createChat({ db, changes, inbox, llm, now }: { db: Db; changes: 
         const e = plan.entries.filter((x) => !x.done && x.kind !== 'goal' && x.day > plan.day).sort((x, y) => x.day.localeCompare(y.day))[0], open = plan.entries.some((x) => x.day === plan.day && !x.done && x.kind !== 'goal'), i = e && plan.items.find((x) => x.id === e.itemId);
         if (open) { const t = tellDay(plan, tz, plan.day); said.push(t.text); out.rows.push(...t.rows); } else if (!e || !i) said.push('Nothing waits. The time is yours.');
         else { out.items.push(i.id); said.push(`Today is done. ${i.title} comes next, ${mins(e.minutes)}. Do you want to take it now?`); offer([{ label: 'Yes, take it', is: 'yes', act: { do: 'ops', ops: [{ op: 'entry.move', id: e.id, day: plan.day }] } }, { label: 'No, enough', is: 'no', act: { do: 'say', words: 'Good. The time is yours.' } }]); }
+        break;
+      }
+      case 'folder': {
+        const f = plan.folders.find((x) => x.id === a.id), s = f && projectOf(plan, f.id, await db.asUser(userId, (tx) => doneBelow(tx, f.id)));
+        if (f) { said.push(s ? `${f.name}: ${s.words.join(' ')}` : `Nothing is to do in ${f.name}.`); out.items.push(...(s?.items ?? []).slice(0, 5).map((i) => i.id)); offer([{ label: 'Open it', act: { do: 'say', words: '' }, go: `/folders/${f.id}` }]); }
         break;
       }
       case 'say': if (a.words) said.push(a.words); if (a.go) offer([{ label: 'Open it', act: { do: 'say', words: '' }, go: a.go }]); break;

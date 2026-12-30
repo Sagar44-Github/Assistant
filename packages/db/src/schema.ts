@@ -265,6 +265,8 @@ export const inboxSources = pgTable('inbox_sources', {
   why: text().$type<NonNullable<Letter['why']>>(), // why it still waits, or could not be read
   again: time('again'), // not before
   found: jsonb().$type<Find[]>().notNull().default([]),
+  part: jsonb().$type<{ round: number; found: Find[] }>(), // a long letter is read in rounds, this far it is
+  skipped: integer().notNull().default(0), // parts with a day in them that nobody read, it was too long
   doneAt: time('done_at'),
   keep: boolean().notNull().default(false), // its words stay after it was sorted
   createdAt: created(),

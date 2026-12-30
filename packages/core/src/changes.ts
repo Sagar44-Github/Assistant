@@ -149,6 +149,17 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
       await tx.update(planEntries).set({ planDate: to, pinned: true, reason: late ? 'PINNED_LATE' : to === n.today && e.planDate > to ? 'PULLED_FORWARD' : 'PINNED' }).where(eq(planEntries.id, e.id));
       return { back, words: `${i.title} is ${dayWords(to, n.today)} now, and stays there.${late ? ` That is too late: it is due ${dayWords(end, n.today)}.` : ''}`, late, part: i.id };
     }
+    case 'entry.late': {
+      const [e] = await tx.select().from(planEntries).where(eq(planEntries.id, op.id)), i = e && (await itemOf(tx, e.itemId));
+      if (!e || !i || i.status !== 'open' || i.type !== 'work' || e.status !== 'missed') throw meanwhile();
+      const { leftMin, status, completedAt } = i, left = Math.max(0, leftMin! - e.plannedMin);
+      await tx.update(planEntries).set({ status: 'done' }).where(eq(planEntries.id, e.id));
+      await tx.update(items).set({ leftMin: left, ...(!left && { status: 'done', completedAt: n.at }) }).where(eq(items.id, i.id));
+      return { back: [{ op: 'item.put', id: i.id, row: { leftMin, status, completedAt } }, { op: 'entry.missed', id: e.id, row: { status: 'missed' } }], id: i.id, words: `${i.title} was done ${dayWords(e.planDate, n.today)}. ${left ? `${cap(mins(left))} to go.` : 'All of it is done.'}` };
+    }
+    case 'entry.missed':
+      await tx.update(planEntries).set(op.row).where(eq(planEntries.id, op.id));
+      return { back: op };
     case 'entry.put': // when the plan was made new since then, the part may be gone. Then there is nothing to put back.
       await tx.update(planEntries).set(op.row).where(and(eq(planEntries.id, op.id), eq(planEntries.status, 'planned')));
       return { back: op };
@@ -295,7 +306,7 @@ function effects(before: PlanBefore | null, p: Plan, full: string[], mine: Set<s
 /** Thrown to take everything back: nothing may stay before the user said yes. */
 class Ask extends Error { proposal: Proposal; constructor(p: Proposal) { super('needs a yes'); this.proposal = p; } }
 const FOLDERS: Op['op'][] = ['folder.create', 'folder.update', 'folders.sort', 'folder.write', 'folder.drop', 'paper.link', 'paper.set', 'paper.drop', 'letter.file'];
-const ALWAYS = new Set<Op['op']>(['item.archive', 'folder.drop', 'paper.drop', 'day.change', 'day.back', 'routine.set', 'routine.kind', 'routine.drop', 'ends.later']), SMALL = new Set<Op['op']>(['entry.done', 'hint.seen', 'item.took', 'missed.set', 'times.set', 'item.progress', 'settings.update', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
+const ALWAYS = new Set<Op['op']>(['item.archive', 'folder.drop', 'paper.drop', 'day.change', 'day.back', 'routine.set', 'routine.kind', 'routine.drop', 'ends.later']), SMALL = new Set<Op['op']>(['entry.done', 'entry.late', 'hint.seen', 'item.took', 'missed.set', 'times.set', 'item.progress', 'settings.update', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
 /** The plan stays as it is */
 const STILL = new Set<Op['op']>(['entry.done', 'hint.seen', 'item.took', 'times.set', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
 

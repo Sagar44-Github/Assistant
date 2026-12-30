@@ -53,6 +53,7 @@ describe('what the AI found is checked by code', () => {
     expect(worthReading('Buy milk')).toEqual({ asks: ['Buy milk'], skipped: 0 }); expect(worthReading(' ').asks).toEqual([]);
     const full = worthReading(Array.from({ length: 900 }, (_, n) => `Task ${n} is due on 3 May 2027, and here is why it matters to all of us.`).join('\n\n'));
     expect(full.asks.length).toBeLessThan(4); expect(full.asks.every((x) => x.length <= 7000)).toBe(true); expect(full.skipped).toBeGreaterThan(500);
+    const long = Array.from({ length: 900 }, (_, n) => `Task ${n} is due on 3 May 2027, and here is why it matters to all of us.`).join('\n\n'), next = worthReading(long, 1); expect(next.asks[0]).not.toBe(full.asks[0]); expect(next.skipped).toBeLessThan(full.skipped); expect(worthReading('Buy milk', 1)).toEqual({ asks: [], skipped: 0 });
   });
   it('without a kept answer a test does not ask the AI', async () => {
     const llm = createLlm({ models: freeModels({ groq: 'k', openrouter: undefined, cloudflare: undefined, account: undefined }), fetch: recorded(fileURLToPath(new URL('./nothing-here', import.meta.url))) });

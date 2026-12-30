@@ -42,7 +42,7 @@ export type Paper = z.infer<typeof Paper>;
 export const Papers = z.object({ papers: z.array(Paper), /** Bytes of the free space that are used */ used: z.int() });
 export type Papers = z.infer<typeof Papers>;
 /** What only opens with the folder: your page, and what is finished in it */
-export const FolderInside = z.object({ page: OwnPage.nullable(), done: z.array(z.object({ id: z.uuid(), title: z.string() })) });
+export const FolderInside = z.object({ page: OwnPage.nullable(), done: z.array(z.object({ id: z.uuid(), title: z.string() })), /** Everything that is done in it and in the folders below */ all: z.int().default(0) });
 export type FolderInside = z.infer<typeof FolderInside>;
 
 type Tree = Pick<Folder, 'id' | 'up' | 'name'>;

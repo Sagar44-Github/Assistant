@@ -1,11 +1,16 @@
 import { and, asc, eq, folders, inArray, inboxSources, isNull, items, papers, sql, type Tx } from '@app/db';
-import { AppError, inside, type InverseOp, KINDS_OF_PAPER, misplaced, names, type Op, ROOM, rows } from '@app/domain';
+import { AppError, below, inside, type InverseOp, KINDS_OF_PAPER, misplaced, names, type Op, ROOM, rows } from '@app/domain';
 import type { Now } from './planning.ts';
 
 type Mine = Extract<Op, { op: `folder.${string}` | 'folders.sort' | `paper.${string}` | 'letter.file' }> | Extract<InverseOp, { op: `folder.${string}` | 'folders.sort' | `paper.${string}` }>;
 export const isMine = (o: Op | InverseOp): o is Mine => /^(folders?\.|paper\.|letter\.file)/.test(o.op);
 const many = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`, meanwhile = () => new AppError('CHANGED_MEANWHILE', 'This changed in the meantime. Look again.');
 
+/** How many things are finished in it and in the folders below */
+export async function doneBelow(tx: Tx, id: string) {
+  const all = await tx.select({ id: folders.id, up: folders.upId, name: folders.name }).from(folders).where(isNull(folders.goneAt));
+  return tx.$count(items, and(inArray(items.folderId, below(all, id)), eq(items.status, 'done'), eq(items.type, 'work')));
+}
 export const allFolders = (tx: Tx) => tx.select({ id: folders.id, up: folders.upId, name: folders.name, away: folders.away, sort: folders.sort, usedAt: folders.usedAt, page: sql<boolean>`${folders.page} is not null` }).from(folders).where(isNull(folders.goneAt)).orderBy(asc(folders.sort), asc(folders.name));
 export async function folderOf(tx: Tx, id: string) { const [f] = await tx.select().from(folders).where(and(eq(folders.id, id), isNull(folders.goneAt))); if (!f) throw new AppError('VALIDATION_FAILED', 'That folder is gone.'); return f; }
 const used = (tx: Tx, id: string, n: Now) => tx.update(folders).set({ usedAt: n.at }).where(eq(folders.id, id)); // only for "nobody was here for weeks", so an undo leaves it

@@ -1,15 +1,45 @@
-import { type Changed, type Letter, type Op, Plan } from '@app/domain';
+import { type Changed, type Letter, names, type Op, Plan } from '@app/domain';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, api } from './api.ts';
-import { lastPlan } from './device.ts';
+import { lastPlan, ticks } from './device.ts';
 import { type Say, said } from './pages.tsx';
 import { sound } from './sound.ts';
 
 const known = Plan.safeParse(lastPlan.read()), KEY = ['plan'];
 
+// ---------- ticked without a connection (10.5) ----------
+/** `late`: a second key, for when its day is over by the time it arrives */
+type Tick = { id: string; done: boolean; title: string; key: string; late: string };
+export const kept = () => { const l = ticks.read(); return Array.isArray(l) ? l as Tick[] : []; };
+/** What the server does not know yet counts here all the same */
+const ticked = (p: Plan): Plan => { const l = new Map(kept().map((t) => [t.id, t.done])); return l.size ? { ...p, entries: p.entries.map((e) => ({ ...e, done: l.get(e.id) ?? e.done })) } : p; };
+/** Sends them one after the other as soon as somebody answers. `at`: when the plan was last seen. */
+export function useTicks(ready: boolean, at: number, say: Say) {
+  const q = useQueryClient(), busy = useRef(false);
+  useEffect(() => {
+    if (!ready || busy.current || !kept().length) return;
+    busy.current = true;
+    const later = (e: unknown) => !(e instanceof ApiError) || ['OFFLINE', 'UNAUTHENTICATED', 'RATE_LIMITED', 'INTERNAL'].includes(e.code), odd: Tick[] = [];
+    void (async () => {
+      let sent = 0;
+      for (let t = kept()[0]; t; t = kept()[0]) {
+        const { id, done, key, late } = t;
+        try { await api.change([{ op: 'entry.done', id, done }], key); } catch (e) {
+          if (later(e)) throw e;
+          if (!done || !(await api.change([{ op: 'entry.late', id }], late).then(() => true, (x: unknown) => { if (later(x)) throw x; return false; }))) odd.push(t);
+        }
+        ticks.write(kept().slice(1)); sent++;
+      }
+      const p = await api.plan(), lost = odd.filter((t) => p.entries.find((e) => e.id === t.id)?.done !== t.done); // it may have been ticked somewhere else
+      q.setQueryData(KEY, ticked(p));
+      say(lost.length ? `Your plan changed while you were offline. Please look at ${names([...new Set(lost.map((t) => t.title))])} again.` : `You are online again. ${sent === 1 ? 'Your tick is' : `Your ${sent} ticks are`} safe now.`);
+    })().catch(() => undefined).finally(() => { busy.current = false; });
+  }, [ready, at, q, say]);
+}
+
 export function usePlan(signedIn: boolean) {
-  const plan = useQuery({ queryKey: KEY, queryFn: api.plan, enabled: signedIn, ...(known.success && { initialData: known.data, initialDataUpdatedAt: 0 }) });
+  const plan = useQuery({ queryKey: KEY, queryFn: async () => ticked(await api.plan()), enabled: signedIn, ...(known.success && { initialData: known.data, initialDataUpdatedAt: 0 }) });
   useEffect(() => { if (signedIn && plan.data) lastPlan.write(plan.data); }, [signedIn, plan.data]);
   return plan;
 }
@@ -19,7 +49,7 @@ export function useChange(say: Say) {
   const [question, put] = useState<{ ask: string; answer(yes: boolean): void } | null>(null);
   const q = useQueryClient(), unsure = useRef<{ body: string; key: string }>(null), one = { mutationKey: KEY, scope: { id: 'plan' }, onError: () => void q.invalidateQueries({ queryKey: KEY }) };
   // while more is on its way, its answer would switch lights back on for a moment. The last answer knows everything.
-  const take = (c: Changed) => { if (q.isMutating({ mutationKey: KEY }) === 1) q.setQueryData(KEY, c.plan); void q.invalidateQueries({ queryKey: ['me'] }); };
+  const take = (c: Changed) => { if (q.isMutating({ mutationKey: KEY }) === 1) q.setQueryData(KEY, ticked(c.plan)); void q.invalidateQueries({ queryKey: ['me'] }); };
   const back = useMutation({ ...one, mutationFn: api.undo, onSuccess: (c) => { sound('back'); take(c); for (const k of ['inbox', 'papers', 'folder', 'kept']) void q.invalidateQueries({ queryKey: [k] }); say(c.summary); } });
   const there = useMutation({
     ...one, mutationFn: ({ ops, key, yes }: { ops: Op[]; key: string; yes?: number }) => api.change(ops, key, yes),
@@ -57,7 +87,16 @@ export function useChange(say: Say) {
           if (!(await new Promise<boolean>((done) => put({ ask: c.ask, answer: (y) => { put(null); done(y); } })))) return false;
           yes = c.seq; // the yes counts for this plan. If it changed in the meantime, the question comes again.
         }
-      } catch (e) { if (e instanceof ApiError && e.code === 'OFFLINE') unsure.current = { body, key }; throw e; }
+      } catch (e) {
+        if (!(e instanceof ApiError && e.code === 'OFFLINE')) throw e;
+        const [o] = ops, p = q.getQueryData<Plan>(KEY);
+        if (o?.op === 'entry.done' && ops.length === 1) { // it may have arrived all the same, so it keeps its key
+          ticks.write([...kept(), { id: o.id, done: o.done, title: p?.items.find((i) => i.id === p.entries.find((x) => x.id === o.id)?.itemId)?.title ?? 'Something', key, late: crypto.randomUUID() } satisfies Tick]);
+          say(o.done ? 'Ticked off here. I pass it on when you are online again.' : 'Open again here. I pass it on when you are online again.');
+          return true;
+        }
+        unsure.current = { body, key }; throw e;
+      }
   }
 }
 export type Send = ReturnType<typeof useChange>['send'];

@@ -459,6 +459,12 @@ describe('when life changes', () => {
     expect((await u.send({ op: 'hint.seen', what: 'habit' })).plan.habit).toBeNull();
     u.clock.add({ days: 31 }); expect((await u.plan()).habit).toBeNull(); // nothing new was seen
   });
+  it('a part of a day that is over was done after all, and that can be taken back (10.5)', async () => {
+    const u = await person(), { plan } = await u.add(work('Essay', '2027-01-08', 300)), part = plan.entries.find((e) => e.day === plan.day)!; await expect(u.send({ op: 'entry.late', id: part.id })).rejects.toThrow(); // it is still planned, so it is only ticked
+    u.clock.add({ days: 1 }); await u.plan(); await expect(u.send({ op: 'entry.done', id: part.id, done: true })).rejects.toThrow();
+    const before = await u.all(), r = await u.send({ op: 'entry.late', id: part.id }); expect(plain(r.summary)).toContain('Essay was done yesterday.'); expect(r.plan.items[0]!.left).toBe(300 - part.minutes); expect(r.plan.missed).toEqual([]);
+    await u.undo(r); expect(await u.all()).toEqual(before);
+  });
   it('any change and its undo give back exactly the same plan, in a random life', async () => {
     const u = await person(); await u.add(work('First', '2027-01-20', 120)); let seed = 11;
     const any = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n; }, day = (n: number) => `2027-01-${String(1 + any(n)).padStart(2, '0')}`;

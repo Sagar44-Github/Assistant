@@ -1,4 +1,4 @@
-import { above, belongs, below, dayWords, daysBetween, type Folder, inside, type Item, kindOf, KINDS_OF_PAPER, longDay, megabytes, misplaced, type Op, type Paper, type PaperKind, type Plan, ROOM, rows, tree } from '@app/domain';
+import { above, belongs, dayWords, daysBetween, type Folder, inside, type Item, kindOf, KINDS_OF_PAPER, longDay, megabytes, openIn, projectOf, misplaced, type Op, type Paper, type PaperKind, type Plan, ROOM, rows, tree } from '@app/domain';
 import { Button, Fact, Field, Page, Picks, Sheet } from '@app/ui';
 import type { Visit } from '@app/ui/stage';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -24,8 +24,6 @@ export function FolderPick({ folders, chosen, none, not = [], send, say, onPick 
   return <><Choose list={[...list.map((f): [string, string, string] => [f.id, f.name, f.up ? `in ${above(folders, f.up).map((x) => x.name).join(', ')}` : '']), ...(none ? [['', none, ''] as [string, string, string]] : [])]} {...(chosen !== undefined && { chosen: chosen ?? '' })} onChoose={(id) => onPick(id || null)} /><Button onClick={() => name(true)}>New folder</Button></>;
 }
 
-/** What is still open in a folder and in all folders below it, the next one first */
-const openIn = (plan: Plan, id: string) => { const all = below(plan.folders, id); return plan.items.filter((i) => i.folder && all.includes(i.folder) && !(i.type === 'work' && !i.left)).sort((a, b) => +!('day' in a && a.type !== 'later' && a.type !== 'goal') - +!(b.type !== 'later' && b.type !== 'goal') || a.day.localeCompare(b.day)); };
 const nextDue = (plan: Plan, id: string) => openIn(plan, id).find((i) => i.type === 'work' || i.type === 'event')?.day ?? null;
 export const lineOf = (i: Item, plan: Plan, tz: string) => (i.type === 'work' ? cap(due(i, plan.day, tz)) : i.type === 'later' ? 'No date yet' : i.type === 'goal' ? 'A goal' : [i.weekdays ? 'Every week' : cap(dayWords(i.day, plan.day)), span(i, tz)].filter(Boolean).join(', '));
 
@@ -36,7 +34,7 @@ export function Folders({ plan, at, tz, send, say, onHole, onOpen, onNew, onRead
   const all = plan.folders, f = all.find((x) => x.id === at) ?? null, kids = inside(all, at).filter((x) => at || !x.away), away = at ? [] : inside(all, null).filter((x) => x.away);
   const data = usePapers().data, papers = data?.papers ?? NONE, mine = papers.filter((p) => p.folder === at && at), inner = useQuery({ queryKey: ['folder', at], queryFn: () => api.folder(at!), enabled: !!f }), own = inner.data?.page ?? null;
   const [tab, turn] = useState<Tab>(() => (location.hash === '#own' ? 'page' : location.hash || !kids.length ? 'papers' : 'folders')), [sheet, ask] = useState<'put' | 'more' | 'new' | 'name' | 'move' | null>(null), [one, look] = useState<string | null>(() => (location.hash && location.hash !== '#own' ? location.hash.slice(1) : null)), paper = mine.find((p) => p.id === one);
-  const todo = f ? openIn(plan, f.id) : [], next = f ? nextDue(plan, f.id) : null, close = () => ask(null), change = (op: Op, then?: () => void) => { close(); void send(op).then((ok) => { if (ok) then?.(); }).catch((e) => say(said(e))); };
+  const project = f && projectOf(plan, f.id, inner.data?.all ?? 0), todo = f ? openIn(plan, f.id) : [], next = f ? nextDue(plan, f.id) : null, close = () => ask(null), change = (op: Op, then?: () => void) => { close(); void send(op).then((ok) => { if (ok) then?.(); }).catch((e) => say(said(e))); };
   useEffect(() => { tapRef.current = (id) => { if (id === 'own') turn('page'); else { turn('papers'); look(id); } }; return () => { tapRef.current = null; }; }, [tapRef]);
 
   const signs = tree(all.filter((x) => !x.away)), place = Math.max(0, signs.findIndex((x) => x.id === at) - 21), soon = (id: string) => { const d = nextDue(plan, id); return d !== null && daysBetween(plan.day, d) <= 3; };
@@ -69,7 +67,7 @@ export function Folders({ plan, at, tz, send, say, onHole, onOpen, onNew, onRead
         <div className="tabs" role="group" aria-label="What to see">{tabs.map(([k, name, c]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => { sound('tap'); look(null); turn(k); }}>{name}{c > 0 && <b> {c}</b>}</button>)}</div>
         {tab === 'folders' && <ul className="list">{list(kids)}</ul>}
         {tab === 'papers' && (mine.length ? <ul className="list">{mine.map((p) => <li key={p.id}><button type="button" className="name" onClick={() => { sound('slide'); look(p.id); }}><b>{p.name}</b><span>{p.used ?? (p.form === 'link' ? new URL(p.url!).host : KINDS_OF_PAPER[p.kind])}</span></button></li>)}</ul> : <p className="small">No papers yet. A syllabus, a photo of the board, a link: put in what belongs to it.</p>)}
-        {tab === 'todo' && <>{todo.length ? <ul className="list">{todo.map((i) => <li key={i.id}><button type="button" className="name" onClick={() => onOpen(i.id)}><b>{i.title}</b><span>{lineOf(i, plan, tz)}{i.folder !== f.id && `, in ${all.find((x) => x.id === i.folder)?.name}`}</span></button></li>)}</ul> : <p className="small">Nothing to do in here.</p>}
+        {tab === 'todo' && <>{project && <p className={project.state ? 'lamp' : 'small'}>{project.words.join(' ')}</p>}{todo.length ? <ul className="list">{todo.map((i) => <li key={i.id}><button type="button" className="name" onClick={() => onOpen(i.id)}><b>{i.title}</b><span>{lineOf(i, plan, tz)}{i.folder !== f.id && `, in ${all.find((x) => x.id === i.folder)?.name}`}</span></button></li>)}</ul> : <p className="small">Nothing to do in here.</p>}
           {!!inner.data?.done.length && <><h2>Done</h2><ul className="list">{inner.data.done.map((d) => <li key={d.id} className="is-done"><span className="line"><b>{d.title}</b></span></li>)}</ul></>}</>}
         {tab === 'page' && (inner.data ? <Suspense fallback={<p className="small">One moment</p>}><Own key={f.id} folder={f} page={own} plan={plan} send={send} say={say} onOpen={onOpen} /></Suspense> : <p className="small">{inner.isError ? said(inner.error) : 'One moment'}</p>)}
         <div className="actions">{tab === 'todo' ? <Button onClick={onNew}>New task in here</Button> : tab !== 'page' && <Button onClick={() => ask('put')}>Put something in</Button>}<Button onClick={() => ask('more')}>Change folder</Button></div>

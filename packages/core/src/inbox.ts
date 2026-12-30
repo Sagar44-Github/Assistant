@@ -16,13 +16,13 @@ export const Seen = z.strictObject({ text: z.string(), clear: z.boolean() });
 export const Lines = z.strictObject({ lines: z.array(z.strictObject({ n: z.number(), text: z.string() })) });
 /** Dates and numbers that only the AI saw, not the reader on the phone */
 const alone = (text: string, guess: string) => { const known = new Set(guess.toLowerCase().split(/\s+/)); return text.split(/\s+/).filter((w) => weighty(w) && !known.has(w.toLowerCase())); };
-const HOLD = 12_000, SOON = 5 * 60_000, LATER = 60 * 60_000, TOGETHER = 20_000, FULL = 100;
+const HOLD = 12_000, SOON = 5 * 60_000, LATER = 60 * 60_000, TOGETHER = 20_000, FULL = 100, ROUNDS = 4;
 const clean = (s: string) => s.replaceAll('\0', ' '); // the database cannot keep this one
 
 /** The letters: kept first, then read, and put into the plan only by the user (through a change set, `letter.sort`). */
 export function createInbox({ db, llm, now, onError }: { db: Db; llm: Llm; now: () => Date; onError: (e: unknown) => void }) {
   const busy = new Map<string, Promise<void>>(), open = (id: string) => and(eq(inboxSources.id, id), isNull(inboxSources.doneAt));
-  const letters = (userId: string): Promise<Letter[]> => db.asUser(userId, async (tx) => (await tx.select({ id: inboxSources.id, kind: inboxSources.kind, name: inboxSources.name, status: inboxSources.status, why: inboxSources.why, finds: inboxSources.found, createdAt: inboxSources.createdAt })
+  const letters = (userId: string): Promise<Letter[]> => db.asUser(userId, async (tx) => (await tx.select({ id: inboxSources.id, kind: inboxSources.kind, name: inboxSources.name, status: inboxSources.status, why: inboxSources.why, finds: inboxSources.found, skipped: inboxSources.skipped, createdAt: inboxSources.createdAt })
     .from(inboxSources).where(isNull(inboxSources.doneAt)).orderBy(desc(inboxSources.createdAt))).map((l) => ({ ...l, createdAt: l.createdAt.toISOString() })));
 
   async function look(userId: string, id: string) {
@@ -53,10 +53,16 @@ export function createInbox({ db, llm, now, onError }: { db: Db; llm: Llm; now: 
     for (const p of words) if (p.from) for (const w of doubtsIn(p as Leaf)) doubts.add(w);
     if (!text) return stop({ ok: false, why: 'unclear' });
     await db.asUser(userId, (tx) => tx.update(papers).set({ words: text }).where(and(eq(papers.letterId, id), isNull(papers.words)))); // its files know now what is written in them
-    const r = await read(llm, book, { text, today: around.today, areas: around.areas, pace: around.pace, doubts: [...doubts], notes: await notesFor(db, userId, `${l.name}\n${text}`) });
-    if (!r.ok) return stop(r);
-    const found = r.data.map((c): Find => ({ ...c, check: [...(words.some((p) => 'hard' in p && p.text.includes(c.quote)) ? ['The picture is hard to read.'] : []), ...c.check], state: 'open' }));
-    await put({ status: 'found', why: null, again: null, found });
+    let { round, found } = l.part ?? { round: 0, found: [] as Find[] };
+    const about = { text, today: around.today, areas: around.areas, pace: around.pace, doubts: [...doubts], notes: await notesFor(db, userId, `${l.name}\n${text}`) }, key = ({ item: i }: Find) => JSON.stringify([i.title.toLowerCase(), 'day' in i && i.day, 'from' in i && i.from, 'weekdays' in i && i.weekdays]);
+    for (let left = 1; left && round < ROUNDS; round++) { // a very long one takes several rounds. What was read stays, also when the free limit is reached in between.
+      const r = await read(llm, book, about, round);
+      if (!r.ok) return r.why === 'unclear' && round ? put({ status: 'found', why: null, again: null, part: null, found, skipped: left }) : stop(r);
+      left = r.left;
+      const more = r.data.map((c): Find => ({ ...c, check: [...(words.some((p) => 'hard' in p && p.text.includes(c.quote)) ? ['The picture is hard to read.'] : []), ...c.check], state: 'open' }));
+      found = [...found, ...more.filter((m) => !found.some((f) => key(f) === key(m)))];
+      await put(left && round + 1 < ROUNDS ? { part: { round: round + 1, found } } : { status: 'found', why: null, again: null, part: null, found, skipped: left });
+    }
   }
   /** Each letter is read once at a time. When the server goes to sleep in between, the timer starts it again. */
   function start(userId: string, id: string) {
@@ -77,7 +83,7 @@ export function createInbox({ db, llm, now, onError }: { db: Db; llm: Llm; now: 
       await lock(tx, userId);
       const text = clean(words), at = now(), again = new Date(at.getTime() + TOGETHER), all = await tx.select({ id: inboxSources.id, pages: inboxSources.pages }).from(inboxSources).where(and(isNull(inboxSources.doneAt), eq(inboxSources.status, 'waiting'), isNull(inboxSources.why), isNotNull(inboxSources.again)));
       const last = all.find((l) => !busy.has(l.id) && l.pages.length < MOST.pages), pages = [...(last?.pages ?? []), { text }];
-      if (last) return void (await tx.update(inboxSources).set({ pages, hash: hashOf(pages), again }).where(open(last.id)));
+      if (last) return void (await tx.update(inboxSources).set({ pages, hash: hashOf(pages), again, part: null }).where(open(last.id)));
       await full(tx);
       await tx.insert(inboxSources).values({ id: randomUUIDv7(), userId, kind: 'text', name: `WhatsApp: ${text.split('\n')[0]!.slice(0, 60)}`, hash: hashOf(pages), pages, again, createdAt: at });
     }),

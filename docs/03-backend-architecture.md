@@ -796,9 +796,11 @@ Punctuality (time from `scheduled_for` to `sent_at`), failure rate by push servi
 | Declined by the user | Skipped |
 | Marked free (transparent) | Skipped by default, configurable |
 
-- **Read-only rule.** Imported items cannot be edited in the app (`CALENDAR_MANAGED`). There are no write conflicts because nothing is written back.
-- **Revocation.** An `invalid_grant` marks the connection `needs_reauth` and tells the user. Imported items stay until the user removes the link.
-- **Caveat.** While the Google project is in testing status, refresh tokens can expire quickly and sensitive scopes may need verification for wider use (**verify**).
+- **The way in** (D50, `packages/core/src/calendar.ts`). The user pastes the "secret address in iCal format" once. It lies encrypted in `users.calendar`. The timer looks every three hours (`system.due_calendars`). Only addresses of the form `https://calendar.google.com/calendar/ical/.../private-.../basic.ics` are opened, no redirects, 8 MB at most.
+- **What comes out** (`appointmentsOf` in `packages/reader`). A plain weekly thing is one item. With an exception in the next 60 days, and for every other rhythm, each time is an item of its own. `items.feed` holds where it comes from. All-day things marked free are shown but take no time.
+- **One change set** for each look that found something, with `proposed_by = 'calendar'`. The undo of the user goes past it.
+- **Read-only rule.** Name and time cannot be changed in the app. Folder, note and picture can. What the user leaves out here stays out.
+- **When the address stops working,** Settings says so. What came from it stays until the user disconnects.
 
 ### 15.2 Effort learning
 

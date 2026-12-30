@@ -5,7 +5,7 @@ import { answers, find, understand } from './talk.ts';
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`, today = '2026-12-30'; // a Wednesday
 const thing = (n: number, title: string, day = '2027-01-08', type: Item['type'] = 'work') => ({ id: id(n), type, title, day, scene: 'desk' }) as unknown as Item;
 const part = (n: number, day: string) => ({ id: id(n), itemId: id(n), day, by: null, done: false, kind: 'work' });
-const plan = { day: today, items: [thing(1, 'Maths problem set'), thing(2, 'Chemistry report'), thing(3, 'Biology notes'), thing(4, 'Chemistry reading'), thing(5, 'Physics exam', '2027-01-08', 'event')], entries: [part(1, today), part(2, today), part(3, '2026-12-31'), part(4, '2027-01-02')], routine: null } as unknown as Plan;
+const plan = { day: today, items: [thing(1, 'Maths problem set'), thing(2, 'Chemistry report'), thing(3, 'Biology notes'), thing(4, 'Chemistry reading'), thing(5, 'Physics exam', '2027-01-08', 'event')], entries: [part(1, today), part(2, today), part(3, '2026-12-31'), part(4, '2027-01-02')], routine: null, folders: [{ id: id(8), up: null, name: 'Chemistry project' }] } as unknown as Plan;
 const act = (s: string, topic?: string) => understand(s, plan, topic);
 
 describe('simple sentences, without AI (7.1)', () => {
@@ -14,7 +14,7 @@ describe('simple sentences, without AI (7.1)', () => {
     ['half of the biology notes', { do: 'progress', id: id(3), percent: 50 }], ['report is 40% done', { do: 'progress', id: id(2), percent: 40 }], ['/progress maths 73', { do: 'progress', id: id(1), percent: 75 }],
     ['undo', { do: 'undo' }], ['Undo that please', { do: 'undo' }], ['/undo', { do: 'undo' }],
     ["what's my day?", { do: 'day', day: today, days: 1 }], ['What’s tomorrow?', { do: 'day', day: '2026-12-31', days: 1 }], ['/day friday', { do: 'day', day: '2027-01-01', days: 1 }], ['how is my week', { do: 'day', day: today, days: 7 }], ['what is next week', { do: 'day', day: '2027-01-04', days: 7 }], ["what's left today", { do: 'day', day: today, days: 1 }],
-    ['why is the report today?', { do: 'why', id: id(2) }], ['when is the physics exam', { do: 'when', id: id(5) }], ['this is too much', { do: 'fits' }],
+    ['why is the report today?', { do: 'why', id: id(2) }], ['when is the physics exam', { do: 'when', id: id(5) }], ['this is too much', { do: 'fits' }], ['How is the chemistry project going?', { do: 'folder', id: id(8) }], ['status of chemistry', { do: 'folder', id: id(8) }],
     ["I'm unwell today", { do: 'ops', ops: [{ op: 'day.change', change: { kind: 'less', from: today, to: today, percent: 0, ease: 0 } }], and: 'Take care.' }], ['Going out tonight at 8', { do: 'ops', ops: [{ op: 'day.change', change: { kind: 'away', day: today, from: '20:00', to: '23:00' } }] }],
   ])('%s', (s, is) => expect(act(s)).toEqual(is));
   // "chemistry" is the report, because that one is on today. Two that fit equally well are asked about.

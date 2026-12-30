@@ -27,7 +27,7 @@ export type Find = z.infer<typeof Find>;
 /** The user has to look at it before it is kept */
 export const unsure = (f: Find) => !!f.ask || f.check.length > 0;
 /** waiting without a `why`: it is being read right now. With one: it is safe, and read again later. */
-export const Letter = z.object({ id: z.uuid(), kind, name: z.string(), status: z.enum(['waiting', 'found', 'failed']), why: z.enum(['off', 'full', 'down', 'unclear']).nullable(), finds: z.array(Find), createdAt: z.iso.datetime() });
+export const Letter = z.object({ id: z.uuid(), kind, name: z.string(), status: z.enum(['waiting', 'found', 'failed']), why: z.enum(['off', 'full', 'down', 'unclear']).nullable(), finds: z.array(Find), /** Parts of a very long letter that nobody read */ skipped: z.int().default(0), createdAt: z.iso.datetime() });
 export type Letter = z.infer<typeof Letter>;
 export const isReading = (l: Letter) => l.status === 'waiting' && !l.why;
 export const KeptLetter = z.object({ id: z.uuid(), name: z.string(), createdAt: z.iso.datetime() });

@@ -123,6 +123,8 @@ export const Op = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('item.took'), id: z.uuid(), minutes: z.int().min(5).max(6000).multipleOf(5) }),
   z.strictObject({ op: z.literal('item.archive'), id: z.uuid() }),
   z.strictObject({ op: z.literal('entry.done'), id: z.uuid(), done: z.boolean() }),
+  /** A part of a day that is over was done after all: ticked without a connection, or forgotten */
+  z.strictObject({ op: z.literal('entry.late'), id: z.uuid() }),
   /** The user puts a part on a day, and it stays there. No day: the planner decides again. */
   z.strictObject({ op: z.literal('entry.move'), id: z.uuid(), day: day.nullable() }),
   z.strictObject({ op: z.literal('day.change'), change: DayChange }),
@@ -165,7 +167,7 @@ export const Op = z.discriminatedUnion('op', [
 export type Op = z.infer<typeof Op>;
 /** The way back. Made from what was there before, never sent by anybody. */
 export type InverseOp = Extract<Op, { op: 'item.archive' | 'entry.done' | 'day.back' | 'settings.update' | 'calls.set' | 'limits.set' | 'missed.set' | 'times.set' | 'letters.keep' | 'letter.keep' }> | { op: 'item.restore'; id: string; status: 'open' | 'done' }
-  | { op: 'item.put' | 'entry.put' | 'day.put'; id: string; row: Record<string, unknown> } | { op: 'routine.put'; routine: Routine | null } | { op: 'hint.put'; hints: Hints | null } | { op: 'areas.put'; /** null: no order was chosen yet */ areas: string[] | null; items: { id: string; area: string | null }[] } | { op: 'letter.put'; id: string; states: ('open' | 'kept' | 'gone')[] }
+  | { op: 'item.put' | 'entry.put' | 'entry.missed' | 'day.put'; id: string; row: Record<string, unknown> } | { op: 'routine.put'; routine: Routine | null } | { op: 'hint.put'; hints: Hints | null } | { op: 'areas.put'; /** null: no order was chosen yet */ areas: string[] | null; items: { id: string; area: string | null }[] } | { op: 'letter.put'; id: string; states: ('open' | 'kept' | 'gone')[] }
   | Extract<Op, { op: 'folders.sort' | 'paper.drop' }> | { op: 'folder.put' | 'paper.put'; id: string; row: Record<string, unknown> } | { op: 'folder.gone'; id: string } | { op: 'folder.back'; id: string; items: string[]; folders: string[]; papers: string[] };
 /** `yes` is the number of the plan the user saw when they agreed. It counts for no other plan. */
 export const NewChange = z.strictObject({ ops: z.array(Op).min(1).max(61), yes: z.int().optional(), /** Only say what it would do. Nothing changes. */ dry: z.boolean().optional() });

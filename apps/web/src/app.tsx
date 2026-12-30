@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { registerSW } from 'virtual:pwa-register';
 import { ApiError, api } from './api.ts';
-import { useChange, usePlan } from './changes.ts';
+import { useChange, usePlan, useTicks } from './changes.ts';
 import { Dump } from './dump.tsx';
 import { Talk } from './chat.tsx';
 import { Folders } from './folders.tsx';
@@ -96,6 +96,7 @@ export function App() {
   useEffect(() => { if (guide.current && had.current && !open && path === '/inbox') { guide.current = false; go('/start', true); } had.current = open > 0; }, [open, path]);
   // What was shared or thrown in without a connection goes by itself, as soon as it can (CAP-3)
   const waiting = useOutbox(!!me && online, plan.dataUpdatedAt, (id, name) => { sent(id); if (location.pathname === '/share') go(`/inbox/${id}`, true); else say(`${name} is in your Inbox now.`, ['Look', () => go(`/inbox/${id}`)]); });
+  useTicks(!!me && online, plan.dataUpdatedAt, say);
   // N is the mail slot and / the chat, on every page
   const ready = !!me && path !== '/start';
   useEffect(() => {

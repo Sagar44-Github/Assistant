@@ -803,6 +803,10 @@ it('opens without a connection and says so', async () => {
   await page.getByRole('button', { name: 'Put it in my plan' }).click();
   await agree(page, page.getByRole('status').filter({ hasText: 'A long walk is today.' }));
   await worker(context, page);
+  // ticked without a connection: it counts here at once, and goes to the server later (10.5)
+  await context.setOffline(true);
+  const lamp = page.getByRole('switch', { name: 'A long walk: done' });
+  if (await lamp.count()) { await lamp.click(); await line(page, 'Ticked off here.'); await context.setOffline(false); await line(page, 'Your tick is safe now.'); expect(await lamp.getAttribute('aria-checked')).toBe('true'); await lamp.click(); }
   await stopServer();
   await context.setOffline(true);
   await page.goto(`${URL_}/today`);

@@ -34,16 +34,18 @@ function partsOf(text: string): Part[] {
   return out;
 }
 /** A short text goes to the AI as it is. Of a long one only the parts that can hold something to do, the most promising first, and in their order. */
-export function worthReading(text: string): { /** One question each */ asks: string[]; /** Parts with a day or something to do that did not fit any more */ skipped: number } {
+export function worthReading(text: string, /** 0 for the most promising parts, 1 for the next ones, and so on */ round = 0): { /** One question each */ asks: string[]; /** Parts with a day or something to do that did not fit any more */ skipped: number } {
   const all = text.trim(); if (!all) return { asks: [], skipped: 0 };
-  if (!isLong(all)) return { asks: [all], skipped: 0 };
-  const good = partsOf(all).filter((p) => p.worth).sort((a, b) => b.worth - a.worth || a.at - b.at), size = (p: Part) => p.text.length + p.head.length + 8; let room = PIECE * ASKS * 0.8, skipped = 0;
-  const take = good.filter((p) => { if (size(p) > room) { skipped++; return false; } room -= size(p); return true; }).sort((a, b) => a.at - b.at), asks: string[] = []; let buf = '', head = '';
+  if (!isLong(all)) return { asks: round ? [] : [all], skipped: 0 };
+  let left = partsOf(all).filter((p) => p.worth).sort((a, b) => b.worth - a.worth || a.at - b.at), take: Part[] = []; const size = (p: Part) => p.text.length + p.head.length + 8;
+  for (let n = 0; n <= round; n++) { let room = PIECE * ASKS * 0.8; take = left.filter((p) => { if (size(p) > room) return false; room -= size(p); return true; }); left = left.filter((p) => !take.includes(p)); }
+  take.sort((a, b) => a.at - b.at);
+  const asks: string[] = []; let buf = '', head = '';
   for (const p of take) {
     if (buf && buf.length + size(p) > PIECE) { asks.push(buf); buf = head = ''; }
     buf += `${buf ? '\n\n' : ''}${p.head && p.head !== head ? `${p.head}\n` : ''}${p.text}`; head = p.head;
   }
   if (buf) asks.push(buf);
-  if (!asks.length) asks.push(partsOf(all).map((p) => p.text).join('\n\n').slice(0, PIECE)); // no sign of anything: at least the beginning
-  return { asks, skipped };
+  if (!asks.length && !round) asks.push(partsOf(all).map((p) => p.text).join('\n\n').slice(0, PIECE)); // no sign of anything: at least the beginning
+  return { asks, skipped: left.length };
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { belongs } from './folders.ts';
 import { type DayChange, endOfPart, type Item, type Op, type Plan, USUAL, usual } from './plan.ts';
 import { addDays, dayWords, hhmm } from './time.ts';
 import { timeOf, whenOf } from './when.ts';
@@ -8,7 +9,7 @@ import { timeOf, whenOf } from './when.ts';
 /** What a sentence asks for. Every word, day and number of the answer is made from the plan, never by the AI. */
 export type Act =
   | { do: 'done'; id: string; /** Not only the part of today */ all?: boolean } | { do: 'progress'; id: string; percent: number } | { do: 'undo' | 'fits' | 'more' | 'well' } | { do: 'letter' | 'find'; text: string } | { do: 'why' | 'when'; id: string }
-  | { do: 'day'; day: string; days: number }
+  | { do: 'day'; day: string; days: number } | /** How does this project stand? */ { do: 'folder'; id: string }
   /** `yes`: the number of the plan the user agreed to */
   | { do: 'ops'; ops: Op[]; yes?: number; /** Said when it is done */ and?: string }
   | { do: 'say'; words: string; go?: string }
@@ -116,6 +117,10 @@ export function understand(text: string, plan: Plan, topic?: string): Act | null
   if (/^(?:i'm |i am |i feel |feeling )?(?:a bit |really |so |very )?(?:sick|unwell|ill|not (?:feeling )?(?:well|good))(?: today)?$/.test(s)) return less(plan.day, plan.day, 0, CARE);
   m = /^(?:i'm |i am )?(?:going out|away|going to a party|out)(?: with (?:some )?(?:friends|family))?(?: tonight| this evening| today)?(?: (?:from|at) ([\d:.]+ ?(?:[ap]\.?m\.?)?))?(?: (?:to|until|till) ([\d:.]+ ?(?:[ap]\.?m\.?)?))?(?: tonight| this evening| today)?$/.exec(s);
   if (m && /going|out|tonight/.test(s)) return away(plan, plan.day, m[1] ? evening(m[1], true, m[2]) : null, m[2] ? evening(m[2], true) : null);
+
+  m = /^(?:how (?:is|are|far (?:is|are|am i (?:with|in|on)))|how's|(?:what is |what's )?(?:the )?(?:status|state) of|where (?:do i stand|am i) (?:with|in|on)) (?:my |the )?(.+?)(?: project| folder)?(?: going| doing| coming along| standing)?$/.exec(s);
+  const project = m && !DAY.test(m[1]!) && belongs(m[1]!, plan.folders);
+  if (project) return { do: 'folder', id: project.id };
 
   if (cmd === 'day' || DAY.test(s) || /^(?:this|next) week$/.test(s) || /^(?:show(?: me)?|tell me|what(?:'?s| is| are| do| does| have)?|how(?:'s| is| does)|my) /.test(s)) {
     const words = (cmd ? rest : s).replace(/'s\b|\b(?:whats?|is|are|do|does|i|have|got|to|show|tell|me|my|the|on|for|about|plan|plans|planned|schedule|agenda|day|look|like|how|left|next(?! week| [mtwfs]\w+day)|up|coming|all|there)\b/g, ' ').replace(/\s+/g, ' ').trim(), at = DAY.test(words) ? whenOf(words, plan.day) : null;

@@ -177,7 +177,7 @@ export function OneLetter({ letter: l, letters, plan, send, say, onHole, onVisit
     <>
       <Page look="scene" onHole={onHole} head={<><Button className="up" onClick={() => go('/inbox')}>Back to the table</Button><h1 className="tight">{l.name}</h1><Offline /></>}>
         <div className="paper" role="group" aria-label="The letter" tabIndex={0}>{marks.length ? marks.map((m, k) => <span key={m.n}>{text.slice(marks[k - 1]?.to ?? 0, m.at)}<mark className={m.n === f?.n ? 'on' : undefined}>{text.slice(m.at, m.to)}</mark>{k === marks.length - 1 && text.slice(m.to)}</span>) : text}</div>
-        {l.status === 'found' && isLong(text) && <p className="small">This is long. I only looked closely at the parts with a day, a time or something to hand in.</p>}
+        {l.status === 'found' && isLong(text) && <p className={l.skipped ? 'lamp' : 'small'}>{l.skipped ? `This is very long. I read the parts that looked most important. ${count(l.skipped, 'more part')} with a day in ${l.skipped === 1 ? 'it' : 'them'} I did not read.` : 'This is long. I only looked closely at the parts with a day, a time or something to hand in.'}</p>}
         {missing.length > 0 && <section aria-label="Not taken"><p><span className="lamp">I made nothing of {missing.length === 1 ? 'this line' : 'these lines'}.</span> Is something missing?</p>{missing.slice(0, 5).map((m, k) => <blockquote key={k}>{m.slice(0, 200)}</blockquote>)}{missing.length > 5 && <p className="small">And {missing.length - 5} more.</p>}{f && <div className="actions"><Button onClick={onHand}>Fill it in by hand</Button></div>}</section>}
         {!f ? <>
           <h2>{h.words}.</h2>

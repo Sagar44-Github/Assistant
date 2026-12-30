@@ -157,7 +157,7 @@ export async function laterEnds(tx: Tx, n: Now, keep: string[]) {
 export async function replan(tx: Tx, n: Now) {
   const { userId, tz, today } = n;
   const slipped = await tx.update(planEntries).set({ status: 'missed' }).where(and(lt(planEntries.planDate, today), eq(planEntries.status, 'planned'))).returning({ itemId: planEntries.itemId, kind: planEntries.kind, sliceIdx: planEntries.sliceIdx, plannedMin: planEntries.plannedMin });
-  const before = await runtime(tx), missed = before?.planDay === today ? before.report.missed : [...new Set(slipped.filter((e) => e.kind !== 'goal').map((e) => e.itemId))];
+  const before = await runtime(tx), still = new Set((await tx.selectDistinct({ id: planEntries.itemId }).from(planEntries).where(and(eq(planEntries.status, 'missed'), gte(planEntries.planDate, addDays(today, -60))))).map((e) => e.id)), missed = before?.planDay === today ? before.report.missed.filter((id) => still.has(id)) /* one that was done after all is not missed */ : [...new Set(slipped.filter((e) => e.kind !== 'goal').map((e) => e.itemId))];
   const { old, past, base, start, frozen, goals, known, work, all, far, usually } = await think(tx, n, 0, slipped);
   const days = all.slice(0, far), result = plan({ days, items: [...work, ...goals], config: CONFIG, frozen, previous: old.filter((e) => e.kind !== 'goal').map(known) });
   const entries = result.entries.filter((e) => e.kind !== 'event' && !(e.kind === 'goal' && e.day === 0 && past.get(e.itemId)?.doneOn === today));

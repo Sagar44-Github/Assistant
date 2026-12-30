@@ -90,17 +90,17 @@ export function candidatesOf({ things }: { things: Thing[] }, { text, today, are
   });
 }
 
-/** Reads a text. What is clear, code understands alone. The AI only gets the rest, and nothing at all when there is no rest.
+/** Reads a text. What is clear, code understands alone. The AI only gets the rest, and nothing at all when there is no rest. A long one is read in rounds, `left` parts wait for the next one.
  *  All or nothing: when one piece cannot be read, the whole text is read again later. */
-export async function read(llm: Llm, book: Book, all: Around): Promise<Answer<Candidate[]>> {
+export async function read(llm: Llm, book: Book, all: Around, round = 0): Promise<(Extract<Answer<Candidate[]>, { ok: true }> & { left: number }) | Extract<Answer<never>, { ok: false }>> {
   const chat = copied(all.text, all.today), around: Around = chat ? { ...all, text: chat.text, order: chat.order, wrote: (quote) => wroteOn(chat, quote) } : all;
-  const prompt = promptOf('read'), { things, rest } = findsIn(around.text, around.today), own = things.length, head = `Today is ${longDay(around.today)} ${around.today.slice(0, 4)}.\nAreas: ${around.areas.join(', ') || 'none'}\n${around.notes ?? ''}\n`;
-  for (const piece of worthReading(rest).asks) {
+  const prompt = promptOf('read'), { things: clear, rest } = findsIn(around.text, around.today), things = round ? [] : clear, own = things.length, { asks, skipped: left } = worthReading(rest, round), head = `Today is ${longDay(around.today)} ${around.today.slice(0, 4)}.\nAreas: ${around.areas.join(', ') || 'none'}\n${around.notes ?? ''}\n`;
+  for (const piece of asks) {
     const r = await llm.complete({ prompt, text: head + outside(piece), schema: Found, book });
     if (!r.ok) return r;
     things.push(...r.data.things);
   }
-  return { ok: true, data: candidatesOf({ things }, around, MOST + own), prompt: prompt.id };
+  return { ok: true, data: candidatesOf({ things }, around, MOST + own), prompt: prompt.id, left };
 }
 
 /** The count behind the free limit. Only numbers go in, never a word of what was read. */
