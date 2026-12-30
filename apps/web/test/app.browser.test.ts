@@ -35,8 +35,8 @@ beforeAll(async () => {
   await app.listen({ port: PORT, host: 'localhost' });
   minute = async () => { await tick.minute(); await tick.settled(); };
   await minute();
-  // on GitHub its own browser, on Windows the Edge that is already there. The picture is calculated without a graphics chip, so it is the same everywhere.
-  browser = await chromium.launch({ ...(process.platform === 'win32' && { channel: 'msedge' }), args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] });
+  // the browser that is already there: Edge on Windows, Chrome on GitHub. The picture is calculated without a graphics chip, so it is the same everywhere.
+  browser = await chromium.launch({ channel: process.platform === 'win32' ? 'msedge' : 'chrome', args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] });
   let up = true;
   stopServer = async () => { if (up) { up = false; await app.close(); } };
   end = async () => { await browser.close(); await stopServer(); await google.stop(); await t.close(); };
