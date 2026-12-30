@@ -2,7 +2,7 @@
 //   node tools/chat-eval.ts         simple sentences are checked by code, the others with kept answers. Asks the AI only for what has none. Needs AI_KEY in .env.local.
 //   node tools/chat-eval.ts bike    only the sentences with this in them
 //   node tools/chat-eval.ts bike --show   also what the AI answered
-//   node tools/chat-eval.ts --light  the small model, which the app takes when the free day of the big one is used up
+//   node tools/chat-eval.ts --with=glm   another model, --with=20b is the small one, see freeModels in packages/llm
 //   node tools/chat-eval.ts --keep  writes the score down as the level that may never drop
 // When the free limit is used up it stops. Run it again later, it goes on from there.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -11,13 +11,11 @@ import { actsOf, around, Meant } from '../packages/core/src/meaning.ts';
 import { type Act, AREAS, type Item, type Plan, understand } from '../packages/domain/src/index.ts';
 import { createLlm, promptOf, tokens } from '../packages/llm/src/index.ts';
 import { recorded } from '../packages/testkit/src/recorded.ts';
+import { chosen } from './ai-model.ts';
 
 const at = (p: string) => fileURLToPath(new URL(`../${p}`, import.meta.url));
-if (existsSync(at('.env.local'))) process.loadEnvFile(at('.env.local'));
 type Case = { say: string; by?: 'code'; want: string[]; talk?: ['me' | 'app', string][] };
-const only = process.argv.slice(2).filter((a) => !a.startsWith('--')), every = JSON.parse(readFileSync(at('prompts/chat/cases.json'), 'utf8')) as Case[], cases = only.length ? every.filter((c) => only.some((o) => c.say.toLowerCase().includes(o.toLowerCase()))) : every, key = process.env['AI_KEY'];
-const small = process.argv.includes('--light'), model = small ? process.env['AI_LIGHT'] ?? 'openai/gpt-oss-20b' : process.env['AI_MAIN'] ?? 'openai/gpt-oss-120b';
-const setup = { key: key ?? 'none', url: process.env['AI_URL'] ?? 'https://api.groq.com/openai/v1', models: { main: model, light: model, vision: 'none' } }, kept = at('prompts/chat/recorded');
+const only = process.argv.slice(2).filter((a) => !a.startsWith('--')), every = JSON.parse(readFileSync(at('prompts/chat/cases.json'), 'utf8')) as Case[], cases = only.length ? every.filter((c) => only.some((o) => c.say.toLowerCase().includes(o.toLowerCase()))) : every, { key, usual, setup } = chosen(), kept = at('prompts/chat/recorded');
 let ahead = 0;
 const old = createLlm({ ...setup, fetch: recorded(kept), now: () => new Date(Date.now() + ahead), wait: async (ms) => { ahead += ms; } }), live = createLlm({ ...setup, fetch: recorded(kept, key ? fetch : undefined) }), book = { used: async () => ({ requests: 0, tokens: 0 }), add: async () => undefined };
 
@@ -72,8 +70,8 @@ for (const c of cases) {
 }
 const score = { prompt: promptOf('chat').id, cases: done, right: Math.round((right / Math.max(1, done)) * 1000) / 10, unsafe }, file = at('prompts/chat/scores.json');
 console.log(`\n${score.prompt}: ${right} of ${done} right (${score.right} %), ${asked} needed the AI, ${unsafe} unsafe. ${done} of ${cases.length} sentences. The longest question had about ${most} tokens.`);
-if (small && unsafe) process.exitCode = 1;
-if (done === every.length && !small) {
+if (!usual && unsafe) process.exitCode = 1;
+if (done === every.length && usual) {
   const before = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as typeof score) : null;
   if (process.argv.includes('--keep')) writeFileSync(file, `${JSON.stringify(score, null, 2)}\n`);
   else if (before && score.right < before.right) { console.log(`Worse than ${before.prompt}: ${before.right} %.`); process.exitCode = 1; }

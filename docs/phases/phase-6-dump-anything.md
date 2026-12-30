@@ -10,7 +10,7 @@
 
 ## Slices
 
-- [x] 6.1 LLM gateway: one adapter, model names from settings, timeouts, retries, counting requests and tokens, stopping before the free limit *Settings: `AI_KEY`, `AI_MAIN`, `AI_LIGHT`, `AI_VISION`.*
+- [x] 6.1 LLM gateway: one adapter, model names from settings, timeouts, retries, counting requests and tokens, stopping before the free limit *Since D44 a list of several providers, settings are only the keys.*
 - [x] 6.2 Recorded answers for tests, so the test run never calls the AI *`packages/testkit/src/recorded.ts`.*
 - [ ] 6.3 The evaluation set and its runner, which can pause at the daily limit and continue *Built with 30 made-up cases (`node tools/ai-eval.ts`), 36 of 37 things right. Open: the real examples of the user.*
 - [x] 6.4 Prompt and schema for text: type, date, importance, effort, folder, scene, parts (UND-1, UND-2, EFF-1, FLD-5, VEW-8) *32 of 32 right in 27 cases with `read/v3`, estimates of time are checked too. Parts go into the notes, the folder is the line on the letter board until there are folders.*

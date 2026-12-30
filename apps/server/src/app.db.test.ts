@@ -32,7 +32,7 @@ beforeAll(async () => {
   writeFileSync(join(webRoot, 'assets', 'a-123.js'), 'let a');
   const { now } = clock, notifications = createNotifications({ db: t.db, now, dataKey: config.DATA_KEY, push: async (to, message, { ttlS }) => { pushed.push({ to, message, ttlS }); return typeof answer === 'function' ? answer(to) : answer; } });
   changes = createChanges({ db: t.db, now });
-  const llm = createLlm({ key: undefined, url: '', models: { main: '', light: '', vision: '' } }), inbox = createInbox({ db: t.db, now, onError: () => problemsOfJobs.push('letter'), llm }); // no key: a letter is only kept
+  const llm = createLlm({ models: { main: [], vision: [] } }), inbox = createInbox({ db: t.db, now, onError: () => problemsOfJobs.push('letter'), llm }); // no key: a letter is only kept
   const papers = createPapers({ db: t.db, now, store: folderStore(mkdtempSync(join(tmpdir(), 'papers-'))) });
   tick = createTick({ db: t.db, changes, notifications, inbox, papers, now, onError: (job) => problemsOfJobs.push(job) });
   app = await buildApp({

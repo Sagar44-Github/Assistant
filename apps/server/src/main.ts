@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { ConfigError, loadConfig } from '@app/config';
 import { createChanges, createChat, createGoogle, createIdentity, createInbox, createNotifications, createPapers, folderStore, supabaseStore } from '@app/core';
 import { createDb } from '@app/db';
-import { createLlm } from '@app/llm';
+import { createLlm, freeModels } from '@app/llm';
 import { createPusher } from '@app/notify';
 import { buildApp } from './http/app.ts';
 import { createTick } from './jobs/tick.ts';
@@ -24,7 +24,7 @@ const push = createPusher({ subject: config.PUBLIC_URL.startsWith('https:') ? co
 const notifications = createNotifications({ db, now, push, dataKey: config.DATA_KEY });
 const changes = createChanges({ db, now });
 const failed = (job: string, e: unknown) => app.log.error({ job, kind: e instanceof Error ? e.name : 'unknown', code: (e as { cause?: { code?: string } }).cause?.code }, 'job failed');
-const llm = createLlm({ key: config.AI_KEY, url: config.AI_URL, models: { main: config.AI_MAIN, light: config.AI_LIGHT, vision: config.AI_VISION } });
+const llm = createLlm({ models: freeModels({ groq: config.AI_KEY, openrouter: config.AI_KEY_OPENROUTER, cloudflare: config.AI_KEY_CLOUDFLARE, account: config.AI_ACCOUNT_CLOUDFLARE }) });
 const inbox = createInbox({ db, now, onError: (e) => failed('letter', e), llm }), chat = createChat({ db, changes, inbox, llm, now });
 const papers = createPapers({ db, now, store: config.FILES_URL && config.FILES_KEY ? supabaseStore({ url: config.FILES_URL, key: config.FILES_KEY }) : folderStore(config.FILES_DIR ?? fileURLToPath(new URL('../../../.cache/files', import.meta.url))) });
 const tick = createTick({ db, changes, notifications, inbox, papers, now, onError: failed });

@@ -12,7 +12,7 @@ The app must cost nothing (D21). This file says which free services it uses, the
 | Database | Supabase free Postgres | 500 MB. 2 projects. Paused after 1 week without use. **No backups.** | [plans](https://supabase.com/pricing) |
 | Private files | Supabase Storage | 1 GB, about 200 PDFs of 5 MB. The folder page shows how much is used. | [storage](https://supabase.com/docs/guides/storage/pricing) |
 | The every-minute timer | Supabase Cron (`pg_cron` and `pg_net`) | Runs inside the database | [cron](https://supabase.com/docs/guides/cron) |
-| AI | Groq, free plan | For each model: 10 requests a minute, 100 requests a day, 8,000 tokens a minute, 200,000 tokens a day | [limits](https://console.groq.com/docs/rate-limits), [data](https://console.groq.com/docs/your-data) |
+| AI | OpenRouter, Groq and Cloudflare, free plans (section 4) | Groq, for each model: 10 requests a minute, 100 requests a day, 8,000 tokens a minute, 200,000 tokens a day | [limits](https://console.groq.com/docs/rate-limits), [data](https://console.groq.com/docs/your-data) |
 | Sign-in | Google Cloud OAuth client | Free for this use | |
 | Reminders on the phone | Web Push | Free, built into Android Chrome | |
 | Code, checks, daily backup | GitHub: the code is public in `Sagar44-Github/Assistant`, backup and deploy are in the private `assistant-private` (D43). GitHub Actions | Checks in the public one cost nothing. The private one has 2,000 minutes a month (**verify**) | |
@@ -77,32 +77,37 @@ select cron.schedule('tick-cleanup', '17 3 * * *',
 
 `/internal/tick` answers at once and does its work afterwards. Handling the same minute twice must be harmless.
 
-## 4. AI models to start with
+## 4. The AI models
 
-Model names live in configuration only. **Check the [model list](https://console.groq.com/docs/models) first**, because models come and go.
+The order is in one place, `freeModels` in `packages/llm/src/index.ts`. The next one steps in when one is used up, does not answer or talks nonsense. A provider without a key is left out. All of them neither keep nor train on what they get (D23, D44).
 
-| Slot | Start with | Used for |
-| --- | --- | --- |
-| `main` | `openai/gpt-oss-120b` | Chat with tools, reading long text, effort estimates |
-| `light` | `openai/gpt-oss-20b` | Short dumps, and the backup when `main` is used up |
-| `vision` | `qwen/qwen3.8-27b` | Photos and scanned pages, at most 3 images in one request |
-| `speech` (later) | `whisper-large-v3-turbo` | Voice input |
+| For | 1st | 2nd | 3rd | Last |
+| --- | --- | --- | --- | --- |
+| Texts, PDFs with real text, chat | `z-ai/glm-5.3:free` at OpenRouter, 50 a day | `openai/gpt-oss-120b` at Groq, 100 a day | the same one at Cloudflare, about 30 a day | `openai/gpt-oss-20b` at Groq, 100 a day |
+| Photos and scanned pages | `qwen/qwen3.8-27b` at Groq, 100 a day | the same one at Cloudflare, about 12 a day | | |
 
-**Privacy.** Groq says it does not keep requests by default, except up to 30 days for reliability and abuse checks. Zero Data Retention switches that off too. **Google's free Gemini plan is not allowed** for your real data: its terms say the content is used to improve Google's products, that people may read it, and that you should not send personal information ([terms](https://ai.google.dev/gemini-api/terms)). It is fine for made-up test data.
+**Keys** (typed by you, in Render and for tests in `.env.local`): `AI_KEY` (Groq), `AI_KEY_OPENROUTER`, `AI_KEY_CLOUDFLARE` with `AI_ACCOUNT_CLOUDFLARE`.
 
-**Is it good enough?** Yes for this app, because the AI only reads and says in fixed fields what was meant. Days, times and plans come from the code. Our own tests: 36 of 37 things right when reading, 71 of 71 sentences in the chat, 89 of 100 with the small model. Not tested with your real texts yet. The weak point is the amount: 100 requests a day for each model.
+**Why a 27B model for pictures?** Copying words from a page is not the same as thinking. In OmniDocBench 1.5, a test for reading documents, its maker reports 91.1 for it and 86.6 for the far bigger Claude Opus 4.6 ([table](https://huggingface.co/Qwen/Qwen3.8-27B)). Special readers with only about 1B reach 94 to 95 there. A normal PDF never goes to it: our code takes the words out of the file, and the big text model reads them.
 
-**Other free offers, checked on 30 December 2026:**
+**Test a model** before it moves up: `node tools/ai-eval.ts --with=glm` (reading), `node tools/chat-eval.ts --with=glm` (chat), `node tools/look-eval.ts` (three bad pictures). *GLM and Cloudflare are built in but never asked yet, and the picture test never ran, because no valid key is on this computer (30 December 2026).*
+
+**What was looked at on 30 December 2026.** Offers and terms change, look again before you rely on them.
 
 | Offer | Free | Fits? |
 | --- | --- | --- |
-| OpenRouter, `z-ai/glm-5.3:free` (Chinese model, run by Decart) | 50 requests a day, 20 a minute, no card. Fixed fields work. On OpenRouter's list of offers that keep nothing | **Best second one.** Much stronger in public tests. Only text, no photos. A free offer there can end any day |
-| Cloudflare Workers AI | 10,000 neurons a day, about 75 of our requests with `gpt-oss-120b`, more with `glm-4.7-flash`. The big Chinese models there need a card | Good reserve |
-| Google Gemini, free | Much | **No.** It uses what you send to improve its products |
-| Hugging Face | Nothing without paying | No |
-| Cerebras | 5 dollars once, for 30 days, with a card | No |
-| NVIDIA | For trying out only, not for real use | No |
+| OpenRouter, GLM 5.3 (Chinese, run by Decart) | 50 requests a day over all free models, 20 a minute, no card. On its list of offers that keep nothing, and we ask for that with every request (`zdr`) | **First for texts.** 60 against 24 for `gpt-oss-120b` in a [public index](https://artificialanalysis.ai/models/comparisons/glm-5-3-vs-gpt-oss-120b). No pictures. It can end any day, then the next one steps in |
+| GLM 5.2 | Nowhere without paying | GLM 5.3 is the newer one |
+| Groq | 100 a day for each model, 8,000 tokens a minute | **First for pictures, second for texts.** Zero Data Retention can be switched on |
+| Cloudflare Workers AI | 10,000 neurons a day for everything together, no card. Keeps nothing, does not train ([page](https://developers.cloudflare.com/workers-ai/platform/data-usage/)) | **Reserve.** The big Chinese models there need a card |
+| Other free models at OpenRouter with pictures (Nemotron 3.5 Super VL, Gemma 4, Particle 1) | the same 50 | No. They may keep what they get |
+| Z.ai, `glm-4.6v-flash` (reads pictures) | Free, no clear limit | Not now. No training, but it may keep things for a while |
+| Google Gemini, free | Up to some hundred a day | **No.** Google uses it for its products, people may read it, and it says itself not to send personal things ([terms](https://ai.google.dev/gemini-api/terms)). Fine for made-up test data |
+| Hugging Face, Ollama Cloud, SambaNova, Cerebras | Nothing that lasts without paying | No |
+| Cohere, NVIDIA | For trying out only | No |
 | GitHub Models | Closed since 30 July 2026 | No |
+
+Voice, later: `whisper-large-v3-turbo` at Groq.
 
 ## 5. If something stops being free
 
@@ -112,7 +117,7 @@ Model names live in configuration only. **Check the [model list](https://console
 | Supabase Postgres | Neon. Its free hours run out in about 16 days if the app talks to it all the time, so the timer and job queue would need a redesign. | Connection string, timer |
 | Supabase Cron | Another free pinger such as cron-job.org | Who calls `/internal/tick` |
 | Supabase Storage | Keep no files, only what was read from them. Folders then hold notes and links. | One adapter |
-| Groq | OpenRouter with `z-ai/glm-5.3:free`, or Cloudflare Workers AI (section 4) | One adapter and the evaluation run |
+| One of the AI offers | The next one in section 4 steps in by itself | One line in `freeModels`, and the evaluation run |
 
 The app never depends on AI to work. Without it you can still add, tick, plan and get reminders by hand.
 

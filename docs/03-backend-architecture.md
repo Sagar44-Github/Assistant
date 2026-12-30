@@ -538,7 +538,7 @@ The gateway also **counts requests and tokens per minute and per day** in `llm_c
 | chat | `main`, one structured answer (D41) | 60 s | 1 |
 | phrase | no model call by default. Templates filled from planner facts. | n/a | n/a |
 
-The starting models are in `08-free-setup.md`. If the `main` model's daily limit is used up, the gateway falls back to `light`, then to degraded mode (11.8).
+The models and their order are in `08-free-setup.md`, section 4 (D44). If one is used up, does not answer or gives nonsense twice, the next one of its slot is asked. After the last one comes degraded mode (11.8). There is no `light` slot any more, the small model is only the last one of `main`.
 
 ### 11.3 Prompt registry
 

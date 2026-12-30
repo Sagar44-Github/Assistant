@@ -25,3 +25,6 @@ services:
       - { key: FILES_URL, sync: false }
       - { key: FILES_KEY, sync: false }
       - { key: AI_KEY, sync: false }
+      - { key: AI_KEY_OPENROUTER, sync: false }
+      - { key: AI_KEY_CLOUDFLARE, sync: false }
+      - { key: AI_ACCOUNT_CLOUDFLARE, sync: false }

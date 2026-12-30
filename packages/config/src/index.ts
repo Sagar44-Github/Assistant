@@ -19,11 +19,10 @@ const about = {
   FILES_URL: 'Where the files of the folders lie: the address of the Supabase project, for example https://abc.supabase.co. Empty on this computer.',
   FILES_KEY: 'The secret key of the Supabase project, only for the files',
   FILES_DIR: 'Only on this computer: the folder for the files',
-  AI_KEY: 'The key from Groq. Without it the app works, but nothing is read by itself.',
-  AI_URL: 'Where the AI answers',
-  AI_MAIN: 'The model for long texts and the chat',
-  AI_LIGHT: 'The model for short texts, and the one that steps in when the main one is used up',
-  AI_VISION: 'The model that reads photos',
+  AI_KEY: 'The key from Groq: photos, and the second one for texts. Without any AI key the app works, but nothing is read by itself.',
+  AI_KEY_OPENROUTER: 'The key from OpenRouter: GLM 5.3, the first one for texts and the chat',
+  AI_KEY_CLOUDFLARE: 'The key from Cloudflare Workers AI, the reserve',
+  AI_ACCOUNT_CLOUDFLARE: 'The account number that belongs to the Cloudflare key: 32 letters and digits',
 } as const;
 
 const schema = z.object({
@@ -45,10 +44,9 @@ const schema = z.object({
   FILES_KEY: z.string().min(20).optional(),
   FILES_DIR: z.string().optional(),
   AI_KEY: z.string().min(20).optional(),
-  AI_URL: z.url().default('https://api.groq.com/openai/v1').refine((v) => v.startsWith('https:') || on(new URL(v).hostname), 'must start with https://'),
-  AI_MAIN: z.string().default('openai/gpt-oss-120b'),
-  AI_LIGHT: z.string().default('openai/gpt-oss-20b'),
-  AI_VISION: z.string().default('qwen/qwen3.8-27b'),
+  AI_KEY_OPENROUTER: z.string().min(20).optional(),
+  AI_KEY_CLOUDFLARE: z.string().min(20).optional(),
+  AI_ACCOUNT_CLOUDFLARE: z.string().regex(/^[0-9a-f]{32}$/, 'must be 32 letters and digits').optional(),
 }).refine((c) => c.PUBLIC_URL.startsWith('http:') || (!!c.FILES_URL && !!c.FILES_KEY), { path: ['FILES_KEY'], message: 'FILES_URL and FILES_KEY are both needed outside of this computer, and one of them is empty. Files would be lost without them.' });
 
 export type Config = z.output<typeof schema>;

@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { createLlm } from '@app/llm';
+import { createLlm, freeModels } from '@app/llm';
 import { recorded } from '@app/testkit/recorded';
 import { describe, expect, it } from 'vitest';
 import { candidatesOf, type Found, pieces, read } from './read.ts';
@@ -51,7 +51,7 @@ describe('what the AI found is checked by code', () => {
     expect(p.every((x) => x.length <= 1000)).toBe(true); expect(p.join('\n')).toBe(text); expect(pieces('  ')).toEqual([]); expect(pieces('y'.repeat(2500), 1000)).toHaveLength(3);
   });
   it('without a kept answer a test does not ask the AI', async () => {
-    const llm = createLlm({ key: 'k', url: 'https://ai.invalid', models: { main: 'a', light: 'b', vision: 'c' }, fetch: recorded(fileURLToPath(new URL('./nothing-here', import.meta.url))) });
+    const llm = createLlm({ models: freeModels({ groq: 'k', openrouter: undefined, cloudflare: undefined, account: undefined }), fetch: recorded(fileURLToPath(new URL('./nothing-here', import.meta.url))) });
     expect(await read(llm, { used: async () => ({ requests: 0, tokens: 0 }), add: async () => undefined }, { text: 'Essay', today, areas })).toEqual({ ok: false, why: 'down' });
   });
 });

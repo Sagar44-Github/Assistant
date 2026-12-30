@@ -10,7 +10,7 @@ Claude: read this at the start of a session and update it after every finished s
 
 1. **Backups:** done, the first copy is made and it runs every night (slice 1.13). Still to do once: run Deploy, and open a copy of the online data on this computer (`docs/09-when-something-breaks.md`).
 2. **The phone:** battery saver, speed, heat, sunlight, another Google account is refused, TalkBack (1.12, 1.14, 8.6 to 8.8).
-3. **AI:** is the Groq key in Render, made in the user's own account, with Zero Data Retention on? The user decides if GLM 5.3 at OpenRouter becomes the second AI (`docs/08-free-setup.md`, section 4).
+3. **AI (D44):** GLM 5.3, Groq and Cloudflare are built in, in a fixed order. The user makes the keys for OpenRouter and Cloudflare, puts them into Render, and types them and the new Groq key into `.env.local` (the Groq key there is not valid any more). Then Claude runs `ai-eval --with=glm`, `chat-eval --with=glm` and `look-eval`. If GLM is worse than `gpt-oss-120b`, it moves down in `freeModels`.
 4. **Real texts:** a timetable, an exam notice, about 30 messages (6.3). Real days and weeks (exit gates of Phases 3 to 8).
 5. **The name,** then the icon (8.5, 0.10).
 
@@ -18,7 +18,6 @@ After that comes Phase 9, real use.
 
 **How things go online:** push `main` to `Sagar44-Github/Assistant`, GitHub runs the checks. Then `assistant-private`, Actions, Deploy. If that fails: Render, Manual Deploy, and if the database changed, first `node --env-file=.env.production packages/db/src/cli.ts migrate` by the user. Claude never reads that file. Changes to backup or deploy are made in `infra/private` and then copied to `assistant-private`.
 
-What Claude can still do alone: the chat examples with the new prompt `chat/v2` on the big model (`node tools/chat-eval.ts`, 100 a day, it goes on by itself, then once with `--keep`).
 
 **Build slices in the order of their numbers** (the user complained about jumping around). **Few tests, no repeated rounds** (the user complained about that several times). **Do not ask after every step**, decide and go on. Folders are slice 8.1.
 
@@ -29,6 +28,13 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 - Name of the app, and which phone it is tested on
 
 ## Log
+
+### Several free AIs, best one first (30 December 2026)
+
+- The list is `freeModels` in `packages/llm/src/index.ts`, settings are only keys (`AI_KEY`, `AI_KEY_OPENROUTER`, `AI_KEY_CLOUDFLARE`, `AI_ACCOUNT_CLOUDFLARE`). The next one steps in at once, and the one that failed is left alone for five minutes.
+- Gemini stays out (D23). All offers that were looked at: `docs/08-free-setup.md`, section 4.
+- New: `tools/look-eval.ts` makes three bad pictures and counts what the photo model reads. Not run yet, nothing was asked of a real AI in this slice.
+- Open from before: the chat examples with `chat/v2` on the big model, then once with `--keep`.
 
 ### Online (30 December 2026)
 
