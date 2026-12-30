@@ -1,9 +1,10 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { Readable } from 'node:stream';
 import { type Config, isLocal } from '@app/config';
-import type { Changes, Chat, Google, Identity, Inbox, Notifications } from '@app/core';
+import { type Changes, type Chat, type Google, type Identity, type Inbox, NewPaper, type Notifications, type PaperBox } from '@app/core';
 import type { Db } from '@app/db';
-import { AppError, type Health, type Me, NewChange, NewDevice, NewLetter, NewLine, NewTestReminder } from '@app/domain';
+import { AppError, type Health, type Me, NewChange, NewDevice, MOST, NewLetter, NewLine, NewTestReminder } from '@app/domain';
 import cookies from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
@@ -14,13 +15,13 @@ import { auth, me } from './auth.ts';
 import { problems, read, sendProblem } from './problem.ts';
 
 export type Deps = {
-  config: Config; db: Db; identity: Identity; google: Google; changes: Changes; notifications: Notifications; inbox: Inbox; chat: Chat;
+  config: Config; db: Db; identity: Identity; google: Google; changes: Changes; notifications: Notifications; inbox: Inbox; chat: Chat; papers: PaperBox;
   /** Starts the work that is due and comes back at once. */
   tick: () => void;
   startedAt: Date; webRoot: string; logger: NonNullable<FastifyServerOptions['logger']>;
 };
 
-export async function buildApp({ config, db, identity, google, changes, notifications, inbox, chat, tick, startedAt, webRoot, logger }: Deps) {
+export async function buildApp({ config, db, identity, google, changes, notifications, inbox, chat, papers, tick, startedAt, webRoot, logger }: Deps) {
   const secure = !isLocal(config);
   // One proxy (Render) stands in front. Its word about the caller counts, what the caller claims does not.
   const app = fastify({ logger, logController: new LogController({ disableRequestLogging: true }), trustProxy: secure ? (_address, hop) => hop === 0 : false, bodyLimit: 64 * 1024, genReqId: () => randomUUID(), forceCloseConnections: 'idle' });
@@ -95,6 +96,23 @@ export async function buildApp({ config, db, identity, google, changes, notifica
     v1.get('/inbox/kept', (req) => inbox.kept(me(req).userId));
     v1.get('/inbox/:id', (req) => inbox.text(me(req).userId, read(id, req.params).id));
     v1.post('/inbox/:id/read', few, async (req, reply) => { await inbox.again(me(req).userId, read(id, req.params).id); return reply.code(204).send(); });
+    // ---------- papers and folders. A file comes in as it is, what it is stands in a header, so no name is ever in an address ----------
+    v1.addContentTypeParser('application/octet-stream', (_req, body, done) => done(null, body));
+    v1.get('/papers', (req) => papers.list(me(req).userId));
+    v1.post('/papers', { bodyLimit: MOST.megabytes * 1e6 + 1, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
+      let what: unknown;
+      try { what = JSON.parse(decodeURIComponent(String(req.headers['x-paper']))); } catch { throw new AppError('VALIDATION_FAILED'); }
+      if (!(req.body instanceof Readable)) throw new AppError('VALIDATION_FAILED');
+      return reply.code(201).send(await papers.add(me(req).userId, read(NewPaper, what), req.body, Number(req.headers['content-length']) || 0));
+    });
+    v1.post('/papers/:id/words', { bodyLimit: 512 * 1024 }, async (req, reply) => { await papers.words(me(req).userId, read(id, req.params).id, read(z.strictObject({ text: z.string().min(1).max(MOST.letters) }), req.body).text); return reply.code(204).send(); });
+    v1.get('/papers/:id/words', (req) => papers.read(me(req).userId, read(id, req.params).id));
+    // the file never changes, so this phone may keep it. Nobody in between may.
+    v1.get('/papers/:id/file', async (req, reply) => {
+      const p = await papers.open(me(req).userId, read(id, req.params).id);
+      return reply.headers({ 'content-type': p.type, 'content-length': p.size, 'cache-control': 'private, max-age=31536000, immutable', 'content-disposition': `inline; filename*=UTF-8''${encodeURIComponent(p.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}` }).send(p.body);
+    });
+    v1.get('/folders/:id/page', (req) => papers.page(me(req).userId, read(id, req.params).id));
     v1.get('/devices', (req) => notifications.devices(me(req).userId));
     v1.post('/devices', few, async (req, reply) => reply.code(201).send(await notifications.addDevice(me(req).userId, read(NewDevice, req.body))));
     v1.delete('/devices/:id', async (req, reply) => { await notifications.removeDevice(me(req).userId, read(id, req.params).id); return reply.code(204).send(); });

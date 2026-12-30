@@ -1,4 +1,4 @@
-import type { Calls, DayChange, Find, InverseOp, Letter, LetterPage, Limits, Op, Choice, Routine } from '@app/domain';
+import type { Calls, Choice, DayChange, Find, InverseOp, Letter, LetterPage, Limits, Op, OwnPage, Paper, Routine } from '@app/domain';
 import { sql } from 'drizzle-orm';
 import { type AnyPgColumn, boolean, check, customType, date, index, integer, jsonb, pgPolicy, pgRole, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
@@ -95,6 +95,40 @@ export const notifications = pgTable('notifications', {
   index('notifications_user').on(t.userId, t.scheduledFor),
 ]);
 
+// ---------- folders and papers (D30) ----------
+/** Everything that belongs to one thing. `gone_at`: deleted, and thrown away for real a week later, so the undo works. */
+export const folders = pgTable('folders', {
+  id: uuid().primaryKey(),
+  userId: user(),
+  upId: uuid('up_id').references((): AnyPgColumn => folders.id, { onDelete: 'set null' }), // no loops and four levels at most, checked in the change
+  name: text().notNull(),
+  sort: integer().notNull().default(0),
+  page: jsonb().$type<OwnPage>(), // what the user wrote on its own page
+  away: boolean().notNull().default(false),
+  usedAt: time('used_at').notNull().defaultNow(), // when something changed in it
+  goneAt: time('gone_at'),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [owner(t.userId), index('folders_user').on(t.userId, t.upId, t.sort)]);
+
+/** A PDF, a photo, words or a link. The file itself lies in the private storage under `stored`, never here. */
+export const papers = pgTable('papers', {
+  id: uuid().primaryKey(),
+  userId: user(),
+  folderId: uuid('folder_id').references(() => folders.id, { onDelete: 'set null' }), // empty: nobody said yet that it stays
+  letterId: uuid('letter_id'), // the letter it came in with. That one goes earlier, so this is no real reference.
+  kind: text().$type<Paper['kind']>().notNull().default('other'),
+  form: text().$type<Paper['form']>().notNull(),
+  name: text().notNull(),
+  url: text(),
+  stored: text(),
+  size: integer().notNull().default(0),
+  words: text(), // what is written in it
+  used: text(), // what the app used it for
+  goneAt: time('gone_at'),
+  createdAt: created(),
+}, (t) => [owner(t.userId), check('papers_form', sql`(${t.form} = 'link') = (${t.url} is not null)`), index('papers_user').on(t.userId, t.folderId), index('papers_letter').on(t.userId, t.letterId)]);
+
 // ---------- what the user has to do, the plan, and every change ----------
 /** Something without a clock time belongs to a calendar day, everything else to a moment. So a due day stays that day when the user travels. */
 export const items = pgTable('items', {
@@ -116,6 +150,7 @@ export const items = pgTable('items', {
   guessed: boolean().notNull().default(false), // nobody said yet that the effort is right (EFF-2)
   notes: text(),
   area: text(), // a line of users.areas
+  folderId: uuid('folder_id').references(() => folders.id, { onDelete: 'set null' }),
   status: text({ enum: ['open', 'done', 'archived'] }).notNull().default('open'),
   completedAt: time('completed_at'),
   createdAt: created(),
@@ -131,6 +166,7 @@ export const items = pgTable('items', {
     when 'later' then true
     end, false)`),
   index('items_user').on(t.userId, t.status, t.type),
+  index('items_folder').on(t.userId, t.folderId),
 ]);
 
 /** The parts of the current plan, and what became of the older ones. */

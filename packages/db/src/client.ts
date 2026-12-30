@@ -46,6 +46,8 @@ export function createDb(url: string, { max = 5, onError = () => {} }: { max?: n
       /** How much of the free limit is gone? The limit is for the whole app, so everybody counts. Only two numbers come back. */
       lettersToRead: async (at: Date) => (await db.execute<{ user_id: string; id: string }>(sql`select user_id, id from system.letters_to_read(${at.toISOString()})`)).rows.map((r) => ({ userId: r.user_id, id: r.id })),
       llmUsed: async (model: string, since: Date) => (await db.execute<{ requests: number; tokens: number }>(sql`select requests, tokens from system.llm_used(${model}, ${since.toISOString()})`)).rows[0]!,
+      /** Deleted a week ago, or never put into a folder */
+      papersToThrow: async (at: Date) => (await db.execute<{ user_id: string; id: string; stored: string | null }>(sql`select user_id, id, stored from system.papers_to_throw(${at.toISOString()})`)).rows.map((r) => ({ userId: r.user_id, id: r.id, stored: r.stored })),
       /** Throws away what is older than the document allows (03, section 6.4). */
       cleanup: (at: Date) => db.execute(sql`select system.cleanup(${at.toISOString()})`).then(() => undefined),
       beat: (name: string, at: Date) => db.insert(schema.heartbeats).values({ name, at })

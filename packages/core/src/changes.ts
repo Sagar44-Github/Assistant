@@ -1,7 +1,8 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { and, auditLog, changeSets, dayChanges, type Db, desc, eq, inArray, inboxSources, items, ne, type PlanBefore, planEntries, sql, type Tx, users } from '@app/db';
+import { and, auditLog, changeSets, dayChanges, type Db, desc, eq, folders, inArray, inboxSources, items, ne, type PlanBefore, papers, planEntries, sql, type Tx, users } from '@app/db';
 import { addDays, AppError, areaWords, callWords, type Changed, changeWords, clock, daysBetween, comesOn, dayWords, ends, type InverseOp, limitWords, mins, minuteOf, moment, names, type NewItem, nextDay, type Op, type Plan, type Proposal, rhythm, SCENES, type Scene, USUAL, usualProblem, wall } from '@app/domain';
+import { allFolders, folderOf, isMine, runFolder } from './folders.ts';
 import { dayOf, followTheDay, here, laterEnds, lock, meets, type Now, picture, putBack, replan, runtime, view } from './planning.ts';
 import { remind } from './reminders.ts';
 
@@ -14,7 +15,7 @@ type ItemRow = typeof items.$inferSelect;
 const EMPTY = { kind: null, day: null, dueAt: null, startAt: null, endAt: null, weekdays: null, until: null, every: null, effortMin: null, leftMin: null, guessed: false };
 /** `was`: the same thing before it was corrected. An end that is over already may stay as it is. */
 function newRow(i: NewItem, n: Now, was?: ItemRow, weekly = false): typeof items.$inferInsert {
-  const row = { ...EMPTY, id: was?.id ?? randomUUIDv7(), userId: n.userId, type: i.type, title: i.title, scene: i.scene, notes: (i.notes ?? was?.notes) || null, area: i.area === undefined ? was?.area ?? null : i.area, createdAt: was?.createdAt ?? n.at };
+  const row = { ...EMPTY, id: was?.id ?? randomUUIDv7(), userId: n.userId, type: i.type, title: i.title, scene: i.scene, notes: (i.notes ?? was?.notes) || null, area: i.area === undefined ? was?.area ?? null : i.area, folderId: i.folder === undefined ? was?.folderId ?? null : i.folder, createdAt: was?.createdAt ?? n.at };
   if (i.area && !n.areas.includes(i.area)) throw new AppError('VALIDATION_FAILED', `${i.area} is not on your board any more.`);
   if (i.type === 'goal' || i.type === 'later') return row;
   if (i.type === 'fixed' && i.weekdays) { // from today or later, on the first day it is on
@@ -22,7 +23,7 @@ function newRow(i: NewItem, n: Now, was?: ItemRow, weekly = false): typeof items
     let first = i.day > n.today ? i.day : n.today;
     while (!comesOn({ weekdays: days, every: i.every }, i.day, first)) first = addDays(first, 1); // every second week counts from the week the user said
     if (i.until && i.until < first) throw new AppError('VALIDATION_FAILED', 'It would end before it comes the first time.');
-    return { ...newRow({ type: 'fixed', title: i.title, scene: i.scene, day: first, from: i.from, to: i.to, area: i.area, notes: i.notes }, n, was, true), weekdays: days, until: i.until ?? null, every: i.every ?? null };
+    return { ...newRow({ type: 'fixed', title: i.title, scene: i.scene, day: first, from: i.from, to: i.to, area: i.area, folder: i.folder, notes: i.notes }, n, was, true), weekdays: days, until: i.until ?? null, every: i.every ?? null };
   }
   const when = (t: string) => moment(i.day, minuteOf(t), n.tz), same = !!was && i.day === (was.day ?? wall((was.dueAt ?? was.startAt)!, n.tz).day);
   if (i.day > addDays(n.today, FAR)) throw new AppError('VALIDATION_FAILED', 'That is more than two years away.');
@@ -40,13 +41,14 @@ function newRow(i: NewItem, n: Now, was?: ItemRow, weekly = false): typeof items
 }
 
 /** Only its name, its note or its picture changed: then the plan is not worth a word. */
-function smallWords(was: ItemRow, row: typeof items.$inferInsert, tz: string) {
+function smallWords(was: ItemRow, row: typeof items.$inferInsert, tz: string, folder?: string) {
   const same = (k: string, a: unknown, b: unknown) => k === 'leftMin' || isDeepStrictEqual(a, b) || (!!row.weekdays && a instanceof Date && b instanceof Date && wall(a, tz).minute === wall(b, tz).minute); // every week: another first day is no news
   const other = Object.entries(row).filter(([k, v]) => !same(k, v, was[k as keyof ItemRow])).map(([k]) => k);
-  if (!other.length || other.some((k) => !['title', 'notes', 'scene', 'area', 'guessed'].includes(k))) return undefined;
+  if (!other.length || other.some((k) => !['title', 'notes', 'scene', 'area', 'folderId', 'guessed'].includes(k))) return undefined;
   if (other.includes('title')) return `${was.title} is called ${row.title} now.`;
   if (other.includes('notes')) return row.notes ? `The note on ${row.title} is saved.` : `The note on ${row.title} is gone.`;
   if (other.includes('area')) return row.area ? `${row.title} belongs to ${row.area} now.` : `${row.title} belongs to no line of your board now.`;
+  if (other.includes('folderId')) return folder ? `${row.title} is in the folder ${folder} now.` : `${row.title} is in no folder now.`;
   return other.includes('scene') ? `In the window of ${row.title}: ${SCENES[row.scene as Scene]}.` : `${row.title} takes ${mins(row.effortMin!)}.`;
 }
 
@@ -72,20 +74,26 @@ async function clashes(tx: Tx, n: Now, row: typeof items.$inferInsert) {
   }).map((o) => o.title);
 }
 
+/** The folder of a thing must be there, and it counts as used now */
+const intoFolder = async (tx: Tx, n: Now, id: string | null | undefined, was?: string | null) => { if (!id || id === was) return id ? (await allFolders(tx)).find((f) => f.id === id)?.name : undefined; const f = await folderOf(tx, id); await tx.update(folders).set({ usedAt: n.at }).where(eq(folders.id, id)); return f.name; };
+
 async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
+  if (isMine(op)) return runFolder(tx, n, op);
   switch (op.op) {
     case 'item.create': {
       const row = newRow(op.item, n);
+      await intoFolder(tx, n, row.folderId);
       await tx.insert(items).values(row);
       return { back: { op: 'item.archive', id: row.id }, id: row.id, clash: await clashes(tx, n, row) };
     }
     case 'item.update': {
       const i = await itemOf(tx, op.id), row = newRow(op.item, n, i), { id } = i;
       if (i.status === 'archived') throw meanwhile();
+      const folder = await intoFolder(tx, n, row.folderId, i.folderId);
       // what is done already counts, also when the estimate changes. Both numbers stay in the change set, so estimates can learn from it (EFF-3).
       const leftMin = row.type === 'work' ? Math.max(0, row.effortMin! - (i.type === 'work' ? i.effortMin! - i.leftMin! : 0)) : null, over = leftMin === 0;
       await tx.update(items).set({ ...row, leftMin, status: over ? 'done' : 'open', completedAt: over ? i.completedAt ?? n.at : null }).where(eq(items.id, id));
-      return { back: { op: 'item.put', id, row: i }, id, clash: await clashes(tx, n, row), words: smallWords(i, row, n.tz) ?? (over ? `${row.title} is done.` : undefined) };
+      return { back: { op: 'item.put', id, row: i }, id, clash: await clashes(tx, n, row), words: smallWords(i, row, n.tz, folder) ?? (over ? `${row.title} is done.` : undefined) };
     }
     case 'item.progress': {
       const i = await itemOf(tx, op.id), { leftMin, status, completedAt } = i;
@@ -190,7 +198,10 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
       const found = l.found.map((f, k) => ({ ...f, state: op.kept.includes(k) ? 'kept' as const : gone.includes(k) ? 'gone' as const : f.state }));
       const done = op.gone === 'all' || found.every((f) => f.state !== 'open');
       await tx.update(inboxSources).set({ found, doneAt: done ? n.at : null, keep: done && n.keep && found.some((f) => f.state === 'kept') }).where(eq(inboxSources.id, l.id));
-      return { back: { op: 'letter.put', id: l.id, states }, words: op.kept.length ? '' : op.gone === 'all' ? `“${l.name}” is thrown away.` : `${names(gone.map((k) => l.found[k]!.item.title))} ${gone.length > 1 ? 'are' : 'is'} thrown away.` };
+      // the papers it came with say what they were used for (FLD-6)
+      const theirs = op.kept.length ? await tx.select({ id: papers.id, used: papers.used }).from(papers).where(eq(papers.letterId, l.id)) : [], all = found.filter((f) => f.state === 'kept').map((f) => f.item.title);
+      if (theirs.length) await tx.update(papers).set({ used: `I read this: ${all.length > 3 ? `${all.length} things` : names(all)} out of it ${all.length > 1 ? 'are' : 'is'} in your plan.` }).where(eq(papers.letterId, l.id));
+      return { back: [{ op: 'letter.put', id: l.id, states }, ...theirs.map(({ id, used }): InverseOp => ({ op: 'paper.put', id, row: { used } }))], words: op.kept.length ? '' : op.gone === 'all' ? `“${l.name}” is thrown away.` : `${names(gone.map((k) => l.found[k]!.item.title))} ${gone.length > 1 ? 'are' : 'is'} thrown away.` };
     }
     case 'letter.put': {
       const [l] = await tx.select().from(inboxSources).where(eq(inboxSources.id, op.id));
@@ -244,9 +255,10 @@ function effects(before: PlanBefore | null, p: Plan, full: string[], mine: Set<s
 }
 /** Thrown to take everything back: nothing may stay before the user said yes. */
 class Ask extends Error { proposal: Proposal; constructor(p: Proposal) { super('needs a yes'); this.proposal = p; } }
-const ALWAYS = new Set<Op['op']>(['item.archive', 'day.change', 'day.back', 'routine.set', 'ends.later']), SMALL = new Set<Op['op']>(['entry.done', 'item.progress', 'settings.update', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep']);
+const FOLDERS: Op['op'][] = ['folder.create', 'folder.update', 'folders.sort', 'folder.write', 'folder.drop', 'paper.link', 'paper.set', 'paper.drop', 'letter.file'];
+const ALWAYS = new Set<Op['op']>(['item.archive', 'folder.drop', 'paper.drop', 'day.change', 'day.back', 'routine.set', 'ends.later']), SMALL = new Set<Op['op']>(['entry.done', 'item.progress', 'settings.update', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
 /** The plan stays as it is */
-const STILL = new Set<Op['op']>(['entry.done', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep']);
+const STILL = new Set<Op['op']>(['entry.done', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
 
 export function createChanges({ db, now }: { db: Db; now: () => Date }) {
   const locked = <T>(userId: string, work: (tx: Tx, n: Now) => Promise<T>) => db.asUser(userId, async (tx) => {

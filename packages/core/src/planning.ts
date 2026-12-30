@@ -2,6 +2,7 @@ import { randomUUIDv7 } from 'node:crypto';
 import { and, asc, dayChanges, eq, gte, inArray, items, lt, max, ne, or, type PlanBefore, planEntries, type Report, sql, type Tx, userRuntime, users } from '@app/db';
 import { addDays, AREAS, type Calls, comesOn, daysBetween, endedAt, type Entry, type Item, type Limits, minuteOf, moment, NIGHT, type Plan, rank, type Routine, USUAL, USUAL_CALLS, usual, wall } from '@app/domain';
 import { caps, CONFIG, type ItemInput, type Placed, plan } from '@app/planner';
+import { allFolders } from './folders.ts';
 import { remind } from './reminders.ts';
 
 // The planner knows no clock and no calendar. This part turns the user's life into its numbers and back (03, section 9.2).
@@ -200,9 +201,9 @@ export async function view(tx: Tx, n: Now): Promise<Plan> {
   return {
     seq: r?.planSeq ?? 0, notToday: report?.notToday.filter((x) => ids.includes(x.itemId)) ?? [], overload: report?.overload ?? null, changes: changes.map((c) => ({ id: c.id, change: c.change })), offer: offer?.id ?? null,
     missed: rows.filter((x) => x.i.status === 'open' && report?.missed.includes(x.i.id)).map((x) => x.i.id),
-    behind: slow!.min > week.reduce((s, m) => s + m, 0) / Math.max(1, week.length) / 4 ? slow!.min : 0, calls: n.calls, areas: n.areas, limits: n.limits, keep: n.keep,
+    behind: slow!.min > week.reduce((s, m) => s + m, 0) / Math.max(1, week.length) / 4 ? slow!.min : 0, calls: n.calls, areas: n.areas, limits: n.limits, keep: n.keep, folders: (await allFolders(tx)).map(({ usedAt, sort: _, ...f }) => ({ ...f, quiet: Math.max(0, Math.floor((n.at.getTime() - usedAt.getTime()) / 86_400_000)) })),
     day: n.today, routine: said!.routine, capacity: r?.capacityMin ?? 0, caps: report?.caps ?? [], overflow: r?.overflow ?? [],
-    items: rows.map(({ i, day, t }): Item => ({ id: i.id, type: i.type, kind: i.kind, area: i.area, risk: report?.risks[i.id] ?? 0, title: i.title, scene: i.scene as Item['scene'], day, at: iso(i.dueAt ?? t.startAt), end: iso(t.endAt), weekdays: i.weekdays, until: i.until, every: i.every, minutes: i.effortMin, left: i.leftMin, guessed: i.guessed, notes: i.notes, waited: Math.max(0, daysBetween(doneOn.get(i.id) ?? wakingDay(i.createdAt, n).day, n.today)) })),
+    items: rows.map(({ i, day, t }): Item => ({ id: i.id, type: i.type, kind: i.kind, area: i.area, folder: i.folderId, risk: report?.risks[i.id] ?? 0, title: i.title, scene: i.scene as Item['scene'], day, at: iso(i.dueAt ?? t.startAt), end: iso(t.endAt), weekdays: i.weekdays, until: i.until, every: i.every, minutes: i.effortMin, left: i.leftMin, guessed: i.guessed, notes: i.notes, waited: Math.max(0, daysBetween(doneOn.get(i.id) ?? wakingDay(i.createdAt, n).day, n.today)) })),
     entries: counted.filter(({ e }) => e.planDate >= n.today).map(({ e, part }): Entry => ({ id: e.id, itemId: e.itemId, day: e.planDate, minutes: e.plannedMin, by: iso(e.finishBy), done: e.status === 'done', kind: e.kind, pinned: e.pinned, reason: e.reason, ...(e.kind === 'goal' ? { part: 1, parts: 1 } : { part, parts: parts.get(e.itemId)! }) })),
   };
 }

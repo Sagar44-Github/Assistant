@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { ConfigError, loadConfig } from '@app/config';
-import { createChanges, createChat, createGoogle, createIdentity, createInbox, createNotifications } from '@app/core';
+import { createChanges, createChat, createGoogle, createIdentity, createInbox, createNotifications, createPapers, folderStore, supabaseStore } from '@app/core';
 import { createDb } from '@app/db';
 import { createLlm } from '@app/llm';
 import { createPusher } from '@app/notify';
@@ -26,9 +26,10 @@ const changes = createChanges({ db, now });
 const failed = (job: string, e: unknown) => app.log.error({ job, kind: e instanceof Error ? e.name : 'unknown', code: (e as { cause?: { code?: string } }).cause?.code }, 'job failed');
 const llm = createLlm({ key: config.AI_KEY, url: config.AI_URL, models: { main: config.AI_MAIN, light: config.AI_LIGHT, vision: config.AI_VISION } });
 const inbox = createInbox({ db, now, onError: (e) => failed('letter', e), llm }), chat = createChat({ db, changes, inbox, llm, now });
-const tick = createTick({ db, changes, notifications, inbox, now, onError: failed });
+const papers = createPapers({ db, now, store: config.FILES_URL && config.FILES_KEY ? supabaseStore({ url: config.FILES_URL, key: config.FILES_KEY }) : folderStore(config.FILES_DIR ?? fileURLToPath(new URL('../../../.cache/files', import.meta.url))) });
+const tick = createTick({ db, changes, notifications, inbox, papers, now, onError: failed });
 const app = await buildApp({
-  config, db, changes, notifications, inbox, chat, startedAt: now(), tick: () => void tick.minute(),
+  config, db, changes, notifications, inbox, chat, papers, startedAt: now(), tick: () => void tick.minute(),
   identity: createIdentity({ db, now, allowed: config.ALLOWED_EMAILS }),
   google: createGoogle({ issuer: config.OIDC_ISSUER, clientId: config.GOOGLE_CLIENT_ID, clientSecret: config.GOOGLE_CLIENT_SECRET, redirectUri: `${config.PUBLIC_URL}/v1/auth/google/callback` }),
   webRoot: fileURLToPath(new URL('../../web/dist', import.meta.url)), logger: { level: 'info' },

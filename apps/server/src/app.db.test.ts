@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { loadConfig } from '@app/config';
-import { type Changes, createChanges, createChat, createGoogle, createIdentity, createInbox, createNotifications } from '@app/core';
+import { type Changes, createChanges, createChat, createGoogle, createIdentity, createInbox, createNotifications, createPapers, folderStore } from '@app/core';
 import { addDays, Changed, Device, Plan, TestReminder } from '@app/domain';
 import { randomUUID } from 'node:crypto';
 import { createLlm } from '@app/llm';
@@ -33,9 +33,10 @@ beforeAll(async () => {
   const { now } = clock, notifications = createNotifications({ db: t.db, now, dataKey: config.DATA_KEY, push: async (to, message, { ttlS }) => { pushed.push({ to, message, ttlS }); return typeof answer === 'function' ? answer(to) : answer; } });
   changes = createChanges({ db: t.db, now });
   const llm = createLlm({ key: undefined, url: '', models: { main: '', light: '', vision: '' } }), inbox = createInbox({ db: t.db, now, onError: () => problemsOfJobs.push('letter'), llm }); // no key: a letter is only kept
-  tick = createTick({ db: t.db, changes, notifications, inbox, now, onError: (job) => problemsOfJobs.push(job) });
+  const papers = createPapers({ db: t.db, now, store: folderStore(mkdtempSync(join(tmpdir(), 'papers-'))) });
+  tick = createTick({ db: t.db, changes, notifications, inbox, papers, now, onError: (job) => problemsOfJobs.push(job) });
   app = await buildApp({
-    config, db: t.db, changes, notifications, inbox, chat: createChat({ db: t.db, changes, inbox, llm, now }), tick: () => void tick.minute(), startedAt: now(), webRoot,
+    config, db: t.db, changes, notifications, inbox, papers, chat: createChat({ db: t.db, changes, inbox, llm, now }), tick: () => void tick.minute(), startedAt: now(), webRoot,
     identity: createIdentity({ db: t.db, now, allowed: config.ALLOWED_EMAILS }), google: createGoogle({ issuer: google.issuer, clientId: 'id', clientSecret: 'secret', redirectUri: `${URL_}/v1/auth/google/callback` }),
     logger: { level: 'info', stream: new Writable({ write(chunk, _e, done) { log.push(String(chunk)); done(); } }) } as object,
   });
@@ -201,7 +202,7 @@ describe('reminders', () => {
   });
   it('the timer and the loop at the same moment still send it once', async () => {
     const u = await fresh(); await u.add(); await u.test(0);
-    const second = createTick({ db: t.db, changes, inbox: { readWaiting: async () => {} }, notifications: createNotifications({ db: t.db, now: clock.now, dataKey: Buffer.alloc(32, 7), push: async (to, message, { ttlS }) => { pushed.push({ to, message, ttlS }); return 'sent'; } }), now: clock.now, onError: (j) => problemsOfJobs.push(j) });
+    const second = createTick({ db: t.db, changes, inbox: { readWaiting: async () => {} }, papers: { clean: async () => {} }, notifications: createNotifications({ db: t.db, now: clock.now, dataKey: Buffer.alloc(32, 7), push: async (to, message, { ttlS }) => { pushed.push({ to, message, ttlS }); return 'sent'; } }), now: clock.now, onError: (j) => problemsOfJobs.push(j) });
     await Promise.all([minute(), tick.reminders(), second.minute(), second.reminders()]);
     expect(pushed).toHaveLength(1);
   });
@@ -287,6 +288,21 @@ describe('the timer', () => {
     expect((await t.owner.query("select 1 from notifications where kind = 'old'")).rowCount).toBe(0);
   });
   it('no job failed in all of this', () => expect(problemsOfJobs).toEqual([]));
+});
+
+it('a paper comes in as it is, only its owner can open it, and its name is never logged', async () => {
+  const u = await signIn(ME), other = await signIn(FRIEND), payload = Buffer.from('%PDF-1.7 secret plan'), send = (what: object, body = payload) => u.call({ method: 'POST', url: '/v1/papers', payload: body, headers: { 'content-type': 'application/octet-stream', 'x-paper': encodeURIComponent(JSON.stringify(what)) } });
+  const made = await send({ form: 'pdf', name: 'Zürich plan.pdf' }), { id } = made.json();
+  expect(made.statusCode).toBe(201);
+  expect((await u.call({ method: 'POST', url: `/v1/papers/${id}/words`, payload: { text: 'secret plan' } })).statusCode).toBe(204);
+  const back = await u.call({ url: `/v1/papers/${id}/file` });
+  expect([back.rawPayload.equals(payload), back.headers['content-type'], back.headers['cache-control'], back.headers['x-content-type-options']]).toEqual([true, 'application/pdf', 'private, max-age=31536000, immutable', 'nosniff']);
+  expect((await other.call({ url: `/v1/papers/${id}/file` })).statusCode).toBe(404);
+  expect((await other.call({ url: `/v1/papers/${id}/words` })).statusCode).toBe(404);
+  expect((await app.inject({ url: `/v1/papers/${id}/file` })).statusCode).toBe(401);
+  expect((await send({ form: 'photo', name: 'x' })).statusCode).toBe(422);
+  expect((await send({ form: 'exe', name: 'x' })).statusCode).toBe(422);
+  expect(log.join('')).not.toMatch(/rich plan|secret plan/);
 });
 
 it('the talk: a sentence is answered once, only its owner can read it, and it is never logged', async () => {

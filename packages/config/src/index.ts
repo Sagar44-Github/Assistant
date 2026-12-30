@@ -16,6 +16,9 @@ const about = {
   VAPID_PUBLIC_KEY: 'Public key for push messages',
   VAPID_PRIVATE_KEY: 'Private key for push messages',
   OIDC_ISSUER: 'Who confirms the sign-in. Only different from Google in local tests.',
+  FILES_URL: 'Where the files of the folders lie: the address of the Supabase project, for example https://abc.supabase.co. Empty on this computer.',
+  FILES_KEY: 'The secret key of the Supabase project, only for the files',
+  FILES_DIR: 'Only on this computer: the folder for the files',
   AI_KEY: 'The key from Groq. Without it the app works, but nothing is read by itself.',
   AI_URL: 'Where the AI answers',
   AI_MAIN: 'The model for long texts and the chat',
@@ -38,12 +41,15 @@ const schema = z.object({
   VAPID_PRIVATE_KEY: z.base64url().min(40),
   OIDC_ISSUER: z.url().default('https://accounts.google.com')
     .refine((v) => v.startsWith('https:') || on(new URL(v).hostname), 'must start with https://'),
+  FILES_URL: z.url({ protocol: /^https$/ }).transform((v) => new URL(v).origin).optional(),
+  FILES_KEY: z.string().min(20).optional(),
+  FILES_DIR: z.string().optional(),
   AI_KEY: z.string().min(20).optional(),
   AI_URL: z.url().default('https://api.groq.com/openai/v1').refine((v) => v.startsWith('https:') || on(new URL(v).hostname), 'must start with https://'),
   AI_MAIN: z.string().default('openai/gpt-oss-120b'),
   AI_LIGHT: z.string().default('openai/gpt-oss-20b'),
   AI_VISION: z.string().default('qwen/qwen3.8-27b'),
-}) satisfies z.ZodType<Record<Exclude<keyof typeof about, 'AI_KEY'>, unknown> & { AI_KEY?: unknown }>;
+}).refine((c) => c.PUBLIC_URL.startsWith('http:') || (!!c.FILES_URL && !!c.FILES_KEY), { path: ['FILES_KEY'], message: 'is needed outside of this computer, together with FILES_URL. Files would be lost without them.' });
 
 export type Config = z.output<typeof schema>;
 
