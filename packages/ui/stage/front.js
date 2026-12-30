@@ -14,7 +14,7 @@ function neighbour(S, s, x, w, h, seed, tint) {
 }
 // ---------- the whole front for a building with so many floors ----------
 export function facade(high = 4, night = 3) {
-  const S = new THREE.Scene(), mats = ownMaterials(), s = new Batch(3, mats), n = high + night, top = level(n), W = WIDE, r = rng(5), U = (S.userData = { top, high, night });
+  const S = new THREE.Scene(), mats = ownMaterials(), s = new Batch(3, mats), n = high + night, mist = (S.fog = new THREE.FogExp2('#2b2e33', 0)), top = level(n), W = WIDE, r = rng(5), U = (S.userData = { top, high, night, mist });
   // corner stones, floors, sills
   for (const x of [-0.31, W + 0.31]) { s.box('concrete', '#67615a', 0.56, top, DEEP + 0.3, x, top / 2, -DEEP / 2 - 0.05); for (let y = 0.02, i = 0; y < top - 0.3; y += 0.535, i++) { const wide = i % 2 ? 0.62 : 0.56; s.box('concrete', STONE[(r() * 4) | 0], wide, 0.515, 0.3, x + (x < 0 ? -1 : 1) * (wide - 0.62) / 2, y + 0.26, 0.13); } }
   s.box('concrete', '#4a4744', W, top, 0.2, W / 2, top / 2 + 3.6, -DEEP - 2.6);

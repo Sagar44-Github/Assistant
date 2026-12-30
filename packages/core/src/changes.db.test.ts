@@ -4,7 +4,7 @@ import type { Changed, NewItem, Op, Plan, Proposal } from '@app/domain';
 import { addDays, askNow, compare, missedWords, reviewWords, whyNotToday } from '@app/domain';
 import { fakeClock, testDatabase } from '@app/testkit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createChanges, createHistory, createNotifications } from './index.ts';
+import { createChanges, createHistory, createNotifications, createWeather } from './index.ts';
 import { seal } from './seal.ts';
 
 let t: Awaited<ReturnType<typeof testDatabase>>;
@@ -542,5 +542,19 @@ describe('when life changes', () => {
       expect(await u.all(), `step ${i}: ${op.op}`).toEqual(before);
       await u.send(op).catch(() => null);
     }
+  });
+
+  it('keeps the city and asks for its weather once an hour (WEA-1)', async () => {
+    const u = await person(), asked: string[] = []; let code = 63, down = false;
+    const box = createWeather({ db: t.db, now: u.clock.now, onError: () => {}, load: async (url) => { asked.push(url); if (down) throw new Error('down'); return url.includes('geocoding') ? { results: [{ name: 'Berlin', latitude: 52.52437, longitude: 13.41053, admin1: 'State of Berlin', country: 'Germany' }] } : { current: { time: '2026-12-29T10:00', weather_code: code, cloud_cover: 90, temperature_2m: 3.2, snow_depth: null } }; } });
+    expect(await box.sky(u.id)).toBeNull(); expect(asked).toEqual([]); // no city, nobody is asked
+    const [city] = await box.places('Berlin'), was = (await u.add(work('Essay', '2027-01-08', 60))).plan; expect(city).toEqual({ name: 'Berlin, State of Berlin, Germany', lat: 52.5, lon: 13.4 });
+    const r = await u.send({ op: 'city.set', city: { ...city!, lat: 52.52437 } }); expect(r.plan).toEqual({ ...was, city, seq: r.plan.seq }); // rounded, and the plan stays as it is
+    expect(await box.sky(u.id)).toMatchObject({ rain: 0.75, words: 'Rain, 3 °C' }); expect(asked[1]).toContain('latitude=52.5&longitude=13.4&');
+    code = 0; u.clock.add({ minutes: 59 }); expect((await box.sky(u.id))!.rain).toBe(0.75); expect(asked).toHaveLength(2);
+    u.clock.add({ minutes: 2 }); expect((await box.sky(u.id))!.rain).toBe(0);
+    down = true; u.clock.add({ minutes: 61 }); expect(await box.sky(u.id)).toBeNull(); expect(await box.sky(u.id)).toBeNull(); expect(asked).toHaveLength(4); // not again for five minutes
+    await expect(box.places('Berlin')).rejects.toThrow('NOT_READY');
+    await u.undo(r); expect((await u.plan()).city).toBeNull();
   });
 });

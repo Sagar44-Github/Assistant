@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { ConfigError, loadConfig } from '@app/config';
-import { createCalendar, createChanges, createHistory, createChat, createGoogle, createIdentity, createInbox, createNotifications, createPapers, createWhatsapp, folderStore, supabaseStore } from '@app/core';
+import { createCalendar, createChanges, createHistory, createChat, createGoogle, createIdentity, createInbox, createNotifications, createPapers, createWeather, createWhatsapp, folderStore, supabaseStore } from '@app/core';
 import { createDb } from '@app/db';
 import { createLlm, freeModels } from '@app/llm';
 import { createPusher } from '@app/notify';
@@ -32,7 +32,7 @@ const whatsapp = createWhatsapp({ db, inbox, dataKey: config.DATA_KEY, allowed: 
 const calendar = createCalendar({ db, changes, dataKey: config.DATA_KEY, now, onError: (e) => failed('calendar', e) });
 const tick = createTick({ db, changes, calendar, notifications, inbox, papers, now, onError: failed });
 const app = await buildApp({
-  config, db, changes, notifications, inbox, chat, papers, whatsapp, calendar, history: createHistory({ db, now }), startedAt: now(), tick: () => void tick.minute(),
+  config, db, changes, notifications, inbox, chat, papers, whatsapp, calendar, history: createHistory({ db, now }), weather: createWeather({ db, now, onError: (e) => failed('weather', e) }), startedAt: now(), tick: () => void tick.minute(),
   identity: createIdentity({ db, now, allowed: config.ALLOWED_EMAILS }),
   google: createGoogle({ issuer: config.OIDC_ISSUER, clientId: config.GOOGLE_CLIENT_ID, clientSecret: config.GOOGLE_CLIENT_SECRET, redirectUri: `${config.PUBLIC_URL}/v1/auth/google/callback` }),
   webRoot: fileURLToPath(new URL('../../web/dist', import.meta.url)), logger: { level: 'info' },

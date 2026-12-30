@@ -19,6 +19,7 @@ export * from './talk.ts';
 export * from './tell.ts';
 export * from './time.ts';
 export * from './long.ts';
+export * from './weather.ts';
 export * from './when.ts';
 export * from './wrong.ts';
 

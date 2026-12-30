@@ -29,6 +29,7 @@ import { Routine } from './routine.tsx';
 import { Board, Evening, Morning } from './rhythm.tsx';
 import { One } from './one.tsx';
 import { sound, useRain } from './sound.ts';
+import { useWeather } from './weather.tsx';
 import { useOutbox } from './share.ts';
 import { Try } from './try.tsx';
 import { building, type Slip, ThrowIn, Today } from './today.tsx';
@@ -61,7 +62,6 @@ export function App() {
   const was = useRef(path);
   useEffect(() => { if (was.current !== path) { sound('slide'); document.querySelector('main')?.focus({ preventScroll: true }); } was.current = path; }, [path]);
 
-  useRain(useStored('sound') === 'on');
 
   const plan = usePlan(!!me), { send, agree, question } = useChange(say), focus = path.startsWith('/focus/'), thing = focus || path.startsWith('/items/') ? path.slice(7) : null, look = (id: string) => go(`/items/${id}`), limit = useRef<HTMLButtonElement>(null), [slip, fillIn] = useState<Slip | null>(null), [dump, throwIn] = useState(() => PASTE), [visit, show] = useState<Visit | null>(null), street = useRef<HTMLDivElement>(null), house = useRef<(k: number) => void>(null), cord = useRef<(dy: number | null) => void>(null), [life, change] = useState(false), tz = me?.timezone ?? 'UTC';
   // The days follow the time of this phone, also on a journey
@@ -91,7 +91,8 @@ export function App() {
   const { steps, open: floors } = useSteps(!!me, plan.data), fresh = !!me && !!plan.data && isNew(plan.data);
   useEffect(() => { if (fresh && path === '/today') go('/start', true); }, [fresh, path]);
   const lit = path === '/start' ? steps.join() : '';
-  const plants = usePlants(!!me && path !== '/start', plan.data), day = useMemo<Day>(() => ({ plants, ...building(path === '/start' || !me ? undefined : plan.data, tz, now, !online), ...(lit && { tasks: (lit.split(',') as Step[]).map((s, i) => ({ id: s, type: 'task' as const, min: 45, scene: ROOMS[s], done: false, u: 0, by: 1200 + i })) }) }), [lit, path, me, plan.data, plants, tz, now, online]);
+  const plants = usePlants(!!me && path !== '/start', plan.data), sky = useWeather(!!me && path !== '/start', plan.data?.city ?? null).data ?? null, day = useMemo<Day>(() => ({ plants, sky, ...building(path === '/start' || !me ? undefined : plan.data, tz, now, !online), ...(lit && { tasks: (lit.split(',') as Step[]).map((s, i) => ({ id: s, type: 'task' as const, min: 45, scene: ROOMS[s], done: false, u: 0, by: 1200 + i })) }) }), [lit, path, me, plan.data, plants, sky, tz, now, online]);
+  useRain(useStored('sound') === 'on' && (!sky || sky.rain > 0));
 
   // Something was read. On the table the letter opens by itself, anywhere else one line says it.
   const arrived = useCallback((l: Letter) => { sound('slide'); if (location.pathname === '/inbox' && l.status === 'found') go(`/inbox/${l.id}`); else if (!location.pathname.startsWith('/inbox')) say(`${l.name}: ${how(l).words.toLowerCase().replace(/^i /, 'I ')}.`, ['Look', () => go(`/inbox/${l.id}`)]); }, [say]);

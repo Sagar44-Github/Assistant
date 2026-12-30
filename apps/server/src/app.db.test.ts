@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { loadConfig } from '@app/config';
-import { type Changes, createCalendar, createChanges, createHistory, createChat, createGoogle, createIdentity, createInbox, createNotifications, createPapers, createWhatsapp, folderStore } from '@app/core';
+import { type Changes, createCalendar, createChanges, createHistory, createChat, createGoogle, createIdentity, createInbox, createNotifications, createPapers, createWeather, createWhatsapp, folderStore } from '@app/core';
 import { addDays, Changed, Device, Plan, TestReminder } from '@app/domain';
 import { createHmac, randomUUID } from 'node:crypto';
 import { createLlm } from '@app/llm';
@@ -36,7 +36,7 @@ beforeAll(async () => {
   const papers = createPapers({ db: t.db, now, store: folderStore(mkdtempSync(join(tmpdir(), 'papers-'))) });
   tick = createTick({ db: t.db, changes, calendar: { lookDue: async () => {} }, notifications, inbox, papers, now, onError: (job) => problemsOfJobs.push(job) });
   app = await buildApp({
-    config, db: t.db, changes, notifications, inbox, papers, history: createHistory({ db: t.db, now }), calendar: createCalendar({ db: t.db, changes, dataKey: config.DATA_KEY, now: () => new Date(), onError: () => {}, load: async () => ({ status: 404, text: '' }) }), whatsapp: createWhatsapp({ db: t.db, inbox, dataKey: config.DATA_KEY, allowed: config.ALLOWED_EMAILS, now, settings: { number: '15551234567', secret: 'a'.repeat(32), word: 'a word of mine' } }), chat: createChat({ db: t.db, changes, inbox, llm, now }), tick: () => void tick.minute(), startedAt: now(), webRoot,
+    config, db: t.db, changes, notifications, inbox, papers, history: createHistory({ db: t.db, now }), weather: createWeather({ db: t.db, now, onError: () => {} }), calendar: createCalendar({ db: t.db, changes, dataKey: config.DATA_KEY, now: () => new Date(), onError: () => {}, load: async () => ({ status: 404, text: '' }) }), whatsapp: createWhatsapp({ db: t.db, inbox, dataKey: config.DATA_KEY, allowed: config.ALLOWED_EMAILS, now, settings: { number: '15551234567', secret: 'a'.repeat(32), word: 'a word of mine' } }), chat: createChat({ db: t.db, changes, inbox, llm, now }), tick: () => void tick.minute(), startedAt: now(), webRoot,
     identity: createIdentity({ db: t.db, now, allowed: config.ALLOWED_EMAILS }), google: createGoogle({ issuer: google.issuer, clientId: 'id', clientSecret: 'secret', redirectUri: `${URL_}/v1/auth/google/callback` }),
     logger: { level: 'info', stream: new Writable({ write(chunk, _e, done) { log.push(String(chunk)); done(); } }) } as object,
   });

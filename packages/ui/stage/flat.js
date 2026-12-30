@@ -5,7 +5,7 @@ import { sillThings } from './blinds.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const HASH = `float h(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x*p.y); } float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }`;
 const GLASS = /* glsl */`
-  uniform sampler2D sharp, soft; uniform vec2 res; uniform vec4 pane; uniform float t, unit, focus, water; ${HASH}
+  uniform sampler2D sharp, soft; uniform vec2 res; uniform vec4 pane; uniform float t, unit, focus, water, rain; ${HASH}
   float dome(float d, float r){ float x = clamp(1. - d/max(r, .001), 0., 1.); return x*(2. - x)*r; }
   float path(float y, float a){ return .5 + (a - .5)*.44 + .055*sin(y*3.1 + a*30.) + .03*sin(y*7.3 + a*11.); }
   // a drop that runs down, waits, runs on, and leaves a clear trail with small beads
@@ -13,7 +13,7 @@ const GLASS = /* glsl */`
     float u = fract(t*(.035 + .06*b) + a), w = smoothstep(0., .07, u)*smoothstep(1., .93, u), Y = mix(G - .4, .35, clamp(u + .05*sin(u*22. + a*9.), 0., 1.)), R = .19*(.62 + .5*b)*w; vec2 d = vec2(x - path(Y, a), y - Y); d.y *= d.y > 0. ? .6 : 1.05; float H = dome(length(d), R);
     float up = y - Y, tr = step(0., up)*smoothstep(G*.9, .2, up)*w, off = x - path(y, a), n = floor(y*3.4), by = (fract(y*3.4) - .5)/3.4; H = max(H, dome(length(vec2(off*1.2, by)), .062*(.25 + h(vec2(n, a*50.)))*tr)); return vec2(H, smoothstep(R*.95, R*.4, abs(off))*tr); }
   float bead(vec2 p, float many){ vec2 i = floor(p), f = p - i - .5; float a = h(i + 2.), b = h(i + 5.); if(h(i + 9.) > many) return 0.; vec2 c = (vec2(a, b) - .5)*.5; return dome(length((f - c)*vec2(1., .88)), (.09 + .24*a*b)*(.8 + .2*sin(t*.3*a + b*40.))); }
-  vec2 drops(vec2 p){ vec2 a = run(p), b = run(p*1.75 + 5.3); float c = clamp(a.y + b.y, 0., 1.), s = max(bead(p*2.3, .62)/2.3, bead(p*4.6 + 9., .75)/4.6); return vec2(max(max(a.x, b.x/1.75), s*(1. - c)), c); }
+  vec2 drops(vec2 p){ vec2 a = run(p), b = run(p*1.75 + 5.3); float c = clamp(a.y + b.y, 0., 1.), s = max(bead(p*2.3, .62)/2.3, bead(p*4.6 + 9., .75)/4.6); return vec2(max(max(a.x, b.x/1.75), s*(1. - c)), c)*rain; }
   vec3 far(sampler2D m, vec2 q){ float k = 1.; if(q.y < water){ q.y = 2.*water - q.y; q.x += .004*sin(q.y*190. + t); k = .34; } return texture2D(m, clamp(q, .002, .998)).rgb*k*1.7; }
   void main(){
     vec2 uv = gl_FragCoord.xy/res, p = gl_FragCoord.xy/unit, asp = vec2(res.y/res.x, 1.); float e = .02; vec2 a = drops(p); vec2 n = vec2(drops(p + vec2(e, 0.)).x - a.x, drops(p + vec2(0., e)).x - a.x)/e;
@@ -29,7 +29,7 @@ export class Flat {
     this.tower = tower; this.env = env; this.cam = new THREE.PerspectiveCamera(); this.look = { expo: 1.12, bloom: 0.4, water: -1 }; this.par = { x: 0, y: 0, gx: 0, gy: 0 }; this.pos = V(); this.focus = 0; this.goal = 0; this.preview = []; this.warm = 1;
     this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); this.soft = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
     this.small = new FullScreenQuad(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { m: { value: this.rt.texture }, px: { value: new THREE.Vector2() } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'varying vec2 v; uniform sampler2D m; uniform vec2 px; void main(){ vec3 c = vec3(0.); for(int y=-2;y<3;y++) for(int x=-2;x<3;x++) c += min(texture2D(m, v + vec2(x, y)*px*1.1).rgb, vec3(6.)); gl_FragColor = vec4(c/25., 1.); }' }));
-    this.u = { sharp: { value: this.rt.texture }, soft: { value: this.soft.texture }, res: { value: new THREE.Vector2(1, 1) }, pane: { value: new THREE.Vector4() }, t: { value: 0 }, unit: { value: 50 }, focus: { value: 0 }, water: { value: 0 } };
+    this.u = { sharp: { value: this.rt.texture }, soft: { value: this.soft.texture }, res: { value: new THREE.Vector2(1, 1) }, pane: { value: new THREE.Vector4() }, t: { value: 0 }, unit: { value: 50 }, focus: { value: 0 }, water: { value: 0 }, rain: { value: 1 } };
     this.glass = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: 'void main(){ gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.); }', fragmentShader: GLASS });
   }
   layout(L) {
@@ -64,7 +64,7 @@ export class Flat {
   update(dt, t) {
     const L = this.L; if (!L || !this.tower.ready) return; this.now = t; const T = this.tower, p = this.par; if (T.L !== this.TL) { T.L = this.TL; T.go(); } if (this.until !== Infinity && t > (this.until ?? 0)) this.goal = 0; this.focus = this.still ? this.goal : ease(this.focus, this.goal, dt, this.goal > this.focus ? 2.6 : 1.1);
     T.update(dt, t); p.x = ease(p.x, p.gx, dt, 3); p.y = ease(p.y, p.gy, dt, 3);
-    this.pos.set(p.x * 0.10, 0.05 + p.y * 0.06, 2.6); shiftCamera(this.cam, this.pos, this.rect, L.stage, L.w, L.h, 0, 0.2, 30); let lit = 0, n = 0; for (const k of T.units.values()) for (const R of k.rooms) { lit += R.level * R.gain; n++; } this.warm = ease(this.warm, n ? lit / n : 0, dt, 3); this.glow.intensity = 0.05 + 0.4 * this.warm; this.curtain.scale.x = 1 + (this.still ? 0 : 0.012 * Math.sin(t * 0.5) + 0.006 * Math.sin(t * 1.3)); this.u.t.value = this.still ? 7 : t; this.u.focus.value = clamp(this.focus); this.u.water.value = T.look.water;
+    this.pos.set(p.x * 0.10, 0.05 + p.y * 0.06, 2.6); shiftCamera(this.cam, this.pos, this.rect, L.stage, L.w, L.h, 0, 0.2, 30); let lit = 0, n = 0; for (const k of T.units.values()) for (const R of k.rooms) { lit += R.level * R.gain; n++; } this.warm = ease(this.warm, n ? lit / n : 0, dt, 3); this.glow.intensity = 0.05 + 0.4 * this.warm; this.curtain.scale.x = 1 + (this.still ? 0 : 0.012 * Math.sin(t * 0.5) + 0.006 * Math.sin(t * 1.3)); this.u.t.value = this.still ? 7 : t; this.u.focus.value = clamp(this.focus); this.u.water.value = T.look.water; this.u.rain.value = Math.min(1, T.mood.rain * 2);
   }
   draw(stage) {
     const r = stage.renderer, main = r.getRenderTarget(), res = stage.finish.u.res.value, L = this.L, pr = res.x / L.w, k = 0.66, w = Math.round(res.x * k), h = Math.round(res.y * k); if (!this.S || !this.tower.eye) return;

@@ -38,16 +38,18 @@ export class Stage {
 }
 // Night sky with the city far behind. It follows the camera, so things far away move less.
 export function sky() {
-  const u = { l: { value: new THREE.Vector4() }, cam: { value: new THREE.Vector3() }, t: { value: 0 }, dawn: { value: 0 }, near: { value: 1 }, away: { value: 1 }, city: { value: 1 } };
+  const u = { l: { value: new THREE.Vector4() }, cam: { value: new THREE.Vector3() }, t: { value: 0 }, dawn: { value: 0 }, near: { value: 1 }, away: { value: 1 }, city: { value: 1 }, cloud: { value: 0.5 }, fog: { value: 0 }, flash: { value: 0 } };
   const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: u, depthFunc: THREE.LessEqualDepth, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 1., 1.); }', fragmentShader: /* glsl */`
-    varying vec2 v; uniform vec4 l; uniform vec3 cam; uniform float t, dawn, near, away, city;
+    varying vec2 v; uniform vec4 l; uniform vec3 cam; uniform float t, dawn, near, away, city, cloud, fog, flash;
     float hash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x*p.y); }
     float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
     float fbm(vec2 p){ float a = .5, r = 0.; for(int i=0;i<5;i++){ r += a*noise(p); p = p*2.03 + 7.1; a *= .5; } return r; }
     void main(){
       vec3 d = vec3(mix(l.x, l.y, v.x), mix(l.z, l.w, v.y), -near); d /= near; float y = clamp(d.y*1.7 + .10, 0., 1.);
-      vec3 c = mix(vec3(.060,.066,.086), vec3(.0075,.013,.027), pow(y, .75)); c += vec3(.10,.050,.026)*exp(-max(d.y + .02, 0.)*13.); c = mix(c, mix(vec3(.62,.33,.19), vec3(.07,.12,.19), pow(y, .6)), dawn*.8); c *= .72 + .7*fbm(d.xy*vec2(2.4, 7.) + t*.004);
+      vec3 c = mix(vec3(.060,.066,.086), vec3(.0075,.013,.027), pow(y, .75)); c += vec3(.10,.050,.026)*exp(-max(d.y + .02, 0.)*13.); c = mix(c, mix(vec3(.62,.33,.19), vec3(.07,.12,.19), pow(y, .6)), dawn*.8); float f0 = fbm(d.xy*vec2(2.4, 7.) + t*.004); c *= .72 + .7*mix(.5, f0, min(1., cloud*2.)); float over = max(cloud - .5, 0.)*2.; c = mix(c, mix(vec3(.021,.024,.031) + vec3(.034,.022,.015)*exp(-max(d.y, 0.)*4.) + .022*(f0 - .5), vec3(.155,.165,.18)*(.55 + .9*f0), dawn), over*min(1., .72 + .6*f0)); c += vec3(.30,.34,.46)*flash*pow(f0, 2.)*smoothstep(-.02, .25, d.y);
+      if(cloud < .5){ vec2 g = d.xy*150., i = floor(g), q = fract(g) - .5; float s = hash(i), star = step(.987, s)*smoothstep(.32, .04, length(q + (vec2(hash(i + 3.), hash(i + 8.)) - .5)*.5)); c += vec3(.62,.70,.86)*star*(.25 + .75*hash(i + 21.))*(.8 + .2*sin(t*(.6 + s) + s*400.))*smoothstep(.02, .22, d.y)*(1. - cloud*2.)*(1. - dawn); }
       for(int i=2;i>=0;i--){ float D = (70. + float(i)*75.)*away, k = float(i); vec2 p = cam.xy + d.xy*D; float w = 13. + k*7., b = floor(p.x/w + k*3.7), h = (hash(vec2(b, k)) < .28 ? .55 : 1.)*(12. + 25.*hash(vec2(b, 3. + k)) + k*13.); float e = fract(p.x/w + k*3.7); if(p.y < h && e > .03){ vec3 wall = mix(vec3(.0085,.010,.014), vec3(.040,.040,.052), k*.42)*(1. + dawn*1.2); vec2 g = vec2(e*floor(w/2.1), p.y/3.2), f = fract(g); float on = step(.90 - .02*k, hash(floor(g) + b*13. + k))*step(.24, f.x)*step(f.x, .80)*step(.30, f.y)*step(f.y, .78); c = wall + city*on*mix(vec3(.42,.21,.075), vec3(.20,.25,.30), step(.86, hash(floor(g) + 5.)))*(.5 + .5*hash(floor(g) + 9.))*(1. - .24*k); } }
+      c = mix(c, vec3(.050,.052,.056)*(1. + dawn), fog*.9*exp(-max(d.y, 0.)*.7));
       if(cam.y + d.y*70.*away < 0.) c = vec3(.0035,.0042,.006); gl_FragColor = vec4(c, 1.); }` }));
   m.frustumCulled = false; const s = new THREE.Scene(); s.add(m);
   return { u, scene: s, follow(cam, near = 0.3) { const p = cam.projectionMatrix.elements, w = near / p[0], h = near / p[5]; u.l.value.set((p[8] - 1) * w, (p[8] + 1) * w, (p[9] - 1) * h, (p[9] + 1) * h); u.near.value = near; u.cam.value.copy(cam.position); } };

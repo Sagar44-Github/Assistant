@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { Again, againWords } from './again.ts';
 import { Areas, area, Limits, ORDER, share } from './board.ts';
 import { Calls } from './calls.ts';
+import { City } from './weather.ts';
 import { Folder, folderName, link, OwnPage, paperKind, paperName, paperUse } from './folders.ts';
 import { Pace } from './pace.ts';
 import { addDays, clock, daysBetween, dayWords, hhmm, isTimeZone, longDay, mins, wall } from './time.ts';
@@ -171,6 +172,7 @@ export const Op = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('times.set'), show: z.boolean() }),
   /** From when until when the head is fresh. null: at no special time. */
   z.strictObject({ op: z.literal('fresh.set'), fresh: Fresh.nullable() }),
+  z.strictObject({ op: z.literal('city.set'), city: City.nullable() }),
   /** What was missed comes on top of the next day, or goes to a day with more room */
   z.strictObject({ op: z.literal('missed.set'), top: z.boolean() }),
   /** The words of a letter stay after it was sorted: from now on for all of them, or for one */
@@ -193,7 +195,7 @@ export const Op = z.discriminatedUnion('op', [
 ]);
 export type Op = z.infer<typeof Op>;
 /** The way back. Made from what was there before, never sent by anybody. */
-export type InverseOp = Extract<Op, { op: 'item.archive' | 'entry.done' | 'day.back' | 'settings.update' | 'calls.set' | 'limits.set' | 'missed.set' | 'times.set' | 'fresh.set' | 'letters.keep' | 'letter.keep' }> | { op: 'item.restore'; id: string; status: 'open' | 'done' }
+export type InverseOp = Extract<Op, { op: 'item.archive' | 'entry.done' | 'day.back' | 'settings.update' | 'calls.set' | 'limits.set' | 'missed.set' | 'times.set' | 'fresh.set' | 'city.set' | 'letters.keep' | 'letter.keep' }> | { op: 'item.restore'; id: string; status: 'open' | 'done' }
   | { op: 'item.put' | 'entry.put' | 'entry.missed' | 'day.put'; id: string; row: Record<string, unknown> } | { op: 'routine.put'; routine: Routine | null } | { op: 'hint.put'; hints: Hints | null } | { op: 'areas.put'; /** null: no order was chosen yet */ areas: string[] | null; items: { id: string; area: string | null }[] } | { op: 'letter.put'; id: string; states: ('open' | 'kept' | 'gone')[] }
   | Extract<Op, { op: 'folders.sort' | 'paper.drop' }> | { op: 'folder.put' | 'paper.put'; id: string; row: Record<string, unknown> } | { op: 'folder.gone'; id: string } | { op: 'folder.back'; id: string; items: string[]; folders: string[]; papers: string[] };
 /** `yes` is the number of the plan the user saw when they agreed. It counts for no other plan. */
@@ -218,6 +220,7 @@ export const Plan = z.object({
   /** Minutes that were not done in the last three days, when it is too much to catch up by itself. Otherwise 0. */ behind: z.int(), /** When and how the app may call */ calls: Calls,
   /** The letter board, the first one wins */ areas: z.array(z.string()), /** The user said yes to this order */ ordered: z.boolean().default(false), /** The most work a day may hold, if the user said so */ limits: Limits.nullable(), /** Letters stay after they were sorted */ keep: z.boolean().default(false), /** Missed work comes on top of the next day */ onTop: z.boolean().default(true), /** How long things really take, compared with the first guess */ pace: Pace.default([]), /** Tasks have a time to finish by. Off: `by` is only a real end */ times: z.boolean().default(true), /** Minutes the limit of today grew by, because of that */ longer: z.int().default(0), folders: z.array(Folder).default([]),
   /** When hard work is planned. Empty: at any time */ fresh: Fresh.nullable().default(null),
+  /** Its weather is outside the window. Empty: it always rains a little */ city: City.nullable().default(null),
   /** Empty until the user said how their days are. Then USUAL counts. */ routine: Routine.nullable(),
   /** The real days look different from the usual one that was said (RTN-4). It is only a question. */ habit: Habit.nullable().default(null),
   changes: z.array(z.object({ id: z.uuid(), change: DayChange })), /** Not done on the days before, and planned again */ missed: z.array(z.uuid()), /** Everything is done early: this part could come today */ offer: z.uuid().nullable(),

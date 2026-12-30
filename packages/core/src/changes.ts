@@ -2,7 +2,7 @@ import { randomUUIDv7 } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { Appointment } from '@app/reader';
 import { and, auditLog, changeSets, dayChanges, type Db, desc, eq, folders, inArray, inboxSources, isNotNull, items, ne, type PlanBefore, papers, planEntries, sql, type Tx, users } from '@app/db';
-import { addDays, againWords, AppError, type Chain, nextOne, areaWords, callWords, type Changed, changeWords, clock, comesAfter, daysBetween, comesOn, dayWords, ends, freshWords, type InverseOp, type Item, kindProblem, kindWhen, limitWords, mins, minuteOf, moment, names, type NewItem, nextDay, type Op, type Plan, type Proposal, rhythm, SCENES, type Scene, USUAL, usualProblem, wall } from '@app/domain';
+import { addDays, againWords, AppError, type Chain, nextOne, areaWords, callWords, type Changed, changeWords, clock, coarse, comesAfter, daysBetween, comesOn, dayWords, ends, freshWords, type InverseOp, type Item, kindProblem, kindWhen, limitWords, mins, minuteOf, moment, names, type NewItem, nextDay, type Op, type Plan, type Proposal, rhythm, SCENES, type Scene, USUAL, usualProblem, wall } from '@app/domain';
 import { allFolders, folderOf, isMine, runFolder } from './folders.ts';
 import { dayOf, followTheDay, nowOf, here, laterEnds, lock, meets, type Now, picture, putBack, replan, runtime, view } from './planning.ts';
 import { sceneOf } from './finds.ts';
@@ -275,6 +275,9 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
     case 'fresh.set':
       await tx.update(users).set({ fresh: op.fresh });
       return { back: { op: 'fresh.set', fresh: n.fresh }, words: op.fresh ? `Hard work goes to ${freshWords(op.fresh)} now, as much as fits.` : 'Hard work can be at any time now.' };
+    case 'city.set':
+      await tx.update(users).set({ city: op.city && { ...op.city, lat: coarse(op.city.lat), lon: coarse(op.city.lon) } });
+      return { back: { op: 'city.set', city: n.city }, words: op.city ? `The weather of ${op.city.name} is outside the window now.` : 'The weather outside is made up again.' };
     case 'missed.set':
       await tx.update(users).set({ missedOnTop: op.top });
       return { back: { op: 'missed.set', top: n.onTop }, words: op.top ? 'From now on missed work comes on top of the next day, also when it is full.' : 'From now on missed work goes to a day with more room.' };
@@ -359,9 +362,9 @@ function effects(before: PlanBefore | null, p: Plan, full: string[], mine: Set<s
 /** Thrown to take everything back: nothing may stay before the user said yes. */
 class Ask extends Error { proposal: Proposal; constructor(p: Proposal) { super('needs a yes'); this.proposal = p; } }
 const FOLDERS: Op['op'][] = ['folder.create', 'folder.update', 'folders.sort', 'folder.write', 'folder.drop', 'paper.link', 'paper.set', 'paper.drop', 'letter.file'];
-const ALWAYS = new Set<Op['op']>(['item.archive', 'folder.drop', 'paper.drop', 'day.change', 'day.back', 'routine.set', 'routine.kind', 'routine.drop', 'ends.later']), SMALL = new Set<Op['op']>(['entry.done', 'entry.late', 'hint.seen', 'item.took', 'item.spent', 'item.wait', 'item.heavy', 'fresh.set', 'missed.set', 'times.set', 'item.progress', 'settings.update', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
+const ALWAYS = new Set<Op['op']>(['item.archive', 'folder.drop', 'paper.drop', 'day.change', 'day.back', 'routine.set', 'routine.kind', 'routine.drop', 'ends.later']), SMALL = new Set<Op['op']>(['entry.done', 'entry.late', 'hint.seen', 'item.took', 'item.spent', 'item.wait', 'item.heavy', 'fresh.set', 'city.set', 'missed.set', 'times.set', 'item.progress', 'settings.update', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
 /** The plan stays as it is */
-const STILL = new Set<Op['op']>(['entry.done', 'hint.seen', 'item.took', 'item.spent', 'times.set', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
+const STILL = new Set<Op['op']>(['entry.done', 'hint.seen', 'item.took', 'item.spent', 'times.set', 'city.set', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
 
 export function createChanges({ db, now }: { db: Db; now: () => Date }) {
   const locked = <T>(userId: string, work: (tx: Tx, n: Now) => Promise<T>) => db.asUser(userId, async (tx) => {

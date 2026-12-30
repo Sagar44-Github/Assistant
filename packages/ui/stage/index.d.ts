@@ -29,6 +29,8 @@ export type Day = {
   sick: boolean;
   /** Finished projects, the newest first. They stand in front of the house (MEM-4). `size`: 0 to 1 */
   plants?: { seed: number; size: number }[];
+  /** The real weather, everything from 0 to 1 (WEA-1). Empty: a fine rain, as always. */
+  sky?: { rain: number; snow: number; cloud: number; fog: number; storm: boolean; /** Snow lies on the house */ white: number; warm: boolean; season: 'spring' | 'autumn' | null } | null;
 };
 /** A usual day, in minutes from 4 AM (240) to 4 AM (1680). */
 export type SillDay = { wake: number; sleep: number; blocks: { at: number; len: number; kind: 'breakfast' | 'meal' | 'sport' | 'away' | 'own' }[] };

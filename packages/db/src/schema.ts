@@ -1,4 +1,4 @@
-import type { Calls, Chain, Choice, DayChange, Find, Fresh, Hints, InverseOp, Letter, LetterPage, Limits, Op, OwnPage, Paper, Routine, Waiting } from '@app/domain';
+import type { Calls, Chain, Choice, City, DayChange, Find, Fresh, Hints, InverseOp, Letter, LetterPage, Limits, Op, OwnPage, Paper, Routine, Waiting } from '@app/domain';
 import { sql } from 'drizzle-orm';
 import { type AnyPgColumn, boolean, check, customType, date, index, integer, jsonb, pgPolicy, pgRole, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
@@ -27,6 +27,7 @@ export const users = pgTable('users', {
   areas: jsonb().$type<string[]>(), // the letter board, the first line wins. Empty: AREAS.
   missedOnTop: boolean('missed_on_top').notNull().default(true), // what was missed comes on top of the next day, also when it is full (D47)
   finishTimes: boolean('finish_times').notNull().default(true), // off: only how long things take, not when they have to be done (D48)
+  city: jsonb().$type<City>(), // whose weather is outside the window (WEA-1), only about where
   fresh: jsonb().$type<Fresh>(), // when the head is fresh, for hard work (PLN-11). Empty: not said.
   keepLetters: boolean('keep_letters').notNull().default(false), // the words of a letter stay after it was sorted
   /** The secret address of the Google Calendar, encrypted. `at`: last looked at. `mark`: so nothing is done twice */

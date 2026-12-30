@@ -11,6 +11,7 @@ import type { Send } from './changes.ts';
 import { type Calls, callMe, calls, stayQuiet } from './push.ts';
 import { useCallList, useCallRows } from './rhythm.tsx';
 import { GoogleCalendar, useCalendar } from './gcal.tsx';
+import { Weather, useWeather } from './weather.tsx';
 import { useWhatsapp, Whatsapp } from './whatsapp.tsx';
 import { Write } from './one.tsx';
 import { useWrong, WrongList } from './wrong.tsx';
@@ -74,14 +75,14 @@ function test(t: TestReminder | null | undefined): [string, 'alarm'?] {
 }
 
 export function Settings({ me, plan, send: save, effects, onEffects, onSignedOut, say, onHole, onVisit }: Common & { onVisit(v: Visit | null): void; me: Me; plan: Plan | undefined; send: Send; effects: Effects; onEffects(v: Effects): void; onSignedOut(): void }) {
-  const [open, ask] = useState<'effects' | 'out' | 'clock' | 'copy' | 'limit' | 'fresh' | 'size' | 'all' | 'gone' | 'wrong' | 'whatsapp' | 'gcal' | 'pace' | null>(null), board = useRef<HTMLDivElement>(null), loud = useStored('sound') === 'on', shake = useStored('vibration') === 'on', { devices, state } = useCalls(), turn = useSwitchCalls(me, devices, state, say), q = useQueryClient();
+  const [open, ask] = useState<'effects' | 'out' | 'clock' | 'copy' | 'limit' | 'fresh' | 'size' | 'all' | 'gone' | 'wrong' | 'whatsapp' | 'gcal' | 'pace' | 'city' | null>(null), board = useRef<HTMLDivElement>(null), loud = useStored('sound') === 'on', shake = useStored('vibration') === 'on', { devices, state } = useCalls(), turn = useSwitchCalls(me, devices, state, say), q = useQueryClient();
   const health = useQuery({ queryKey: ['health'], queryFn: api.health }), h: Health | undefined = health.data;
   // asks again only while a test is on its way: every question costs a little of the free traffic
   const last = useQuery({ queryKey: ['test'], queryFn: api.lastTest, refetchInterval: (r) => (['pending', 'sending'].includes(r.state.data?.status ?? '') ? 10_000 : false) });
   const send = useMutation({ mutationFn: () => api.test(60), onSuccess: (t) => { q.setQueryData(['test'], t); say('It comes in one minute. Close the app and switch the screen off.'); }, onError: (e) => say(said(e)) });
   const out = useMutation({ mutationFn: async () => { await stayQuiet(devices).catch(() => {}); await api.signOut(); }, onSuccess: onSignedOut, onError: (e) => { ask(null); say(said(e)); } });
   const gone = useMutation({ mutationFn: async () => { await api.leave(); await stayQuiet(devices).catch(() => {}); }, onSuccess: onSignedOut, onError: (e) => { ask(null); say(said(e)); } }), [typed, type] = useState('');
-  const { rows, sheet } = useCallRows(plan, save, say), week = useCallList().data, wrong = useWrong().data, forward = useWhatsapp().data, cal = useCalendar().data;
+  const { rows, sheet } = useCallRows(plan, save, say), week = useCallList().data, wrong = useWrong().data, forward = useWhatsapp().data, cal = useCalendar().data, sky = useWeather(!!plan, plan?.city ?? null).data;
   const [words, tone] = test(last.data), late = !!h && old(h.lastTick, 3), stale = !!h?.lastBackup && old(h.lastBackup, 2 * 1440), full = !!h && h.size > 400e6, close = () => ask(null), part = (s: string): ReactNode => <li className="part"><h2>{s}</h2></li>, turnOn = (what: 'sound' | 'vibration', on: boolean) => { remember(what, on ? 'on' : null); sound('bell'); };
   useBoard(board, String(!!plan), onVisit, (rows, rest) => ({ at: 'settings', ...rest, rows: rows.map(({ data: d, ...r }) => ({ ...r, fix: d['fix'] as 'dial', on: Number(d['on']), ...(d['n'] && { n: Number(d['n']) }), bad: 'bad' in d, red: 'red' in d })) }), (r) => [r.left + 58, r.top + r.height / 2]);
   return (
@@ -89,6 +90,7 @@ export function Settings({ me, plan, send: save, effects, onEffects, onSignedOut
       <div ref={board} className="keys fuses"><ul className="list">
         {part('The building')}
         <Row mark={fuse('effects', 'dial', EFFECTS.findIndex((e) => e[0] === effects), { n: 3 })} name="Effects" note={EFFECTS.find((e) => e[0] === effects)![1]} onOpen={() => ask('effects')} />
+        {plan && <Row mark={fuse('city', 'switch', !!plan.city)} name="Weather outside" note={plan.city ? `${plan.city.name}. ${sky?.words ?? 'Not known right now, so it rains a little'}` : 'Made up. Name your city, and its weather is outside the window'} onOpen={() => ask('city')} />}
         <Row mark={fuse('sound', 'switch', loud)} name="Sound" note={loud ? 'On. Rain, switches, cases' : 'Off'} on={loud} onOpen={() => turnOn('sound', !loud)} />
         <Row mark={fuse('shake', 'switch', shake)} name="Vibration" note={shake ? 'On, where the phone can do it' : 'Off'} on={shake} onOpen={() => turnOn('vibration', !shake)} />
         {part('When I may call you')}
@@ -128,6 +130,7 @@ export function Settings({ me, plan, send: save, effects, onEffects, onSignedOut
       <Sheet title="The copy" open={open === 'copy'} onClose={close}><p>Every night a full copy is made, locked with your password, and kept for 14 days. {h?.lastBackup ? `The last one was made ${ago(h.lastBackup, '')}.${stale ? ' That is too long ago. Look at “Backup” on GitHub.' : ''}` : 'There is none yet.'}</p><Button data-first="" onClick={close}>Good</Button></Sheet>
       <Sheet title="Room in the building" open={open === 'size'} onClose={close}><p>{full ? 'The database is nearly full. Take everything with you as a file, and tell the person who runs the building.' : 'There is enough room. What nobody needs any more goes by itself: old messages after two weeks, old changes after a month.'}</p><p className="small">Your papers have their own room, 1 GB. You see it under Folders.</p><Button data-first="" onClick={close}>Good</Button></Sheet>
       <Whatsapp open={open === 'whatsapp'} onClose={close} say={say} />
+      {plan && <Weather open={open === 'city'} onClose={close} plan={plan} save={save} say={say} />}
       <GoogleCalendar open={open === 'gcal'} onClose={close} say={say} />
       <WrongList open={open === 'wrong'} onClose={close} say={say} />
       <Sheet title="Take everything with you" open={open === 'all'} onClose={close}><p>You get one zip file with all that I know about you, and your papers in their folders. Keep it safe, it is not locked.</p><div className="actions"><a className="button main" href="/v1/export" download="assistant.zip" onClick={close}>Get the file</a><Button data-first="" onClick={close}>Not now</Button></div></Sheet>
