@@ -38,7 +38,7 @@ it('does not start as the owner of the database', async () => {
 });
 
 it('the log of an error never repeats what the user wrote', () => {
-  const e = new Error('could not save: buy milk\n  at 10 the therapist\n    at home (note:1:2)');
+  const e = new Error('could not save: buy milk\n  at 10 the therapist\n    at grandma (note:1:2)');
   expect(places(e)!.length).toBeGreaterThan(0);
-  expect(places(e)!.join()).not.toMatch(/therapist|home/);
+  expect(places(e)!.join()).not.toMatch(/therapist|grandma|note:1/); // not "home", on Linux every path starts with it
 });
