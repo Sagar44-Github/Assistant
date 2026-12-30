@@ -1,4 +1,5 @@
 name: Deploy
+# This runs in the private repository, for the code of the public one (D43).
 # Started by hand: Actions, Deploy, Run workflow. First a copy, then the database, then the app.
 on:
   workflow_dispatch:
@@ -6,20 +7,23 @@ on:
       first: { description: 'The very first time (there is nothing to copy yet)', type: boolean, default: false }
 permissions:
   contents: read
-  actions: read
 concurrency: { group: deploy, cancel-in-progress: false }
 
 jobs:
   checked:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs: { sha: '${{ steps.newest.outputs.sha }}' }
     steps:
-      - name: Did all checks pass for this commit?
+      - name: Did all checks pass for the newest save on main?
+        id: newest
         run: |
-          [ "$GITHUB_REF" = refs/heads/main ] || { echo "Only the branch main is deployed."; exit 1; }
-          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?head_sha=$GITHUB_SHA&status=success" --jq .total_count)
-          [ "$passed" -gt 0 ] || { echo "The checks have not passed for this commit."; exit 1; }
+          sha=$(gh api "repos/$APP/commits/main" --jq .sha)
+          passed=$(gh api "repos/$APP/actions/workflows/check.yml/runs?head_sha=$sha&status=success" --jq .total_count)
+          [ "$passed" -gt 0 ] || { echo "The checks have not passed for $sha."; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
         env:
+          APP: Sagar44-Github/Assistant
           GH_TOKEN: ${{ github.token }}
 
   copy:
@@ -37,7 +41,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+        with: { repository: Sagar44-Github/Assistant, ref: '${{ needs.checked.outputs.sha }}', persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version-file: .node-version }
       - run: corepack pnpm install --frozen-lockfile --prod --filter @app/db
@@ -49,6 +53,7 @@ jobs:
       - name: Tell Render to build and start this commit
         run: |
           if [ -z "$HOOK" ]; then echo "::notice::No RENDER_DEPLOY_HOOK yet. The database is ready, now create the service on Render."; exit 0; fi
-          curl -fsS -o /dev/null -X POST "$HOOK&ref=$GITHUB_SHA"
+          curl -fsS -o /dev/null -X POST "$HOOK&ref=$SHA"
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          SHA: ${{ needs.checked.outputs.sha }}

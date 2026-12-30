@@ -15,7 +15,7 @@ The app must cost nothing (D21). This file says which free services it uses, the
 | AI | Groq, free plan | For each model: 10 requests a minute, 100 requests a day, 8,000 tokens a minute, 200,000 tokens a day | [limits](https://console.groq.com/docs/rate-limits), [data](https://console.groq.com/docs/your-data) |
 | Sign-in | Google Cloud OAuth client | Free for this use | |
 | Reminders on the phone | Web Push | Free, built into Android Chrome | |
-| Code, checks, daily backup | GitHub (private repository) and GitHub Actions | 2,000 minutes a month (**verify**) | |
+| Code, checks, daily backup | GitHub: the code is public in `Sagar44-Github/Assistant`, backup and deploy are in the private `assistant-private` (D43). GitHub Actions | Checks in the public one cost nothing. The private one has 2,000 minutes a month (**verify**) | |
 | Error reports | Sentry, developer plan | Enough for one user (**verify**) | |
 
 **Never add a payment card** to Render or Supabase. Without a card, a used-up limit pauses the app. With a card, it creates a bill.
@@ -40,12 +40,12 @@ Do them in this order. Everything Claude has to prepare is ready.
 
 | # | Who | Step |
 | --- | --- | --- |
-| 1 | You | GitHub: create an empty **private** repository called `assistant`. Then Claude pushes, after your yes. |
+| 1 | You | GitHub: an empty repository for the code (done, `Sagar44-Github/Assistant`, public) and a second, empty and **private** one called `assistant-private`. Claude pushes, after your yes. |
 | 2 | You | Supabase: new project, free plan, region **Southeast Asia (Singapore)**. In the Data API settings turn **Enable Data API off**. In Database settings download the **certificate** and save it as `infra/database-ca.crt` in this folder. |
 | 3 | You | Run `node tools/secrets.ts` in your own terminal. It shows four random values for step 4 and 6. Think of a backup password (12 characters or more) and keep it in a safe place outside the project. Without it the backups are useless. |
-| 4 | You | GitHub, Settings, Secrets and variables, Actions, add: `MAINTENANCE_DATABASE_URL` (Supabase, Connect, session pooler, user `postgres.PROJECT`), `DATABASE_URL` (the same address with user `app.PROJECT` and a new password you invent, letters and numbers only), `BACKUP_PASSWORD`. Then Actions, Deploy, Run workflow, tick **The very first time**. |
+| 4 | You | GitHub, in **`assistant-private`**: Settings, Secrets and variables, Actions, add: `MAINTENANCE_DATABASE_URL` (Supabase, Connect, session pooler, user `postgres.PROJECT`), `DATABASE_URL` (the same address with user `app.PROJECT` and a new password you invent, letters and numbers only), `BACKUP_PASSWORD`. Then Actions, Deploy, Run workflow, tick **The very first time**. |
 | 5 | You | Google Cloud: OAuth client, type Web application. Redirect address: the Render address + `/v1/auth/google/callback`. If Render gives the app another name in step 6, correct it here. |
-| 6 | You | Render: New, Blueprint, choose the repository. It reads `render.yaml` and asks for the values (explained in `.env.example`). No card. Copy the **Deploy Hook** into GitHub as the secret `RENDER_DEPLOY_HOOK`. |
+| 6 | You | Render: New, Blueprint, choose the repository. It reads `render.yaml` and asks for the values (explained in `.env.example`). No card. Copy the **Deploy Hook** into `assistant-private` as the secret `RENDER_DEPLOY_HOOK`. |
 | 7 | You | Supabase, SQL editor: run `infra/supabase-timer.sql` with your two values. |
 | 8 | You | Phone: open the address in Chrome, sign in, add it to the home screen, switch messages on, send a test, close the app, screen off. |
 | 9 | You, in Phase 6 | Groq account at <https://console.groq.com>, no card. First **Settings, Data Controls**: switch **Zero Data Retention** on. Then **API Keys**, make a key and type it yourself as one line `AI_KEY=...` into the file `.env.local` in the project folder. Git never sees that file. Render asks for the same key in step 6. It may stay empty at first. |

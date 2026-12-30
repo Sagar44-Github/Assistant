@@ -89,7 +89,7 @@ repo/
     testkit/      fixtures, fake clock, scenario builders
     ui/           design tokens, 3D parts, icons, components
   prompts/        versioned prompt files, one folder per task
-  infra/          the timer for Supabase, the certificate of the database (Render config is `render.yaml`, workflows are in `.github`)
+  infra/          the timer for Supabase, the certificate of the database (Render config is `render.yaml`, the checks are in `.github`, backup and deploy in `infra/private`, they run in the private repository, D43)
   docs/           PRD, TRD, this document, runbooks
 ```
 
@@ -901,7 +901,7 @@ The steps in simple words, for the user: `09-when-something-breaks.md`.
 | Corrupt plan state | Wrong plan | Restore from snapshot or replan from items, which are the source of truth |
 
 - **Traffic.** The free host allows 5 GB out a month and switches the app off above that. See the rules in `08-free-setup.md`, section 2.
-- **Backups and recovery.** A GitHub Actions job makes one encrypted dump a day and keeps 14. In the worst case one day of changes is lost. A restore is rehearsed before the app is used for real.
+- **Backups and recovery.** A GitHub Actions job in the private repository makes one encrypted dump a day and keeps 14. In the worst case one day of changes is lost. A restore is rehearsed before the app is used for real.
 - **Source of truth.** Items, routine and fixed events are the truth. The plan is derived and can always be rebuilt.
 - **Integrity check (nightly).** Looks for entries pointing at archived items, plan sequence gaps, notifications for deleted entries, and stuck jobs, and alerts on any finding.
 - **Deploys.** Back up, run migrations (expand-then-contract), then deploy. The health check must pass.

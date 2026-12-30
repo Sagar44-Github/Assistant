@@ -1,4 +1,5 @@
 name: Backup
+# This runs in the private repository. The code comes from the public one, the copies stay here (D43).
 on:
   schedule:
     - cron: '23 20 * * *' # every night
@@ -16,12 +17,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+        with: { repository: Sagar44-Github/Assistant, persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version-file: .node-version }
       - run: corepack pnpm install --frozen-lockfile --prod --filter @app/db
       - name: Copy everything, lock it and open it again
-        run: node packages/db/src/cli.ts backup assistant.copy
+        run: GITHUB_SHA=$(git rev-parse HEAD) node packages/db/src/cli.ts backup assistant.copy # the save of the app, not of this repository
         env: # only here and in the last step, so no package or action ever sees the key
           MAINTENANCE_DATABASE_URL: ${{ secrets.MAINTENANCE_DATABASE_URL }}
           BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}

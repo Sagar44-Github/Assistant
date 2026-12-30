@@ -92,5 +92,5 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 ### How Phase 0 went, in short
 
 - Round one was "very childish" (objects on a stage). Round two and three were grown-up (scenes that fill the screen). The user chose the night building, then wanted every page. Rounds stay in `design-lab/01` to `04`.
-- Skills: 124 from the list plus our own 11 are in `.claude/skills`. **Keep everything inside this folder.** No global installs. `impeccable` only with `IMPECCABLE_HOME` set to a folder in this project. `ctx7` through `npx`, never with `-g`.
+- Skills: 124 from the list plus our own 11 are in `.claude/skills`. **Keep everything inside this folder.** The code is public in `Sagar44-Github/Assistant` (D43), so nothing personal goes into these notes. No global installs. `impeccable` only with `IMPECCABLE_HOME` set to a folder in this project. `ctx7` through `npx`, never with `-g`.
 - `design-taste-frontend` was removed because the user said so. Do not install it again.
