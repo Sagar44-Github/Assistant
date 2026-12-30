@@ -6,7 +6,7 @@ import { type FormEvent, lazy, type RefObject, Suspense, useEffect, useRef, useS
 import { api } from './api.ts';
 import type { Send } from './changes.ts';
 import { go } from './device.ts';
-import { letterOf, type Part, partOf, Unreadable } from './files.ts';
+import { ACCEPT, letterOf, type Part, partOf, Unreadable } from './files.ts';
 import { KeptLetters } from './inbox.tsx';
 import { Write } from './one.tsx';
 import { Choose, type Common, Offline, said } from './pages.tsx';
@@ -140,7 +140,7 @@ function PutIn({ plan, into, send, say, onRead, onWrite, onClose }: Pick<Props, 
   if (picking) return <FolderPick folders={plan.folders} chosen={to} send={send} say={say} onPick={(id) => { choose(id ?? ''); pick(false); }} />;
   if (!part) return (
     <>
-      <input ref={camera} hidden type="file" accept="image/*" capture="environment" onChange={(e) => void open(e.target)} /><input ref={files} hidden type="file" accept="image/*,application/pdf,text/plain,.txt,.md,.csv" onChange={(e) => void open(e.target)} />
+      <input ref={camera} hidden type="file" accept="image/*" capture="environment" onChange={(e) => void open(e.target)} /><input ref={files} hidden type="file" accept={ACCEPT} onChange={(e) => void open(e.target)} />
       <Choose list={[['photo', 'Take a photo', ''], ['file', 'Photo, PDF or file', ''], ['link', 'A link', ''], ...(onWrite ? [['page', 'Write something yourself', ''] as [string, string, string]] : [])]} onChoose={(v) => { if (v === 'photo') camera.current?.click(); else if (v === 'file') files.current?.click(); else if (v === 'link') { call('material'); take('link'); } else onWrite?.(); }} />
       <p className={wrong ? 'alarm' : 'small'} role={wrong ? 'alert' : 'status'}>{wrong || (busy ? 'I open it…' : '')}</p>
     </>

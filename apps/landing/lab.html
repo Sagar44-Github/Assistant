@@ -1,0 +1,12 @@
+<!doctype html><meta charset=utf-8><title>lab</title><style>@font-face{font-family:Barlow;src:url(/@fs/D:/Major%20Project/packages/ui/node_modules/@fontsource/barlow/files/barlow-latin-400-normal.woff2)}html,body{margin:0;height:100%;background:#07090d;overflow:hidden}canvas{position:fixed;inset:0;width:100%;height:100%}</style><div id=h></div>
+<script type=module>
+import { createFilm } from '@app/ui/film';
+const T=(id,min,scene,by)=>({id,type:'task',min,scene,done:false,u:0.2,by});
+const film = window.film = createFilm(document.getElementById('h'));
+film.size(innerWidth, innerHeight);
+window.v = { place:'tower', x:5.8,y:9,w:Math.log(26),h:Math.log(20),px:7,py:7,d:Math.log(34),plane:0,hx:0,hy:0,hw:1,hh:1,side:0,foot:-1,head:1.3,dark:0 };
+const t0=performance.now();
+await film.open({ now: 19*60+10, tasks:[T('chem',60,'chem',1260),T('bank',15,'call',1200),T('report',45,'code',1320),T('music',60,'music',1300),T('cook',35,'cook',1300),T('spanish',25,'talk',1300),T('draw',60,'draw',1350),T('board',60,'board',1380)], goals:[], capacity:330, waiting:[], event:{id:'lec',scene:'lecture'}, late:false, offline:false, sick:false });
+window.opened = performance.now()-t0; window.ready = true;
+window.auto = true; const loop=(n)=>{ if(window.auto) film.draw(v,n); requestAnimationFrame(loop); }; requestAnimationFrame(loop);
+</script>

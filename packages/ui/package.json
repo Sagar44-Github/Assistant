@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./stage": "./stage/index.js",
+    "./film": "./stage/film.js",
     "./style.css": "./src/style.css"
   },
   "dependencies": {

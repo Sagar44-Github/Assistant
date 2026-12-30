@@ -2,7 +2,7 @@ import { MOST, type NewLetter } from '@app/domain';
 import { Button, Sheet } from '@app/ui';
 import { type FormEvent, useRef, useState } from 'react';
 import { api, ApiError } from './api.ts';
-import { letterOf, type Part, partOf, Unreadable } from './files.ts';
+import { ACCEPT, letterOf, type Part, partOf, Unreadable } from './files.ts';
 import { outbox } from './outbox.ts';
 import { said } from './pages.tsx';
 import { canRead, learnToRead, MEGABYTES } from './reading/eyes.ts';
@@ -73,7 +73,7 @@ function Slot({ onSent, onSafe, onHand, onClose }: Props) {
       {parts.length > 0 && <ul className="list parts">{parts.map((p, k) => <li key={k}><span><b>{p.name}</b><span className="small">{p.bad ?? p.note ?? (p.kind === 'photo' ? 'A photo' : `${p.pages.length} ${p.pages.length === 1 ? 'page' : 'pages'}`)}</span></span>{p.bad && <Button onClick={() => { put(parts.filter((x) => x !== p)); camera.current?.click(); }}>Take it again</Button>}<Button aria-label={`Take ${p.name} out`} onClick={() => put(parts.filter((x) => x !== p))}>Take out</Button></li>)}</ul>}
       {offer && <div className="offer"><p>I can read photos here on your phone, without sending them anywhere. For that I load {MEGABYTES} MB, once.</p><div className="actions"><Button look="main" onClick={() => void learn()}>Load it</Button><Button onClick={() => { notNow = true; ask(false); }}>Not now</Button></div></div>}
       <input ref={camera} hidden type="file" accept="image/*" capture="environment" onChange={(e) => pick(e.target)} />
-      <input ref={files} hidden type="file" multiple accept="image/*,application/pdf,text/plain,.txt,.md,.csv" onChange={(e) => pick(e.target)} />
+      <input ref={files} hidden type="file" multiple accept={ACCEPT} onChange={(e) => pick(e.target)} />
       <div className="actions"><Button onClick={() => camera.current?.click()}>Take a photo</Button><Button onClick={() => files.current?.click()}>Photo, PDF or file</Button><Button onClick={() => void paste()}>Paste</Button></div>
       <p className={wrong ? 'alarm' : 'small'} role={wrong ? 'alert' : 'status'}>{wrong || busy}</p>
       <div className="actions"><Button look="main" type="submit" disabled={!!busy}>Read it</Button><Button onClick={onHand}>Fill it in by hand</Button><Button onClick={onClose}>Leave it</Button></div>

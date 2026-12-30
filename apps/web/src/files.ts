@@ -1,15 +1,20 @@
 import { MOST, type NewLetter, type NewPage } from '@app/domain';
-import { asksOf, documentOf, type Leaf, placed, poor, say } from '@app/reader';
+import { asksOf, documentOf, kindOf, type Leaf, type Paper, placed, poor, say } from '@app/reader';
 import type { Original } from './outbox.ts';
+import { caller } from './reading/call.ts';
 import { canRead, cutOf, look, type Piece } from './reading/eyes.ts';
 import type { Extra } from './reading/pages.ts';
 import { openPdf } from './reading/pdf.ts';
+import type { Ask as TextAsk } from './reading/text.ts';
 
 export type { Original };
 
 /** Said to the user as it is. */
 export class Unreadable extends Error {}
 export type Part = { kind: NewLetter['kind']; name: string; pages: NewPage[]; /** Doubtful lines, for a second reader */ help?: NewPage; /** What was left out */ note?: string; /** The photo should be taken again, and why */ bad?: string; /** Has pictures that this device could read itself, if it had the models */ unread?: File; /** As it is kept in a folder: a PDF as it came, a photo drawn again without its place */ file?: Original };
+
+/** What the file window of the phone offers. The same list stands in vite.config.ts for sharing. What a file really is decides its content. */
+export const ACCEPT = 'image/*,.heic,.heif,application/pdf,text/plain,text/csv,text/calendar,text/html,message/rfc822,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,.pdf,.txt,.md,.csv,.ics,.html,.eml,.docx,.xlsx,.pptx';
 
 const BIG = 1_400_000; // letters of a picture, a little below what the server takes
 /** Drawn again and smaller. What the camera wrote into the file, such as the place, is gone with that. */
@@ -62,17 +67,33 @@ async function pdf(file: File, name: string): Promise<Part> {
   } finally { await doc.close(); }
 }
 
+const text = caller<TextAsk>(() => new Worker(new URL('./reading/text.ts', import.meta.url), { type: 'module' }), 5000);
+/** Everything that is text already: office files, calendars, mails, web pages, lists. No AI and no picture is needed for them. */
+async function words(file: File, name: string): Promise<Part> {
+  const paper = await text<Paper | null>({ file, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }, undefined, [], 30_000).catch((e: Error) => { throw new Unreadable(e.message === 'Refused' || e.message === 'stopped' ? `${name} is too big when it is unpacked. I do not open it.` : `I cannot open ${name}. Is it a whole file?`); });
+  if (!paper) throw new Unreadable(`I can read photos, PDFs, Word, Excel, PowerPoint, calendars, mails, web pages and plain text. ${name} is none of them.`);
+  if (!paper.text) throw new Unreadable(`${name} has no words in it.`);
+  const long = paper.text.length > MOST.letters, note = [long && `${name} is very long. I take the first part.`, ...paper.left, paper.hidden.length > 3 && 'It has words that one cannot see. I did not use them.'].filter(Boolean).join(' ');
+  return { kind: 'file', name, pages: [{ text: long ? paper.text.slice(0, paper.text.lastIndexOf('\n', MOST.letters) + 1 || MOST.letters) : paper.text }], ...(note && { note }) };
+}
+
 /** Makes pages out of a file, here on this device. What it is says its content, not its name. */
 export async function partOf(file: File): Promise<Part> {
-  const name = file.name.trim().slice(0, 120) || 'A photo', head = new Uint8Array(await file.slice(0, 1024).arrayBuffer()), is = (at: number, ...bytes: number[]) => bytes.every((b, k) => head[at + k] === b);
+  const name = file.name.trim().slice(0, 120) || 'A photo', kind = kindOf(new Uint8Array(await file.slice(0, 1024).arrayBuffer()));
   if (file.size > MOST.megabytes * 1e6) throw new Unreadable(`${name} is over ${MOST.megabytes} MB, that is too much.`);
-  if (is(0, 0x25, 0x50, 0x44, 0x46)) return pdf(file, name);
-  if (is(0, 0xff, 0xd8, 0xff) || is(0, 0x89, 0x50, 0x4e, 0x47) || (is(0, 0x52, 0x49, 0x46, 0x46) && is(8, 0x57, 0x45, 0x42, 0x50))) return photo(file, name);
-  if (file.type.startsWith('image/')) throw new Unreadable('I cannot open this kind of picture. A JPEG or a PNG works.');
-  let text = '';
-  try { text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()).trim(); } catch { /* not a text */ }
-  if (!text || text.includes('\0')) throw new Unreadable(`I can read photos, PDFs and plain text. ${name} is none of them.`);
-  return { kind: 'file', name, pages: [{ text: text.slice(0, MOST.letters) }], ...(text.length > MOST.letters && { note: `${name} is very long. I take the first part.` }) };
+  if (kind === 'pdf') return pdf(file, name);
+  if (kind === 'photo') return photo(file, name);
+  if (kind === 'heic') return photo(await jpegOf(file), name);
+  if (kind === 'old' || kind === 'rtf') throw new Unreadable(`${name} is an old kind of file. Open it and save it as ${/\.xls$/i.test(name) ? 'XLSX' : /\.ppt$/i.test(name) ? 'PPTX' : 'DOCX'} or PDF, then I can read it.`);
+  if (file.type.startsWith('image/') && file.type !== 'image/svg+xml') throw new Unreadable('I cannot open this kind of picture. A JPEG or a PNG works.');
+  return words(file, name);
+}
+/** Photos of an iPhone. Few browsers can open them, for the others a decoder is loaded, once. */
+async function jpegOf(file: File): Promise<File> {
+  const no = () => { throw new Unreadable('I cannot open this photo. Save it as a JPEG and give it to me again.'); };
+  if (await createImageBitmap(file).then((b) => { b.close(); return true; }, () => false)) return file;
+  const { heicTo } = await import('heic-to/csp').catch(no), blob = await heicTo({ blob: file, type: 'image/jpeg', quality: 0.95 }).catch(no);
+  return new File([blob], file.name, { type: 'image/jpeg' });
 }
 
 /** Everything that came in together is one letter. */

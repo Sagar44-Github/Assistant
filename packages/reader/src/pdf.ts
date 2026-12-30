@@ -18,7 +18,7 @@ const LIGATURES: Record<string, string> = { 'ﬀ': 'ff', 'ﬁ': 'fi', 'ﬂ': 'fl
 
 export function sheetOf(page: number, view: ArrayLike<number>, w: number, h: number, orders: Orders, notes: Note[] = []): Sheet {
   const first = { m: Array.from(view) as M, fill: [0, 0, 0], alpha: 1, plain: true, mode: 0, font: {} as Font, size: 0, dir: 1, tm: [1, 0, 0, 1, 0, 0] as M, lx: 0, ly: 0, x: 0, y: 0, lead: 0, cs: 0, ws: 0, hs: 1, rise: 0 };
-  let s = { ...first }; const stack: (typeof s)[] = [], words: (Word & { color: number[] })[] = [], rules: Rule[] = [], pictures: Box[] = [], painted: { box: Box; color: number[] }[] = [];
+  let s = { ...first }; const stack: (typeof s)[] = [], words: (Word & { color: number[] })[] = [], rules: Rule[] = [], pictures: Box[] = [], painted: { box: Box; color: number[] }[] = []; let shapes = 0;
   type Open = { t: string; ax: number; ay: number; bx: number; by: number; ux: number; uy: number; size: number; bold: boolean; color: number[]; mode: number };
   let open: Open | null = null;
   const close = () => {
@@ -57,6 +57,7 @@ export function sheetOf(page: number, view: ArrayLike<number>, w: number, h: num
     const draws = op === O.stroke || op === O.closeStroke || op >= O.fillStroke, fills = op >= O.fill, pts: (readonly [number, number])[] = []; let from: readonly [number, number] = [0, 0], start = from, curved = false;
     const line = (a: readonly [number, number], b: readonly [number, number]) => { const dx = Math.abs(a[0] - b[0]), dy = Math.abs(a[1] - b[1]); if (draws && Math.max(dx, dy) > 6 && Math.min(dx, dy) < 1) rules.push({ x1: Math.min(a[0], b[0]), y1: Math.min(a[1], b[1]), x2: Math.max(a[0], b[0]), y2: Math.max(a[1], b[1]) }); };
     const flush = () => {
+      if (fills && curved) shapes++;
       if (fills && pts.length > 2) {
         const b = boxOf(pts);
         if (Math.min(b.w, b.h) < 2.6 && Math.max(b.w, b.h) > 6) rules.push(b.w > b.h ? { x1: b.x, x2: right(b), y1: b.y + b.h / 2, y2: b.y + b.h / 2 } : { x1: b.x + b.w / 2, x2: b.x + b.w / 2, y1: b.y, y2: b.y + b.h });
@@ -117,6 +118,7 @@ export function sheetOf(page: number, view: ArrayLike<number>, w: number, h: num
     const cells = new Set(seen.filter((q) => q.x + q.w / 2 > b.x && q.x + q.w / 2 < right(b) && q.y > b.y - 2 && q.y < b.y + b.h).map((q) => `${Math.floor(((q.x + q.w / 2 - b.x) / b.w) * 4)} ${Math.floor(((q.y + q.h / 2 - b.y) / b.h) * 10)}`));
     return cells.size < 8;
   });
+  if (!seen.length && !holes.length && shapes > 3) holes.push({ x: 0, y: 0, w, h }); // the letters are drawn as shapes, so it is read like a photo
   const sheet: Sheet = { page, w, h, words: hindi([...plain, ...low]), rules, holes };
   return garbled(seen) ? { ...sheet, garbled: true } : upright(sheet);
 }

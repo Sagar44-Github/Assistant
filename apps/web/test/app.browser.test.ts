@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +7,7 @@ import { loadConfig } from '@app/config';
 import { createChanges, createChat, createGoogle, createIdentity, createInbox, createNotifications, createPapers, folderStore } from '@app/core';
 import { testDatabase } from '@app/testkit';
 import { startFakeGoogle } from '@app/testkit/google';
+import { strToU8, zipSync } from 'fflate';
 import { type Browser, type BrowserContext, type Locator, type Page, chromium } from 'playwright';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { buildApp } from '../../server/src/http/app.ts';
@@ -21,8 +22,8 @@ const reader = { on: true, complete: async ({ text, images = [] }: { text: strin
   if (text.includes('Timetable')) return { ok: true, prompt: 'x', data: { things: [['Maths', 'Mon and Wed', '9:00', '10:00'], ['Physics', 'Tue', '11:00', '12:30'], ['Art', 'Tue', '12:00', '1:00 pm']].map(([title, day_words, from_words, to_words]) => found({ title, kind: 'weekly', day_words, from_words, to_words, quote: title })) } };
   return { ok: true, prompt: 'x', data: images.length ? { text: 'Pay for the bus by Friday', clear: false } : { things: [found({ title: 'Bring the kite', day_words: 'tomorrow', quote: 'Bring the kite tomorrow' }), found({ title: 'Museum trip', kind: 'event', day_guess: new Date(Date.now() + 9 * 86_400_000).toISOString().slice(0, 10), quote: 'The museum trip is soon' }), found({ title: 'Pay for the bus', kind: 'deadline', day_words: 'Friday', quote: 'Pay for the bus by Friday' })] } };
 } } as unknown as Parameters<typeof createInbox>[0]['llm'];
-/** Two pages: one with words, one without, like a scan. */
-const PDF = `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R 5 0 R]/Count 2>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R/Resources<</Font<</F 6 0 R>>>>>>endobj\n4 0 obj<</Length 57>>stream\nBT /F 14 Tf 20 100 Td (The museum trip is soon, it says) Tj ET\nendstream endobj\n5 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>>endobj\n6 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>`;
+/** Two pages: one with words, and one where the letters are only drawn. */
+const PDF = `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R 5 0 R]/Count 2>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R/Resources<</Font<</F 6 0 R>>>>>>endobj\n4 0 obj<</Length 57>>stream\nBT /F 14 Tf 20 100 Td (The museum trip is soon, it says) Tj ET\nendstream endobj\n5 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 7 0 R>>endobj\n7 0 obj<</Length 171>>stream\n20 50 m 25 120 45 120 50 50 c f 60 50 m 65 120 85 120 90 50 c f 100 50 m 105 120 125 120 130 50 c f 140 50 m 145 120 165 120 170 50 c f 180 50 m 185 120 205 120 210 50 c f\nendstream endobj\n6 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>`;
 let browser: Browser, end: () => Promise<void>, stopServer: () => Promise<void>, minute: () => Promise<void>;
 
 beforeAll(async () => {
@@ -539,6 +540,26 @@ it('the rhythm of a day: morning, a message with buttons, the call board, and go
   await page.getByRole('button', { name: 'The day goes on' }).click();
   await page.getByRole('button', { name: 'Yes, do it' }).click();
   await line(page, /Your usual time counts again today/);
+  expect(complaints).toEqual([]);
+  await context.close();
+});
+
+it('a letter can be any kind of file, and it is opened here on the device', async () => {
+  const { page, complaints, context } = await open();
+  await signIn(page);
+  await page.getByRole('navigation').waitFor();
+  await page.keyboard.press('n');
+  const word = zipSync({ 'word/document.xml': strToU8('<w:document><w:body><w:p><w:r><w:t>Bring the kite</w:t></w:r></w:p></w:body></w:document>') });
+  await page.locator('input[multiple]').setInputFiles([
+    { name: 'kite.docx', mimeType: 'application/octet-stream', buffer: Buffer.from(word) },
+    { name: 'term.ics', mimeType: 'text/calendar', buffer: Buffer.from('BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nSUMMARY:Sports day\r\nDTSTART;VALUE=DATE:20270126\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nSUMMARY:Off\r\nSTATUS:CANCELLED\r\nDTSTART;VALUE=DATE:20270127\r\nEND:VEVENT\r\nEND:VCALENDAR') },
+    { name: 'phone.heic', mimeType: '', buffer: readFileSync(new URL('../../../tools/samples/notice.heic', import.meta.url)) },
+  ]);
+  await page.getByText('1 cancelled entry is left out.').waitFor();
+  await page.getByText('phone.heic', { exact: true }).waitFor({ timeout: 30_000 });
+  await healthy(page);
+  await page.locator('input[multiple]').setInputFiles({ name: 'old.doc', mimeType: 'application/msword', buffer: Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0, 0]) });
+  await page.getByText('Open it and save it as DOCX or PDF').waitFor();
   expect(complaints).toEqual([]);
   await context.close();
 });

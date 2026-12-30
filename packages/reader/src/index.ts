@@ -6,3 +6,5 @@ export * from './table.ts';
 export * from './layout.ts';
 export * from './write.ts';
 export * from './help.ts';
+export { fileOf, type Kind, kindOf } from './files.ts';
+export { type Paper, Refused } from './papers.ts';
