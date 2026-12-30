@@ -1,7 +1,7 @@
 import { createHash, randomUUIDv7 } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { and, type Db, desc, eq, inboxSources, isNotNull, isNull, or, papers } from '@app/db';
-import { AppError, type Find, isReading, type KeptLetter, type Letter, type NewLetter, spotsOf, wordsOf } from '@app/domain';
+import { and, type Db, desc, eq, inboxSources, isNotNull, isNull, or, papers, type Tx } from '@app/db';
+import { AppError, type Find, isReading, type KeptLetter, type Letter, MOST, type NewLetter, spotsOf, wordsOf } from '@app/domain';
 import { type Answer, type Llm, promptOf } from '@app/llm';
 import { doubtsIn, type Leaf, settled, weighty } from '@app/reader';
 import { z } from 'zod';
@@ -15,7 +15,7 @@ export const Seen = z.strictObject({ text: z.string(), clear: z.boolean() });
 export const Lines = z.strictObject({ lines: z.array(z.strictObject({ n: z.number(), text: z.string() })) });
 /** Dates and numbers that only the AI saw, not the reader on the phone */
 const alone = (text: string, guess: string) => { const known = new Set(guess.toLowerCase().split(/\s+/)); return text.split(/\s+/).filter((w) => weighty(w) && !known.has(w.toLowerCase())); };
-const HOLD = 12_000, SOON = 5 * 60_000, LATER = 60 * 60_000, FULL = 100;
+const HOLD = 12_000, SOON = 5 * 60_000, LATER = 60 * 60_000, TOGETHER = 20_000, FULL = 100;
 const clean = (s: string) => s.replaceAll('\0', ' '); // the database cannot keep this one
 
 /** The letters: kept first, then read, and put into the plan only by the user (through a change set, `letter.sort`). */
@@ -27,7 +27,7 @@ export function createInbox({ db, llm, now, onError }: { db: Db; llm: Llm; now: 
   async function look(userId: string, id: string) {
     const [l, around] = await db.asUser(userId, async (tx) => { const [row] = await tx.select().from(inboxSources).where(open(id)); return [row, row && (await here(tx, userId, row.createdAt))] as const; }); // "tomorrow" counts from the day it was thrown in
     if (!l || !around || l.status !== 'waiting') return;
-    const book = createBook(db, userId), put = (set: Partial<typeof inboxSources.$inferInsert>) => db.asUser(userId, (tx) => tx.update(inboxSources).set(set).where(and(open(id), eq(inboxSources.status, 'waiting')))).then(() => undefined);
+    const book = createBook(db, userId), put = (set: Partial<typeof inboxSources.$inferInsert>) => db.asUser(userId, (tx) => tx.update(inboxSources).set(set).where(and(open(id), eq(inboxSources.status, 'waiting'), eq(inboxSources.hash, l.hash)))).then(() => undefined); // another message was added meanwhile: then it is read once more
     const stop = (r: Extract<Answer<unknown>, { ok: false }>) => put(r.why === 'unclear' ? { status: 'failed', why: r.why } : { why: r.why, again: r.again ?? (llm.on ? new Date(now().getTime() + LATER) : null) });
 
     // A picture that was read is replaced by its words at once. So nothing is asked twice, and no picture stays longer than needed.
@@ -67,10 +67,30 @@ export function createInbox({ db, llm, now, onError }: { db: Db; llm: Llm; now: 
     return run;
   }
 
+  const hashOf = (pages: unknown) => createHash('sha256').update(JSON.stringify(pages)).digest('hex');
+  const full = async (tx: Tx) => { if ((await tx.select({ id: inboxSources.id }).from(inboxSources).where(isNull(inboxSources.doneAt))).length >= FULL) throw new AppError('VALIDATION_FAILED', `${FULL} letters wait in your Inbox. Look through some of them first.`); };
+
   return {
+    /** Forwarded in WhatsApp (D49). What comes within a few seconds is one letter, so the timer starts the reading a little later. */
+    pass: (userId: string, words: string) => db.asUser(userId, async (tx) => {
+      await lock(tx, userId);
+      const text = clean(words), at = now(), again = new Date(at.getTime() + TOGETHER), all = await tx.select({ id: inboxSources.id, pages: inboxSources.pages }).from(inboxSources).where(and(isNull(inboxSources.doneAt), eq(inboxSources.status, 'waiting'), isNull(inboxSources.why), isNotNull(inboxSources.again)));
+      const last = all.find((l) => !busy.has(l.id) && l.pages.length < MOST.pages), pages = [...(last?.pages ?? []), { text }];
+      if (last) return void (await tx.update(inboxSources).set({ pages, hash: hashOf(pages), again }).where(open(last.id)));
+      await full(tx);
+      await tx.insert(inboxSources).values({ id: randomUUIDv7(), userId, kind: 'text', name: `WhatsApp: ${text.split('\n')[0]!.slice(0, 60)}`, hash: hashOf(pages), pages, again, createdAt: at });
+    }),
+    /** A photo or a file was forwarded there. It cannot come that way, and that is said, once. */
+    lost: (userId: string) => db.asUser(userId, async (tx) => {
+      await lock(tx, userId);
+      const hash = hashOf('lost');
+      if ((await tx.select({ id: inboxSources.id }).from(inboxSources).where(and(isNull(inboxSources.doneAt), eq(inboxSources.hash, hash)))).length) return;
+      await full(tx);
+      await tx.insert(inboxSources).values({ id: randomUUIDv7(), userId, kind: 'file', name: 'A photo or file from WhatsApp did not come. Use Share there and choose this app', hash, pages: [{ text: '' }], status: 'failed', why: 'unclear', createdAt: now() });
+    }),
     /** Kept first, so it is safe whatever happens next. The same thing twice is the same letter. */
     async submit(userId: string, { kind, name, pages }: NewLetter): Promise<{ id: string }> {
-      const kept = pages.map((p) => ('text' in p ? { ...p, text: clean(p.text) } : p)), hash = createHash('sha256').update(JSON.stringify(kept)).digest('hex');
+      const kept = pages.map((p) => ('text' in p ? { ...p, text: clean(p.text) } : p)), hash = hashOf(kept);
       const id = await db.asUser(userId, async (tx) => {
         await lock(tx, userId);
         const there = await tx.select({ id: inboxSources.id, hash: inboxSources.hash }).from(inboxSources).where(isNull(inboxSources.doneAt)), same = there.find((l) => l.hash === hash);

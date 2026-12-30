@@ -17,6 +17,7 @@ The app must cost nothing (D21). This file says which free services it uses, the
 | Reminders on the phone | Web Push | Free, built into Android Chrome | |
 | Code, checks, daily backup | GitHub: the code is public in `Sagar44-Github/Assistant`, backup and deploy are in the private `assistant-private` (D43). GitHub Actions | Checks in the public one cost nothing. The private one has 2,000 minutes a month (**verify**) | |
 | Landing page | GitHub Pages, from the public `Assistant` | Free for public code. Limits: 1 GB for the page, about 100 GB of visits a month (one visit is up to 15 MB) | [limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) |
+| Forwarding from WhatsApp | Meta's WhatsApp Cloud API, test number | Receiving is free, no card. We send nothing. | [prices](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing) |
 | Error reports | Sentry, developer plan | Enough for one user (**verify**) | |
 
 **Never add a payment card** to Render or Supabase. Without a card, a used-up limit pauses the app. With a card, it creates a bill.
@@ -132,3 +133,23 @@ Phase 1 must prove these on the real accounts. If one fails, tell the user and u
 - [x] A custom database role with RLS works through the shared pooler
 - [ ] One day of normal running stays under 100 MB of Render traffic
 - [ ] Web Push arrives on the user's phone with the app closed and battery saver on *(arrived with the app closed, battery saver is not tried yet)*
+- [ ] A forwarded WhatsApp message arrives through the free test number of Meta (section 7)
+
+## 7. Forwarding from WhatsApp (D49)
+
+Checked on 30 December 2026 on Meta's pages: a test number is free, needs no card, and messages that come in cost nothing. We never send. The names of the buttons at Meta can change a little.
+
+| # | Who | Step |
+| --- | --- | --- |
+| 1 | You | `Assistant` on GitHub: Actions, "Landing page", Run workflow. It also puts the privacy page online that Meta asks for: <https://sagar44-github.github.io/Assistant/privacy.html> |
+| 2 | You | <https://developers.facebook.com>: sign in with **your own** Facebook account, register as a developer, then My Apps, Create App. Choose the use case **Connect with customers through WhatsApp**, and a new business portfolio if it asks. Do not add a payment method. |
+| 3 | You | In the app: WhatsApp, API Setup. There is a **test number**. Copy it. |
+| 4 | You | In the app: App settings, Basic. Copy the **App secret**. Put the privacy page from step 1 into "Privacy policy URL" and save. |
+| 5 | You | Render, your service, Environment: `WHATSAPP_NUMBER` is the test number with the country, `WHATSAPP_SECRET` is the app secret, `WHATSAPP_WORD` is any text you invent (12 characters or more). Save. Render starts the app again. |
+| 6 | You | Back at Meta: WhatsApp, Configuration, Webhook. Callback URL is the address of your app + `/internal/whatsapp`, verify token is your `WHATSAPP_WORD`. Press Verify and save, then subscribe to the field **messages**. |
+| 7 | You | Switch the app from Development to **Live** (Publish). Before that Meta may only pass on its own test messages. |
+| 8 | You, on the phone | In the app: Settings, "Forward from WhatsApp", Open WhatsApp, send the sentence, come back. It says "Connected". Save the number in your contacts, for example as "Assistant", so you find it when you forward. |
+
+**Nothing arrives?** Step 6 says "refused": the word is not the same in both places. Step 8 stays "Not connected": look at step 7 first, then at the field **messages** in step 6. Render's log shows one line with `whatsapp` for every call from Meta, with numbers only.
+
+**If Meta takes the test number away or wants money:** leave the three settings empty. Copying with "Paste what I copied" goes on working.

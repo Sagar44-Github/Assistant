@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { loadConfig } from '@app/config';
-import { type Changes, createChanges, createChat, createGoogle, createIdentity, createInbox, createNotifications, createPapers, folderStore } from '@app/core';
+import { type Changes, createChanges, createChat, createGoogle, createIdentity, createInbox, createNotifications, createPapers, createWhatsapp, folderStore } from '@app/core';
 import { addDays, Changed, Device, Plan, TestReminder } from '@app/domain';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { createLlm } from '@app/llm';
 import type { PushResult, Subscription } from '@app/notify';
 import { fakeClock, testDatabase } from '@app/testkit';
@@ -36,7 +36,7 @@ beforeAll(async () => {
   const papers = createPapers({ db: t.db, now, store: folderStore(mkdtempSync(join(tmpdir(), 'papers-'))) });
   tick = createTick({ db: t.db, changes, notifications, inbox, papers, now, onError: (job) => problemsOfJobs.push(job) });
   app = await buildApp({
-    config, db: t.db, changes, notifications, inbox, papers, chat: createChat({ db: t.db, changes, inbox, llm, now }), tick: () => void tick.minute(), startedAt: now(), webRoot,
+    config, db: t.db, changes, notifications, inbox, papers, whatsapp: createWhatsapp({ db: t.db, inbox, dataKey: config.DATA_KEY, allowed: config.ALLOWED_EMAILS, now, settings: { number: '15551234567', secret: 'a'.repeat(32), word: 'a word of mine' } }), chat: createChat({ db: t.db, changes, inbox, llm, now }), tick: () => void tick.minute(), startedAt: now(), webRoot,
     identity: createIdentity({ db: t.db, now, allowed: config.ALLOWED_EMAILS }), google: createGoogle({ issuer: google.issuer, clientId: 'id', clientSecret: 'secret', redirectUri: `${URL_}/v1/auth/google/callback` }),
     logger: { level: 'info', stream: new Writable({ write(chunk, _e, done) { log.push(String(chunk)); done(); } }) } as object,
   });
@@ -332,4 +332,37 @@ it('the log holds no address, no name, no code from the sign-in and no key', () 
   const all = log.join('');
   expect(all).toContain('"route":"GET /v1/me"');
   for (const secret of [ME, FRIEND, STRANGER, 'code=', 'state=', 'fcm.googleapis.com', 'My phone', 't'.repeat(40)]) expect(all).not.toContain(secret);
+});
+
+describe('forwarding from WhatsApp (CAP-5)', () => {
+  let n = 0;
+  const post = (body: unknown, secret = 'a'.repeat(32)) => { const raw = JSON.stringify(body); return app.inject({ method: 'POST', url: '/internal/whatsapp', payload: raw, remoteAddress: from(), headers: { 'content-type': 'application/json', 'x-hub-signature-256': `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}` } }); };
+  const pack = (...messages: object[]) => ({ object: 'whatsapp_business_account', entry: [{ id: '1', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', messages } }] }] });
+  const text = (who: string, body: string, id = `wamid.${++n}`) => ({ id, from: '919800000000', from_user_id: who, timestamp: '1', type: 'text', text: { body } });
+
+  it('Meta proves itself with the word, and nobody else gets an answer', async () => {
+    const ask = (word: string) => app.inject({ url: `/internal/whatsapp?hub.mode=subscribe&hub.verify_token=${encodeURIComponent(word)}&hub.challenge=12345`, remoteAddress: from() });
+    expect((await ask('a word of mine')).body).toBe('12345'); expect((await ask('another word')).statusCode).toBe(403);
+    expect((await post(pack(text('IN.1', 'x')), 'b'.repeat(32))).statusCode).toBe(403);
+  });
+  it('connect, forward three things, get one letter. A stranger, a double and a photo do no harm', async () => {
+    const me = await signIn(ME), letters = async () => (await me.call({ url: '/v1/inbox' })).json() as { name: string; status: string; id: string }[], state = async () => (await me.call({ url: '/v1/whatsapp' })).json();
+    expect(await state()).toEqual({ on: true, connected: false });
+    await post(pack(text('IN.me', 'Too early'))); expect(await letters()).toEqual([]);
+    const { url, words } = (await me.call({ method: 'POST', url: '/v1/whatsapp' })).json() as { url: string; words: string };
+    expect(url.startsWith('https://wa.me/15551234567?text=Connect%20')).toBe(true);
+    await post(pack(text('IN.me', words.replace(/.$/, (c) => (c === 'A' ? 'Q' : 'A'))))); expect((await state()).connected).toBe(false);
+    await post(pack(text('IN.me', words))); expect((await state()).connected).toBe(true);
+    const form = text('IN.me', 'Bring the form on Monday');
+    await post(pack(form)); await post(pack(form)); await post(pack(text('IN.me', 'And the photo'), text('IN.other', 'Not mine')));
+    await post(pack({ id: 'p1', from_user_id: 'IN.me', type: 'image', image: { id: '9', caption: 'Exam on Friday' } }, { id: 'p2', from_user_id: 'IN.me', type: 'audio', audio: { id: '8' } }, { id: 'p3', type: 'odd' }));
+    const all = await letters(), kept = all.find((l) => l.name.startsWith('WhatsApp'))!;
+    expect(all.map((l) => l.status).sort()).toEqual(['failed', 'waiting']); expect(kept.name).toBe('WhatsApp: Bring the form on Monday');
+    expect((await me.call({ url: `/v1/inbox/${kept.id}` })).json().text).toBe('Bring the form on Monday\n\nAnd the photo\n\nExam on Friday');
+    expect(log.join('')).not.toMatch(/Bring the form|IN\.me|919800000000/);
+    // later messages are a letter of their own, and after the way out nothing comes any more
+    clock.add({ minutes: 20 }); await post(pack(text('IN.me', words))); expect((await letters()).length).toBe(2); // the sentence counts only once, and not for ever
+    await me.call({ method: 'DELETE', url: '/v1/whatsapp' }); await post(pack(text('IN.me', 'Too late')));
+    expect(await state()).toEqual({ on: true, connected: false }); expect((await letters()).length).toBe(2);
+  });
 });

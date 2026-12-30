@@ -323,7 +323,7 @@ The build order is in `05-phase-plan.md`. The planner comes before the AI becaus
 
 ### 17.3 Later
 
-- **WhatsApp.** The official API is built for businesses and cannot read personal chats, so it is a poor fit. Share and forward remain the route.
+- **WhatsApp.** Built in Phase 10 for forwarding only (D49). The official API cannot read personal chats, so the user forwards or copies what matters.
 - **Voice input** through the Android speech APIs.
 - **Two-way calendar sync** with the write scope.
 - **Stretch cap** as a constraint using the ledger already in the schema.

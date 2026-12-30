@@ -12,3 +12,4 @@ export { type Chat, createChat } from './chat.ts';
 export * from './meaning.ts';
 export { search } from './memory.ts';
 export { createWrong, type WrongBook } from './wrong.ts';
+export { createWhatsapp, type Whatsapp, type WhatsappSettings } from './whatsapp.ts';

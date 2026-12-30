@@ -316,6 +316,8 @@ The job queue (pg-boss, from Phase 2) keeps its own tables in a separate schema.
 | POST /v1/calendar/connect, GET /v1/calendar/status, DELETE /v1/calendar | Google Calendar link | V1.5 |
 | GET /healthz, GET /readyz | Liveness and readiness | V1 |
 | POST /internal/tick | Called every minute by the timer with a secret. Starts due rollovers and reminders. Safe to call twice. | V1 |
+| GET, POST /internal/whatsapp | Only for Meta: the check of the address, and signed messages (section 15.4) | V1.5 |
+| GET, POST, DELETE /v1/whatsapp | Is it connected, the link that connects it, and the way out | V1.5 |
 
 ### 7.3 The chat (D41)
 
@@ -807,9 +809,17 @@ The signal is the user's corrections (`user_estimate / ai_estimate`) and outcome
 
 The system records the time of the last tick on each day. Tick times show when the user is active, not when they sleep, so drift detection is only a **suggestion generator**. If the median last-active time is at least 60 minutes past the routine's sleep start for 10 days, the app asks in chat whether to update the routine. A confirmed answer becomes a `routine.blocks.set` change set. The routine is never changed silently.
 
-### 15.4 Later
+### 15.4 Forwarding from WhatsApp (D49)
 
-Two-way calendar sync needs the write scope and conflict rules. WhatsApp needs the business API and cannot read personal chats, so share and forward stay the path. Voice input is a client capability that arrives as ordinary chat text.
+`packages/core/src/whatsapp.ts`. Meta calls `GET /internal/whatsapp` once with a word we chose, and then `POST /internal/whatsapp` for every message, signed with the app secret (`X-Hub-Signature-256`, checked over the bytes as they came). We answer 200 only when the message is stored. Otherwise Meta tries again for up to seven days, so a sleeping server loses nothing.
+
+- **Who is it?** Settings makes a sentence, sealed with `DATA_KEY`, that names the user and counts for 15 minutes. When it comes back from WhatsApp, the sender's ID (`from_user_id`) is kept in `auth_identities` with the provider `whatsapp`. Messages of anybody else are dropped and only counted.
+- **What happens to it?** `inbox.pass` puts words that come within 20 seconds into one letter, and the timer reads it. A photo or file leaves one letter that says to use Share. Logs hold only counts.
+- **Copied messages** (`[30/12, 10:05 am] Mum: …`): `copied` in `packages/domain` takes the clocks away and remembers the day of each message, so "tomorrow" counts from there.
+
+### 15.5 Later
+
+Two-way calendar sync needs the write scope and conflict rules. Voice input is a client capability that arrives as ordinary chat text.
 
 ## 16. Security architecture
 

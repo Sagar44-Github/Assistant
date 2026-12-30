@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { loadConfig } from '@app/config';
-import { createChanges, createChat, createGoogle, createIdentity, createInbox, createNotifications, createPapers, folderStore } from '@app/core';
+import { createChanges, createChat, createGoogle, createIdentity, createInbox, createNotifications, createPapers, createWhatsapp, folderStore } from '@app/core';
 import { testDatabase } from '@app/testkit';
 import { startFakeGoogle } from '@app/testkit/google';
 import { strToU8, zipSync } from 'fflate';
@@ -30,7 +30,7 @@ beforeAll(async () => {
   const [t, google] = await Promise.all([testDatabase(), startFakeGoogle([{ email: 'me@example.com', name: 'Me' }, { email: 'stranger@example.com', name: 'Stranger' }])]);
   const config = loadConfig({ PUBLIC_URL: URL_, DATABASE_URL: t.appUrl, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 's', OIDC_ISSUER: google.issuer, ALLOWED_EMAILS: 'me@example.com', TICK_SECRET: 't'.repeat(40), DATA_KEY: Buffer.alloc(32, 7).toString('base64'), VAPID_PUBLIC_KEY: 'B'.repeat(87), VAPID_PRIVATE_KEY: 'x'.repeat(43) });
   const notifications = createNotifications({ db: t.db, now, dataKey: config.DATA_KEY, push: async () => 'sent' }), changes = createChanges({ db: t.db, now }), inbox = createInbox({ db: t.db, now, llm: reader, onError: (e) => { throw e; } }), papers = createPapers({ db: t.db, now, store: folderStore(mkdtempSync(join(tmpdir(), 'papers-'))) }), tick = createTick({ db: t.db, changes, notifications, inbox, papers, now, onError: () => {} });
-  const app = await buildApp({ config, db: t.db, changes, notifications, inbox, papers, chat: createChat({ db: t.db, changes, inbox, llm: reader, now }), tick: () => {}, startedAt: now(), webRoot: fileURLToPath(new URL('../dist', import.meta.url)), logger: false, identity: createIdentity({ db: t.db, now, allowed: config.ALLOWED_EMAILS }), google: createGoogle({ issuer: google.issuer, clientId: 'id', clientSecret: 's', redirectUri: `${URL_}/v1/auth/google/callback` }) });
+  const app = await buildApp({ config, db: t.db, changes, notifications, inbox, papers, whatsapp: createWhatsapp({ db: t.db, inbox, dataKey: config.DATA_KEY, allowed: config.ALLOWED_EMAILS, now, settings: { number: '15551234567', secret: 'a'.repeat(32), word: 'a word of mine' } }), chat: createChat({ db: t.db, changes, inbox, llm: reader, now }), tick: () => {}, startedAt: now(), webRoot: fileURLToPath(new URL('../dist', import.meta.url)), logger: false, identity: createIdentity({ db: t.db, now, allowed: config.ALLOWED_EMAILS }), google: createGoogle({ issuer: google.issuer, clientId: 'id', clientSecret: 's', redirectUri: `${URL_}/v1/auth/google/callback` }) });
   let phones = 0; // one address may only load 250 files a day, and every test here is a new phone
   app.server.on('connection', (s) => Object.defineProperty(s, 'remoteAddress', { value: `10.0.0.${++phones % 250}` }));
   await app.listen({ port: PORT, host: 'localhost' });
@@ -774,6 +774,21 @@ it('what another app shares is safe on the phone, signed out and offline, and is
   await page.goto(`${URL_}/inbox`);
   for (const name of [/^notice.txt/, /^Water the plants tomorrow/, /^Bring the kite tomorrow/]) await page.getByRole('button', { name }).waitFor();
   expect(complaints.filter((c) => !/ERR_INTERNET_DISCONNECTED/.test(c))).toEqual([]);
+  await context.close();
+});
+
+it('takes what was copied in another app, and shows how to forward from WhatsApp', async () => {
+  const { page, context } = await open();
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: URL_ });
+  await signIn(page);
+  await page.evaluate(() => navigator.clipboard.writeText('[28/12, 9:05 pm] Mum: bring the kite'));
+  await page.goto(`${URL_}/today?paste`); // the way of the shortcut on the icon
+  await expect.poll(() => page.getByRole('dialog').locator('textarea').inputValue()).toBe('[28/12, 9:05 pm] Mum: bring the kite');
+  expect(new URL(page.url()).search).toBe('');
+  await page.goto(`${URL_}/settings`);
+  await page.getByRole('button', { name: /^Forward from WhatsApp/ }).click();
+  expect(await page.getByRole('link', { name: 'Open WhatsApp' }).getAttribute('href')).toMatch(/^https:\/\/wa\.me\/15551234567\?text=Connect%20/);
+  await healthy(page);
   await context.close();
 });
 

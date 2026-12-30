@@ -28,3 +28,6 @@ services:
       - { key: AI_KEY_OPENROUTER, sync: false }
       - { key: AI_KEY_CLOUDFLARE, sync: false }
       - { key: AI_ACCOUNT_CLOUDFLARE, sync: false }
+      - { key: WHATSAPP_NUMBER, sync: false }
+      - { key: WHATSAPP_SECRET, sync: false }
+      - { key: WHATSAPP_WORD, sync: false }

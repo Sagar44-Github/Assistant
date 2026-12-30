@@ -37,6 +37,8 @@ const NAMES: Record<string, string> = { '/today': 'Today', '/today/full': 'Too f
 const WAYS = Object.entries(NAMES).filter(([p]) => !['/today/full', '/start', '/morning', '/evening', '/share', '/search'].includes(p)).map(([href, name]) => ({ href, name }));
 const ROOMS: Record<Step, string> = { sign: 'desk', day: 'sport', order: 'sort', table: 'board', mind: 'write', push: 'call' };
 const known = Me.safeParse(lastUser.read());
+const PASTE = new URLSearchParams(location.search).has('paste'); // "Paste what I copied", held on the icon of the app
+if (PASTE) history.replaceState(null, '', location.pathname);
 const NONE: Letter[] = []; // always the same one: a new list on every drawing would make the table draw again, without an end
 
 export function App() {
@@ -56,7 +58,7 @@ export function App() {
 
   useRain(useStored('sound') === 'on');
 
-  const plan = usePlan(!!me), { send, agree, question } = useChange(say), thing = path.startsWith('/items/') ? path.slice(7) : null, look = (id: string) => go(`/items/${id}`), limit = useRef<HTMLButtonElement>(null), [slip, fillIn] = useState<Slip | null>(null), [dump, throwIn] = useState(false), [visit, show] = useState<Visit | null>(null), street = useRef<HTMLDivElement>(null), house = useRef<(k: number) => void>(null), cord = useRef<(dy: number | null) => void>(null), [life, change] = useState(false), tz = me?.timezone ?? 'UTC';
+  const plan = usePlan(!!me), { send, agree, question } = useChange(say), thing = path.startsWith('/items/') ? path.slice(7) : null, look = (id: string) => go(`/items/${id}`), limit = useRef<HTMLButtonElement>(null), [slip, fillIn] = useState<Slip | null>(null), [dump, throwIn] = useState(() => PASTE), [visit, show] = useState<Visit | null>(null), street = useRef<HTMLDivElement>(null), house = useRef<(k: number) => void>(null), cord = useRef<(dy: number | null) => void>(null), [life, change] = useState(false), tz = me?.timezone ?? 'UTC';
   // The days follow the time of this phone, also on a journey
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone, moved = !!me && user.isFetchedAfterMount && me.timezone !== zone, asked = useRef(false);
   useEffect(() => { if (moved && !asked.current) { asked.current = true; void send({ op: 'settings.update', timezone: zone }).catch(() => {}); } }, [moved, zone, send]);
@@ -143,7 +145,7 @@ export function App() {
       {level !== 'off' && <Picture day={day} visit={visit} eye={eye} onLine={onLine} onStreet={onStreet} onCord={(dy) => cord.current?.(dy)} hole={hole} effects={level} onTap={tap} onImpossible={() => setFlat(true)} />}
       <div key={me ? path : 'door'}><Net page>{page}</Net></div>
       {me && path !== '/start' && <Bar places={PLACES} more={[...MORE.map((p) => (p.href === '/inbox' ? { ...p, count: toSort(letters) } : p)), ...(floors ? [FIRST] : [])]} current={letter || path === '/share' ? '/inbox' : thing || ['/today/full', '/why', '/morning', '/evening'].includes(path) ? '/today' : path === '/month' ? '/week' : folder ? '/folders' : path} onThrow={() => throwIn(true)} />}
-      {me && <Dump open={dump} onSent={(id) => { throwIn(false); sent(id); go('/inbox'); }} onSafe={() => { throwIn(false); void q.invalidateQueries({ queryKey: ['outbox'] }); say('No connection. It is safe on this phone, and I read it as soon as I can.'); }} onHand={byHand} onClose={() => throwIn(false)} />}
+      {me && <Dump open={dump} paste={PASTE} onSent={(id) => { throwIn(false); sent(id); go('/inbox'); }} onSafe={() => { throwIn(false); void q.invalidateQueries({ queryKey: ['outbox'] }); say('No connection. It is safe on this phone, and I read it as soon as I can.'); }} onHand={byHand} onClose={() => throwIn(false)} />}
       {plan.data && <><ThrowIn slip={slip} folder={folder} areas={plan.data.areas} day={plan.data.day} tz={tz} send={send} onClose={() => fillIn(null)} /><Life open={life} plan={plan.data} send={send} onThrow={() => { change(false); fillIn('new'); }} onClose={() => change(false)} /></>}
       <Sheet title="Is that all right?" open={!!question} onClose={() => question?.answer(false)}><p>{question?.ask}</p><div className="actions"><Button look="main" data-first="" onClick={() => question?.answer(true)}>Yes, do it</Button><Button onClick={() => question?.answer(false)}>No, leave it</Button></div></Sheet>
       <Toast message={message} onGone={() => setMessage(null)} />

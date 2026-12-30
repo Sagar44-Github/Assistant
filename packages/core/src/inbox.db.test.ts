@@ -127,3 +127,17 @@ it('a class every second week keeps its weeks, ends with the term, and only clas
   u.clock.add({ hours: 24 * 30 });
   expect((await u.changes.plan(u.id)).items.filter((i) => i.day >= '2027-01-29')).toEqual([]);
 });
+it('in copied messages "tomorrow" counts from the day of the message', async () => {
+  const say = (title: string, quote: string) => thing({ title, kind: 'deadline', day_words: 'tomorrow', quote });
+  const u = await person(good({ things: [say('Form', 'Bring the form tomorrow'), say('Card', 'Bring the card tomorrow')] }));
+  await u.inbox.submit(u.id, { kind: 'text', name: 'x', pages: [{ text: '[27/12, 9:00 pm] Mum: Bring the form tomorrow\n[28/12, 9:00 pm] Mum: Bring the card tomorrow' }] });
+  const [l] = await u.inbox.list(u.id, true);
+  expect(l!.finds.map((f) => ['day' in f.item && f.item.day, f.check])).toEqual([['2026-12-28', ['That day is over.']], ['2026-12-29', []]]);
+  expect(u.asked[0]!.text).not.toContain('9:00 pm');
+});
+it('forwarded messages are read by the timer, and one that comes meanwhile is not lost', async () => {
+  const u = await person(good({ things: [thing({ title: 'Form', kind: 'deadline', day_words: 'tomorrow', quote: 'The form is due tomorrow' })] }));
+  await u.inbox.pass(u.id, 'The form is due tomorrow'); await u.inbox.readWaiting(); await u.inbox.settled(); expect(u.asked.length).toBe(0);
+  await u.inbox.pass(u.id, 'And the card'); u.clock.add({ minutes: 1 }); await u.inbox.readWaiting(); await u.inbox.settled();
+  expect(u.asked[0]!.text).toContain('And the card'); expect((await u.row()).status).toBe('found');
+});

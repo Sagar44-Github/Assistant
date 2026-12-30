@@ -1,6 +1,6 @@
 import { DATE, MOST, type NewLetter } from '@app/domain';
 import { Button, Sheet } from '@app/ui';
-import { type FormEvent, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api.ts';
 import { ACCEPT, letterOf, type Part, partOf, Unreadable, viewsOf } from './files.ts';
 import { outbox } from './outbox.ts';
@@ -9,14 +9,14 @@ import { canRead, learnToRead, MEGABYTES } from './reading/eyes.ts';
 import { sendOriginals } from './share.ts';
 import { keepViews } from './views.ts';
 
-type Props = { onSent(id: string): void; /** It waits on this phone */ onSafe(): void; onHand(): void; onClose(): void };
+type Props = { /** What was copied goes in by itself, the first time this opens */ paste: boolean; onSent(id: string): void; /** It waits on this phone */ onSafe(): void; onHand(): void; onClose(): void };
 /** What was seen at once, before anybody else reads it */
 const daysIn = (p: Part) => { const n = p.pages.reduce((sum, x) => sum + ('text' in x ? [...x.text.matchAll(new RegExp(DATE, 'gi'))].length : 0), 0); return n > 0 && `${n} ${n === 1 ? 'date' : 'dates'} in it`; };
-let draft = '', notNow = false; // a tap beside the sheet must not cost a long text, and nobody wants to be asked twice
+let draft = '', notNow = false, pasted = false; // a tap beside the sheet must not cost a long text, and nobody wants to be asked twice
 
 /** Anything goes in here (CAP-1, CAP-2): a text, a photo, a PDF. What is in it together becomes one letter in the Inbox. */
 export const Dump = ({ open, ...rest }: Props & { open: boolean }) => <Sheet title="Throw something in" open={open} onClose={rest.onClose}><Slot {...rest} /></Sheet>;
-function Slot({ onSent, onSafe, onHand, onClose }: Props) {
+function Slot({ paste: once, onSent, onSafe, onHand, onClose }: Props) {
   const [text, write] = useState(draft), [parts, put] = useState<Part[]>([]), [busy, wait] = useState(''), [wrong, tell] = useState(''), [offer, ask] = useState(false), camera = useRef<HTMLInputElement>(null), files = useRef<HTMLInputElement>(null);
   const type = (s: string) => { draft = s; write(s); };
   const take = async (list: Iterable<File>) => {
@@ -52,6 +52,8 @@ function Slot({ onSent, onSafe, onHand, onClose }: Props) {
     } catch { tell('I may not look at what you copied. Hold your finger on the field and choose Paste.'); }
     if (images.length) await take(images);
   };
+  const first = useRef(paste);
+  useEffect(() => { if (once && !pasted) { pasted = true; void first.current(); } }, [once]);
   const send = async (e: FormEvent) => {
     e.preventDefault();
     let letter: NewLetter; const originals = parts.flatMap((p) => p.file ?? []), views = viewsOf(text, parts);

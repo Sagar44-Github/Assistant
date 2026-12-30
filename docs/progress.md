@@ -1,6 +1,6 @@
 # Progress
 
-**Current phase: 9**
+**Current phase: 10**
 
 Claude: read this at the start of a session and update it after every finished slice. Newest entry on top. Keep entries short. Move anything older than the current phase into one summary line for its phase.
 
@@ -16,7 +16,9 @@ Claude: read this at the start of a session and update it after every finished s
 
 6. **The reading engine** (slices 6.15 to 6.24) is built. It needs: a try on the real phone, 5 to 10 photos of real handwriting in `.cache/samples` (never in git), and valid AI keys. Then Claude measures handwriting with the photo model (`prompts/lines/v1`) and marks the finds inside the text for the AI (a new prompt version).
 
-**Phase 9, real use, has begun** beside the open points above. 9.1 is built. For 9.2 and 9.3 the user copies the notes from Settings, "What was wrong", into the chat. A plan note holds the whole planner input, so `plan(data.input)` makes the same day again: that becomes the fixture. A chat note becomes a sentence in `prompts/chat/cases.json`, with made-up names.
+**Phase 10 has begun** (30 December 2026, wish of the user). 10.0 WhatsApp is built and needs the user's Meta account: `docs/08-free-setup.md`, section 7. **Next slice: 10.1,** then in the order of the numbers.
+
+**Phase 9, real use, goes on** beside it. 9.1 is built. For 9.2 and 9.3 the user copies the notes from Settings, "What was wrong", into the chat. A plan note holds the whole planner input, so `plan(data.input)` makes the same day again: that becomes the fixture. A chat note becomes a sentence in `prompts/chat/cases.json`, with made-up names.
 
 **How things go online:** push `main` to `Sagar44-Github/Assistant`, GitHub runs the checks. Then `assistant-private`, Actions, Deploy. If that fails: Render, Manual Deploy, and if the database changed, first `node --env-file=.env.production packages/db/src/cli.ts migrate` by the user. Claude never reads that file. Changes to backup or deploy are made in `infra/private` and then copied to `assistant-private`.
 
@@ -30,6 +32,13 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 - Name of the app
 
 ## Log
+
+### Slice 10.0, forwarding from WhatsApp (30 December 2026)
+
+- Wish of the user, D49. Two ways: **copy** in WhatsApp, hold the icon of the app, "Paste what I copied" (works at once, no account), and **Forward** to the free test number of a Meta app (`packages/core/src/whatsapp.ts`, 03, section 15.4).
+- In copied messages "tomorrow" counts from the day of each message (`packages/domain/src/copied.ts`).
+- No migration: the sender is a line in `auth_identities`. New settings `WHATSAPP_NUMBER`, `WHATSAPP_SECRET`, `WHATSAPP_WORD`, all three or none.
+- Not proved: a real message from Meta, the shortcut and copied messages on the real phone.
 
 ### Without finish-by times (30 December 2026)
 
@@ -52,7 +61,7 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 
 ### Landing page, built (30 December 2026)
 
-- The user says it is done. It goes online with GitHub Pages: `Assistant`, Actions, "Landing page", Run workflow (`.github/workflows/landing.yml`). Before the first time the user sets Settings, Pages, Source to "GitHub Actions". Address: <https://sagar44-github.github.io/Assistant/>. A push alone changes nothing there.
+- **Online** since 30 December 2026. The user says it is done. It goes online with GitHub Pages: `Assistant`, Actions, "Landing page", Run workflow (`.github/workflows/landing.yml`). Before the first time the user sets Settings, Pages, Source to "GitHub Actions". Address: <https://sagar44-github.github.io/Assistant/>. A push alone changes nothing there.
 - Tried under that sub-folder on this computer: one visit loads 50 files, 15 MB, none missing. The whole folder is 41 MB.
 - `apps/landing` (D46): one evening told by scrolling, in nine parts, with the real 3D places of the app. `node apps/landing/tools/show.mjs`, <http://localhost:4700/?film=on>. Without `?film=on` this computer shows the still version, because Windows asks for less movement (D37).
 - What happens when is in `src/story.ts` (camera, lights, letter, week). `src/main.ts` turns the scroll bar into story time. Every picture depends only on that time, so scrolling back plays it backwards.

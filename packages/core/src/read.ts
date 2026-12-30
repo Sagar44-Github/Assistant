@@ -1,6 +1,6 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { type Db, llmCalls } from '@app/db';
-import { addDays, type Candidate, endOf, longDay, minuteOf, NewItem, orderOf, type Question, said, SCENES, type Scene, startOf, timeOf, weekdaysOf, whenOf, worthReading } from '@app/domain';
+import { addDays, type Candidate, copied, endOf, longDay, minuteOf, NewItem, orderOf, type Order, type Question, said, SCENES, type Scene, startOf, timeOf, weekdaysOf, whenOf, worthReading, wroteOn } from '@app/domain';
 import { type Answer, type Book, type Llm, outside, promptOf } from '@app/llm';
 import { z } from 'zod';
 import { findsIn, type Thing } from './finds.ts';
@@ -15,15 +15,15 @@ export const Found = z.strictObject({
   })),
 });
 export type Found = z.infer<typeof Found>;
-export type Around = { text: string; today: string; areas: string[]; /** What the user wrote down about it before */ notes?: string; /** Dates and numbers in the text that could be read wrong */ doubts?: string[] };
+export type Around = { text: string; today: string; areas: string[]; /** What the user wrote down about it before */ notes?: string; /** Dates and numbers in the text that could be read wrong */ doubts?: string[]; /** For copied messages: the day these words were written, and how dates are written there */ wrote?: (quote: string) => string | undefined; order?: Order };
 
 const PRIVATE = /\b(?:doctor|dr|dentist|hospital|clinic|surgery|therap\w*|psych\w*|counsell?\w*|medic\w*|blood test|x-?ray|scan|vaccin\w*|physio\w*|gyn\w*|pharmacy|court|lawyer)\b/i;
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const MOST = 60, GUESS = 60;
 
 /** Makes things the app knows out of the answer. What is not certain says so. Nothing is saved here. */
-export function candidatesOf({ things }: { things: Thing[] }, { text, today, areas, doubts = [] }: Around, most = MOST): Candidate[] {
-  const all = plain(text), there = (s: string | null) => !!s && all.includes(plain(s)), order = orderOf(text), seen = new Set<string>();
+export function candidatesOf({ things }: { things: Thing[] }, { text, today, areas, doubts = [], wrote, order: usual }: Around, most = MOST): Candidate[] {
+  const all = plain(text), there = (s: string | null) => !!s && all.includes(plain(s)), order = orderOf(text) ?? usual ?? null, seen = new Set<string>();
   return things.slice(0, most).flatMap((t): Candidate[] => {
     const check = new Set<string>(), title = t.title.replace(/\s+/g, ' ').trim().slice(0, 200).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
     if (!title) return [];
@@ -32,7 +32,9 @@ export function candidatesOf({ things }: { things: Thing[] }, { text, today, are
     if (dim.length) check.add(`I am not sure that I read ${dim.slice(0, 3).map((w) => `“${w}”`).join(' and ')} right.`);
 
     // The day: the words count, and the guess of the AI only when the words say nothing
-    let day = there(t.day_words) ? whenOf(t.day_words!, today, order) : null;
+    const told = wrote?.(t.quote) ?? today; // "tomorrow" in an old message is not tomorrow
+    let day = there(t.day_words) ? whenOf(t.day_words!, told, order) : null;
+    if (day && told < today && day.day < today) day = { ...day, check: day.check ?? 'That day is over.' };
     const guess = t.day_guess && z.iso.date().safeParse(t.day_guess).success && t.day_guess >= addDays(today, -365) && t.day_guess <= addDays(today, 730) ? t.day_guess : null;
     const guessed = !day && !!guess && t.kind !== 'weekly';
     if (guessed) day = { day: guess, ...(guess < today && { check: 'That day is over.' }) };
@@ -90,7 +92,8 @@ export function candidatesOf({ things }: { things: Thing[] }, { text, today, are
 
 /** Reads a text. What is clear, code understands alone. The AI only gets the rest, and nothing at all when there is no rest.
  *  All or nothing: when one piece cannot be read, the whole text is read again later. */
-export async function read(llm: Llm, book: Book, around: Around): Promise<Answer<Candidate[]>> {
+export async function read(llm: Llm, book: Book, all: Around): Promise<Answer<Candidate[]>> {
+  const chat = copied(all.text, all.today), around: Around = chat ? { ...all, text: chat.text, order: chat.order, wrote: (quote) => wroteOn(chat, quote) } : all;
   const prompt = promptOf('read'), { things, rest } = findsIn(around.text, around.today), own = things.length, head = `Today is ${longDay(around.today)} ${around.today.slice(0, 4)}.\nAreas: ${around.areas.join(', ') || 'none'}\n${around.notes ?? ''}\n`;
   for (const piece of worthReading(rest).asks) {
     const r = await llm.complete({ prompt, text: head + outside(piece), schema: Found, book });

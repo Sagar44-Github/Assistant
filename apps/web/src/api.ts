@@ -27,6 +27,10 @@ export const api = {
   /** Only what it would do. Nothing changes. */
   dry: async (ops: Op[]) => Proposal.parse(await call('POST', '/changesets', { ops, dry: true }, { 'idempotency-key': crypto.randomUUID() })),
   undo: async (id: string) => Changed.parse(await call('POST', '/undo', { id })),
+  /** Forwarding from WhatsApp: is it connected, the link that connects it, and the way out. */
+  whatsapp: async () => z.object({ on: z.boolean(), connected: z.boolean() }).parse(await call('GET', '/whatsapp')),
+  whatsappLink: async () => z.object({ url: z.url(), words: z.string() }).parse(await call('POST', '/whatsapp')),
+  whatsappLeave: async () => { await call('DELETE', '/whatsapp'); },
   /** "This was wrong": note it, see the notes, throw them away. */
   wrong: async (w: NewWrong) => { await call('POST', '/wrong', w); },
   wrongs: async () => z.array(Wrong).parse(await call('GET', '/wrong')),

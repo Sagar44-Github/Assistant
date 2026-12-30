@@ -86,7 +86,7 @@ Each item has a priority from its category and context. The app proposes a ranki
 | CAP-2 | The user can upload PDFs and images (timetables, notices, screenshots). | V1 |
 | CAP-3 | The user can share or forward content from other Android apps into the app. | V1 |
 | CAP-4 | After extraction, the app shows what it found for confirmation ("I found 5 exams, from the 21st to the 28th. Confirm?"). | V1 |
-| CAP-5 | Direct WhatsApp integration through its API, only if needed. | LATER |
+| CAP-5 | Forward a message in WhatsApp to the number of the app, and it lies in the Inbox (D49). Only words, only receiving. | V1.5 |
 
 ### 7.2 Understanding
 

@@ -455,7 +455,7 @@ Every write sends an `Idempotency-Key`, so retries are safe.
 
 | Area | Behavior |
 | --- | --- |
-| Manifest | Name, short name, maskable icons (192 and 512), theme and background colors, standalone display, start URL `/today`, shortcuts (New dump, Today, Chat) |
+| Manifest | Name, short name, maskable icons (192 and 512), theme and background colors, standalone display, start URL `/today`, shortcuts (Paste what I copied, Today, Chat) |
 | Share target | Registered for text, URLs, PDFs and images, posting to the API's share receiver |
 | Install prompt | Not on the first visit. After the first successful dump or the second visit, a friendly card offers install and uses the browser's install prompt where available. |
 | Push permission | Asked only after a tap on a pre-prompt that explains the value (reminders when something is due). If denied, settings show how to re-enable it, and the app falls back to in-app alerts. |

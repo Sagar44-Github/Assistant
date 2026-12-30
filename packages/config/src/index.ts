@@ -23,6 +23,9 @@ const about = {
   AI_KEY_OPENROUTER: 'The key from OpenRouter: GLM 5.3, the first one for texts and the chat',
   AI_KEY_CLOUDFLARE: 'The key from Cloudflare Workers AI, the reserve',
   AI_ACCOUNT_CLOUDFLARE: 'The account number that belongs to the Cloudflare key: 32 letters and digits',
+  WHATSAPP_NUMBER: 'The number the user forwards to, with the country, for example 15551234567. All three together or none.',
+  WHATSAPP_SECRET: 'The app secret of the Meta app: 32 letters and digits',
+  WHATSAPP_WORD: 'Any text you choose. The same one stands at Meta as the verify token.',
 } as const;
 
 const schema = z.object({
@@ -47,6 +50,9 @@ const schema = z.object({
   AI_KEY_OPENROUTER: z.string().min(20).optional(),
   AI_KEY_CLOUDFLARE: z.string().min(20).optional(),
   AI_ACCOUNT_CLOUDFLARE: z.string().regex(/^[0-9a-f]{32}$/, 'must be 32 letters and digits').optional(),
+  WHATSAPP_NUMBER: z.string().transform((v) => v.replace(/[\s()+-]/g, '')).pipe(z.string().regex(/^\d{8,15}$/, 'must be a telephone number with the country')).optional(),
+  WHATSAPP_SECRET: z.string().regex(/^[0-9a-f]{32}$/, 'must be 32 letters and digits').optional(),
+  WHATSAPP_WORD: z.string().min(12, 'needs at least 12 characters').optional(),
 }).refine((c) => c.PUBLIC_URL.startsWith('http:') || (!!c.FILES_URL && !!c.FILES_KEY), { path: ['FILES_KEY'], message: 'FILES_URL and FILES_KEY are both needed outside of this computer, and one of them is empty. Files would be lost without them.' });
 
 export type Config = z.output<typeof schema>;

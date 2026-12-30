@@ -2,7 +2,7 @@ import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import { type Config, isLocal } from '@app/config';
-import { type Changes, type Chat, createAccount, type Google, type Identity, type Inbox, NewPaper, type Notifications, type PaperBox, search, createWrong } from '@app/core';
+import { type Changes, type Chat, createAccount, type Google, type Identity, type Inbox, NewPaper, type Notifications, type PaperBox, search, createWrong, type Whatsapp } from '@app/core';
 import type { Db } from '@app/db';
 import { AppError, type Health, Hunt, type Me, NewChange, NewDevice, MOST, NewLetter, NewLine, NewTestReminder, NewWrong } from '@app/domain';
 import cookies from '@fastify/cookie';
@@ -15,13 +15,13 @@ import { auth, me } from './auth.ts';
 import { problems, read, sendProblem } from './problem.ts';
 
 export type Deps = {
-  config: Config; db: Db; identity: Identity; google: Google; changes: Changes; notifications: Notifications; inbox: Inbox; chat: Chat; papers: PaperBox;
+  config: Config; db: Db; identity: Identity; google: Google; changes: Changes; notifications: Notifications; inbox: Inbox; chat: Chat; papers: PaperBox; whatsapp: Whatsapp;
   /** Starts the work that is due and comes back at once. */
   tick: () => void;
   startedAt: Date; webRoot: string; logger: NonNullable<FastifyServerOptions['logger']>;
 };
 
-export async function buildApp({ config, db, identity, google, changes, notifications, inbox, chat, papers, tick, startedAt, webRoot, logger }: Deps) {
+export async function buildApp({ config, db, identity, google, changes, notifications, inbox, chat, papers, whatsapp, tick, startedAt, webRoot, logger }: Deps) {
   const secure = !isLocal(config);
   // One proxy (Render) stands in front. Its word about the caller counts, what the caller claims does not.
   const app = fastify({ logger, logController: new LogController({ disableRequestLogging: true }), trustProxy: secure ? (_address, hop) => hop === 0 : false, bodyLimit: 64 * 1024, genReqId: () => randomUUID(), forceCloseConnections: 'idle' });
@@ -73,6 +73,22 @@ export async function buildApp({ config, db, identity, google, changes, notifica
     return reply.code(202).send({ ok: true });
   });
 
+  // ---------- forwarded in WhatsApp. Meta signs what it passes on, so the bytes are needed as they came ----------
+  await app.register(async (w) => {
+    const often = { bodyLimit: 3_200_000, config: { rateLimit: { max: 120, timeWindow: '1 minute' } } };
+    w.addContentTypeParser('application/json', { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
+    w.get('/internal/whatsapp', often, async (req, reply) => {
+      const q = z.object({ 'hub.mode': z.literal('subscribe'), 'hub.verify_token': z.string(), 'hub.challenge': z.string().regex(/^[\w.-]{1,200}$/) }).safeParse(req.query);
+      if (!q.success || !whatsapp.knows(q.data['hub.verify_token'])) throw new AppError('REQUEST_REFUSED');
+      return reply.type('text/plain').send(q.data['hub.challenge']);
+    });
+    w.post('/internal/whatsapp', often, async (req, reply) => {
+      if (!Buffer.isBuffer(req.body) || !whatsapp.signed(req.body, req.headers['x-hub-signature-256'])) throw new AppError('REQUEST_REFUSED');
+      req.log.info({ job: 'whatsapp', ...(await whatsapp.take(req.body)) });
+      return reply.code(200).send({ ok: true });
+    });
+  });
+
   // ---------- the app ----------
   const account = createAccount({ db, papers, now: () => new Date() }), wrong = createWrong({ db, changes, now: () => new Date() });
   const signedIn = auth(app, { identity, google, dataKey: config.DATA_KEY, secure });
@@ -106,6 +122,10 @@ export async function buildApp({ config, db, identity, google, changes, notifica
     v1.get('/inbox/kept', (req) => inbox.kept(me(req).userId));
     v1.get('/inbox/:id', (req) => inbox.text(me(req).userId, read(id, req.params).id));
     v1.post('/inbox/:id/read', few, async (req, reply) => { await inbox.again(me(req).userId, read(id, req.params).id); return reply.code(204).send(); });
+    // ---------- forwarding from WhatsApp: is it connected, how to connect it, and the way out ----------
+    v1.get('/whatsapp', (req) => whatsapp.state(me(req).userId));
+    v1.post('/whatsapp', few, async (req) => { const link = whatsapp.link(me(req).userId); if (!link) throw new AppError('NOT_FOUND'); return link; });
+    v1.delete('/whatsapp', few, async (req, reply) => { await whatsapp.leave(me(req).userId); return reply.code(204).send(); });
     // ---------- papers and folders. A file comes in as it is, what it is stands in a header, so no name is ever in an address ----------
     v1.addContentTypeParser('application/octet-stream', (_req, body, done) => done(null, body));
     v1.get('/papers', (req) => papers.list(me(req).userId));
