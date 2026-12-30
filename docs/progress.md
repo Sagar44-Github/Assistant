@@ -16,7 +16,7 @@ Claude: read this at the start of a session and update it after every finished s
 
 6. **The reading engine** (slices 6.15 to 6.24) is built. It needs: a try on the real phone, 5 to 10 photos of real handwriting in `.cache/samples` (never in git), and valid AI keys. Then Claude measures handwriting with the photo model (`prompts/lines/v1`) and marks the finds inside the text for the AI (a new prompt version).
 
-**Phase 10 has begun** (30 December 2026, wish of the user). 10.0 WhatsApp is built and needs the user's Meta account: `docs/08-free-setup.md`, section 7. 10.1 is built. 10.2 to 10.21 are all built, on this computer only (15 commits not pushed). **Next step:** a production build, the browser tests once, then push (ask first).
+**Phase 10 has begun** (30 December 2026, wish of the user). 10.0 WhatsApp is built and needs the user's Meta account: `docs/08-free-setup.md`, section 7. 10.1 is built. 10.2 to 10.21 are all built. On 31 December 2026 everything was tested once (lint, types, 256 unit, 197 database and 22 browser tests on the production build, all green) and pushed. **Next step:** the user presses Deploy when the checks on GitHub are green, then tries the new things on the phone. The phase is not closed before that.
 
 **Phase 9, real use, goes on** beside it. 9.1 is built. For 9.2 and 9.3 the user copies the notes from Settings, "What was wrong", into the chat. A plan note holds the whole planner input, so `plan(data.input)` makes the same day again: that becomes the fixture. A chat note becomes a sentence in `prompts/chat/cases.json`, with made-up names.
 
@@ -37,7 +37,7 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 
 - After two whole days or more without the app: "Welcome back" on Today, once, and the page `/missed` with the street of the last seven days. How it is noticed: 03, section 15.6 (`users.away`, migration 0027). In the chat: "what did I miss?".
 - An exam whose day has passed is called over, not late. Only the newest absence is kept.
-- Looked at on this computer at phone size, with made-up days. Not proved: a real absence on the phone, the browser tests since 10.7.
+- Looked at on this computer at phone size, with made-up days. Not proved: a real absence on the phone.
 - Seen on the way, not changed: on "Your week" the name and the day of finished things may run together (`className="line"` in `review.tsx`). The new page uses `Row` instead.
 
 ### Slices 10.15 to 10.19 (31 December 2026)
@@ -47,7 +47,7 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 - **10.18** `remember` in `packages/domain/src/review.ts`: a folder with everything done, or one thing of three hours or more, is a plant (page `/finished`, and in front of the house on Today).
 - **10.19** Weather: 03, section 15.5, D53. Needs the city in Settings, "Weather outside". Without it everything looks as before.
 - Fixed on the way: between midnight and 4 AM the building had morning light already. When you change the light of the building, write into `goal`, never make a new one, the weather is in there too.
-- Looked at on this computer at phone size, with made-up plants and weather. Not proved: the real phone (speed with 2,400 snowflakes), a real rainy evening, the browser tests since 10.7.
+- Looked at on this computer at phone size, with made-up plants and weather. Not proved: the real phone (speed with 2,400 snowflakes), a real rainy evening.
 
 ### Slice 10.14, first this, then that (31 December 2026)
 
@@ -61,7 +61,7 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 
 ### Slices 10.2 to 10.13, built (31 December 2026)
 
-- What each one is: the phase file and its commit. Not looked at yet: the new pages at phone size, speaking in a real browser, a real calendar address, the browser tests since 10.7.
+- What each one is: the phase file and its commit. Not looked at yet: the new pages at phone size, speaking in a real browser, a real calendar address.
 
 ### Slice 10.1, the app learns your pace (31 December 2026)
 
