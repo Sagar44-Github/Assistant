@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\n  \"acts\": [],\n  \"add\": [],\n  \"say\": \"Got it.\"\n}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1673,
+  "completion_tokens": 98
+ }
+}

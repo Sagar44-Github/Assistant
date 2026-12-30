@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\n  \"acts\": [],\n  \"add\": [],\n  \"say\": \"Hi there! Let me know if you need anything.\"\n}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1668,
+  "completion_tokens": 53
+ }
+}

@@ -10,7 +10,7 @@ Claude: read this at the start of a session and update it after every finished s
 
 1. **Backups:** done, the first copy is made and it runs every night (slice 1.13). Still to do once: run Deploy, and open a copy of the online data on this computer (`docs/09-when-something-breaks.md`).
 2. **The phone:** battery saver, speed, heat, sunlight, another Google account is refused, TalkBack (1.12, 1.14, 8.6 to 8.8).
-3. **AI (D44):** GLM 5.3, Groq and Cloudflare are built in, in a fixed order. The user makes the keys for OpenRouter and Cloudflare, puts them into Render, and types them and the new Groq key into `.env.local` (the Groq key there is not valid any more). Then Claude runs `ai-eval --with=glm`, `chat-eval --with=glm` and `look-eval`. If GLM is worse than `gpt-oss-120b`, it moves down in `freeModels`.
+3. **AI (D44):** all three keys work on this computer (30 December 2026), the user still puts them into Render. **Open:** GLM was overloaded in 8 of 8 tries, so run `ai-eval --with=glm` when it answers. `chat/v2` on the big Groq model: 71 of 77 right, nothing unsafe, then the free day was over. The six misses: "move X to friday" changes the due day instead of the plan (3 times), "until friday" starts on Friday, an hour longer became 30 minutes, one question got an extra answer. `chat/v1` had 71 of the first 71, so compare both versions on these sentences first, then run the rest and `--keep`.
 4. **Real texts:** a timetable, an exam notice, about 30 messages (6.3). Real days and weeks (exit gates of Phases 3 to 8).
 5. **The name,** then the icon (8.5, 0.10).
 
@@ -45,13 +45,13 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 - Timetables, calendars, Excel and tables with dates need no AI at all (`packages/core/src/finds.ts`). Long texts: only the promising parts are asked, three at most (`packages/domain/src/long.ts`).
 - Every word keeps its page, box, reader and how sure it is. The Inbox shows the piece of the page beside each found thing. Pages stay on the phone (`apps/web/src/views.ts`).
 - The phone has a real graphics chip and enough room, so a bigger model for handwriting may be tried if it reads better.
-- Not proved: the real phone, real handwriting, real scans, every AI step (the key in `.env.local` is not valid). The measuring set is made up, also its handwriting.
+- Not proved: the real phone, real handwriting, real scans, reading a whole letter from phone to AI. The photo model alone read all made-up pictures and lines right. The measuring set is made up, also its handwriting.
 
 ### Several free AIs, best one first (30 December 2026)
 
 - The list is `freeModels` in `packages/llm/src/index.ts`, settings are only keys (`AI_KEY`, `AI_KEY_OPENROUTER`, `AI_KEY_CLOUDFLARE`, `AI_ACCOUNT_CLOUDFLARE`). The next one steps in at once, and the one that failed is left alone for five minutes.
 - Gemini stays out (D23). All offers that were looked at: `docs/08-free-setup.md`, section 4.
-- New: `tools/look-eval.ts` makes three bad pictures and counts what the photo model reads. Not run yet, nothing was asked of a real AI in this slice.
+- New: `tools/look-eval.ts` makes three bad pictures and counts what the photo model reads. Run since then, see `docs/08-free-setup.md`, section 4.
 - Open from before: the chat examples with `chat/v2` on the big model, then once with `--keep`.
 
 ### Online (30 December 2026)

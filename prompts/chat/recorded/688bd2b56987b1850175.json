@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\n  \"acts\": [\n    {\n      \"do\": \"done\",\n      \"thing\": 1,\n      \"or\": null,\n      \"day\": null,\n      \"until\": null,\n      \"from\": null,\n      \"to\": null,\n      \"amount\": null,\n      \"name\": null,\n      \"maybe\": false\n    },\n    {\n      \"do\": \"progress\",\n      \"thing\": 2,\n      \"or\": null,\n      \"day\": null,\n      \"until\": null,\n      \"from\": null,\n      \"to\": null,\n      \"amount\": \"half\",\n      \"name\": null,\n      \"maybe\": false\n    }\n  ],\n  \"add\": [],\n  \"say\": null\n}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1675,
+  "completion_tokens": 223
+ }
+}

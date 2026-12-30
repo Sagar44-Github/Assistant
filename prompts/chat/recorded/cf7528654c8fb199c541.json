@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\n  \"acts\": [],\n  \"add\": [\n    {\n      \"title\": \"job interview\",\n      \"kind\": \"appointment\",\n      \"day_words\": \"Monday\",\n      \"day_guess\": null,\n      \"from_words\": \"9:30\",\n      \"to_words\": \"10:15\",\n      \"minutes\": null,\n      \"minutes_said\": false,\n      \"scene\": \"quiet\",\n      \"area\": null,\n      \"parts\": [],\n      \"quote\": \"job interview monday 9:30 to 10:15\",\n      \"unclear\": \"no\"\n    }\n  ],\n  \"say\": null\n}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1679,
+  "completion_tokens": 236
+ }
+}
