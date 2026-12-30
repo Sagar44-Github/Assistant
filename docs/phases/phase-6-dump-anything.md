@@ -36,7 +36,7 @@
 - [x] 6.21 Calendar, Excel, CSV, Word, PowerPoint, mails, web pages, HEIC. Own small readers in `packages/reader/src` (`papers`, `office`, `calendar`, `mail`), only `fflate` for the zip. No macro, link or outside part is touched, 80 MB unpacked is the most. Hidden sheets, rows, slides and words are left out and said. HEIC loads `heic-to` (1 MB sent) with the first such photo. Old `.doc`, `.xls`, `.ppt` get advice
 - [x] 6.22 Dates, times, rooms, codes and weights found by code, the AI only says what they mean. `packages/core/src/finds.ts`: timetables, calendars and tables with dates need no AI. All or nothing for each table, what is not certain goes to the AI as it is. Lines with a date that nothing was made of are shown. **Open:** marking the finds inside the text for the AI needs a new prompt version, and that has to be measured with a valid key
 - [x] 6.23 Long documents: cut at headings, only promising parts to the AI, and say what was not looked at. `packages/domain/src/long.ts`, at most three questions for one letter. 200 pages and 30 scanned pages are the most
-- [ ] 6.24 The cut-out beside each found thing, doubtful letters marked, progress while reading
+- [x] 6.24 The cut-out beside each found thing, doubtful letters marked, progress while reading. The pages stay on the phone (`apps/web/src/views.ts`) and go when the letter is sorted. The place comes from the origin of every word (`spotsOf` in `packages/domain/src/inbox.ts`). A tap on a doubtful word opens the form. **Open:** a look at it on the real phone
 
 ## Exit gate
 

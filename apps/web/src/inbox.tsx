@@ -1,8 +1,8 @@
-import { addDays, belongs, clock, comesOn, dayWords, daysBetween, ends, everyWeek, type Find, isReading, type KeptLetter, kindOf, type Letter, LETTERS, longDay, minuteOf, mins, NewItem, overlooked, type Op, type Plan, rhythm, unsure } from '@app/domain';
+import { addDays, belongs, clock, comesOn, dayWords, daysBetween, ends, everyWeek, type Find, isLong, isReading, type KeptLetter, kindOf, type Letter, LETTERS, longDay, minuteOf, mins, NewItem, overlooked, type Op, placeOf, type Plan, rhythm, type Spot, unsure } from '@app/domain';
 import { Button, Page, Sheet } from '@app/ui';
 import type { Visit } from '@app/ui/stage';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type CSSProperties, type RefObject, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, Fragment, type RefObject, useEffect, useRef, useState } from 'react';
 import { api } from './api.ts';
 import type { Send } from './changes.ts';
 import { weekday } from './days.tsx';
@@ -12,6 +12,7 @@ import { outbox, type Waiting } from './outbox.ts';
 import { type Common, Offline, said } from './pages.tsx';
 import { sound } from './sound.ts';
 import { cap, Paper } from './today.tsx';
+import { cutFor, dropViews } from './views.ts';
 
 /** What the user corrected in a timetable, before all of it is kept. It stays on this phone, also when the page is loaded again. */
 let mine: Record<string, NewItem> | undefined;
@@ -29,6 +30,8 @@ export function useInbox(signedIn: boolean, onRead: (l: Letter) => void) {
   const waited = useRef(new Set<string>()), tell = useRef(onRead);
   useEffect(() => { tell.current = onRead; });
   useEffect(() => { for (const l of inbox.data ?? []) if (isReading(l)) waited.current.add(l.id); else if (waited.current.delete(l.id)) tell.current(l); }, [inbox.data]);
+  const still = inbox.data?.map((l) => l.id).join(' ');
+  useEffect(() => { if (still !== undefined) void dropViews(still.split(' ')); }, [still]); // the pages of letters that are sorted go away
   return { letters: inbox.data, /** This one was just thrown in */ sent: (id: string) => { waited.current.add(id); void q.invalidateQueries({ queryKey: KEY }); } };
 }
 /** How many letters need the user */
@@ -55,8 +58,8 @@ export function says(i: NewItem, today: string): string {
 export function marksOf(text: string, finds: Find[]) {
   let last = 0;
   return finds.flatMap((f, n) => {
-    const words = f.quote.split(/\s+/).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), m = words.length ? new RegExp(words.join('\\s+'), 'i').exec(text) : null;
-    return m ? [{ at: m.index, to: m.index + m[0].length, n }] : [];
+    const m = placeOf(text, f.quote);
+    return m ? [{ ...m, n }] : [];
   }).sort((a, b) => a.at - b.at).filter((m) => { const free = m.at >= last; if (free) last = m.to; return free; });
 }
 
@@ -133,6 +136,18 @@ const Others = ({ list, classes, on, today, onPick }: { list: Open[]; classes?: 
   </ul>
 );
 
+/** The words it was found in, and the piece of the page where they stand (6.24). Letters that are hard to read are marked. */
+function Evidence({ letter, find: f, spot, onFix }: { letter: string; find: Open; spot: Spot | undefined; onFix(): void }) {
+  const cut = useQuery({ queryKey: ['cut', letter, spot], queryFn: () => cutFor(letter, spot!), enabled: !!spot, staleTime: Infinity, gcTime: 120_000, retry: false, networkMode: 'always' }).data, odd = new Set(spot?.odd), words = [...f.quote.matchAll(/\S+/g)];
+  if (!f.quote || (!cut && !odd.size && !unsure(f))) return null;
+  return (
+    <>
+      {cut && <figure className="cut" key={cut.length}><img src={cut} alt={`This stands on page ${spot!.page + 1}: ${f.quote}`} /></figure>}
+      {(!cut || odd.size > 0) && <blockquote><span className="unseen">It says: </span>{words.map((m) => (m[0] === '|' ? '  ' : <Fragment key={m.index}>{[...m[0]].some((_, i) => odd.has(m.index + i)) ? <button type="button" className="dim" title="Hard to read" aria-label={`${m[0]}, hard to read. Correct it`} onClick={onFix}>{m[0]}</button> : m[0]} </Fragment>))}</blockquote>}
+    </>
+  );
+}
+
 /** One letter: what was found in it, one after the other. Each one is changed, kept or thrown away (CAP-4). */
 export function OneLetter({ letter: l, letters, plan, send, say, onHole, onVisit, onHand, pickRef }: Props & { letter: Letter; onHand(): void; pickRef: RefObject<((n: number) => void) | null> }) {
   const q = useQueryClient(), left = open(l), [n, pick] = useState(0), [edit, change] = useState<NewItem | null>(null), [busy, wait] = useState(false), f = left.find((x) => x.n === n) ?? left[0], ask = f?.ask, first = left.find(unsure);
@@ -140,7 +155,7 @@ export function OneLetter({ letter: l, letters, plan, send, say, onHole, onVisit
   /** The classes with the days for all of them. Who comes in the other week stays in the other week. */
   const whole = () => classes.map(({ item: { until: own, ...item } }) => ({ ...item, day: addDays(item.day, daysBetween(first0, from)), ...((end ?? own) && { until: end ?? own! }) }));
   const home = usePapers().data?.papers.find((p) => p.letter === l.id && p.folder)?.folder ?? undefined;
-  const text = useQuery({ queryKey: ['letter', l.id, l.status], queryFn: () => api.letter(l.id), staleTime: Infinity }).data?.text ?? '';
+  const read = useQuery({ queryKey: ['letter', l.id, l.status], queryFn: () => api.letter(l.id), staleTime: Infinity }).data, text = read?.text ?? '', spot = read?.spots.find((s) => s.n === f?.n);
   useEffect(() => { pickRef.current = pick; return () => { pickRef.current = null; }; }, [pickRef]);
   useTable(letters, plan.day, { id: l.id, n: f?.n ?? -1, text }, onVisit);
 
@@ -162,7 +177,8 @@ export function OneLetter({ letter: l, letters, plan, send, say, onHole, onVisit
     <>
       <Page look="scene" onHole={onHole} head={<><Button className="up" onClick={() => go('/inbox')}>Back to the table</Button><h1 className="tight">{l.name}</h1><Offline /></>}>
         <div className="paper" role="group" aria-label="The letter" tabIndex={0}>{marks.length ? marks.map((m, k) => <span key={m.n}>{text.slice(marks[k - 1]?.to ?? 0, m.at)}<mark className={m.n === f?.n ? 'on' : undefined}>{text.slice(m.at, m.to)}</mark>{k === marks.length - 1 && text.slice(m.to)}</span>) : text}</div>
-        {missing.length > 0 && <section aria-label="Not taken"><p><span className="lamp">I made nothing of {missing.length === 1 ? 'this line' : 'these lines'}.</span> Is something missing?</p>{missing.slice(0, 5).map((m, k) => <blockquote key={k}>{m.slice(0, 200)}</blockquote>)}{f && <div className="actions"><Button onClick={onHand}>Fill it in by hand</Button></div>}</section>}
+        {l.status === 'found' && isLong(text) && <p className="small">This is long. I only looked closely at the parts with a day, a time or something to hand in.</p>}
+        {missing.length > 0 && <section aria-label="Not taken"><p><span className="lamp">I made nothing of {missing.length === 1 ? 'this line' : 'these lines'}.</span> Is something missing?</p>{missing.slice(0, 5).map((m, k) => <blockquote key={k}>{m.slice(0, 200)}</blockquote>)}{missing.length > 5 && <p className="small">And {missing.length - 5} more.</p>}{f && <div className="actions"><Button onClick={onHand}>Fill it in by hand</Button></div>}</section>}
         {!f ? <>
           <h2>{h.words}.</h2>
           <p className="small">{l.status === 'failed' ? 'Try a clearer photo, or paste the text.' : l.status === 'found' ? 'If something is in it, fill it in by hand.' : 'You can go on. I tell you when I am done.'}</p>
@@ -174,6 +190,7 @@ export function OneLetter({ letter: l, letters, plan, send, say, onHole, onVisit
             <h3>{f.item.title}</h3>
             <p>{says(f.item, plan.day)}</p>
             {f.check.length > 0 && <p className="small"><span className="lamp">Please check.</span> {f.check.join(' ')}</p>}
+            <Evidence letter={l.id} find={f} spot={spot} onFix={() => change(f.item)} />
           </section>
           <div className="actions"><Button onClick={() => change(f.item)}>Change this one</Button><Button disabled={busy} onClick={() => put([], [f.n])}>Throw this one away</Button></div>
           <label className="field"><span>It starts on</span><input type="date" value={from} min={plan.day} max={addDays(plan.day, 365)} onChange={(e) => begin(e.target.value)} /></label>
@@ -186,7 +203,7 @@ export function OneLetter({ letter: l, letters, plan, send, say, onHole, onVisit
             <p>{ask ? ask.words : says(f.item, plan.day)}</p>
             {f.item.notes && <p className="small lines">{f.item.notes}</p>}
             {f.check.length > 0 && <p className="small"><span className="lamp">Please check.</span> {f.check.join(' ')}</p>}
-            {unsure(f) && f.quote && <blockquote><span className="unseen">It says: </span>{f.quote}</blockquote>}
+            <Evidence letter={l.id} find={f} spot={spot} onFix={() => change(f.item)} />
           </section>
           {ask && <div className="actions" role="group" aria-label={ask.words}>{ask.answers.map((a) => <Button key={a.label} look="main" disabled={busy} onClick={() => (a.open ? change(a.item) : put([f.n], [], [a.item]))}>{a.label}</Button>)}</div>}
           <div className="actions">{!ask && <Button look="main" disabled={busy} onClick={() => put([f.n], [], [f.item])}>{f.item.type === 'later' ? 'Keep it without a date' : 'Yes, keep it'}</Button>}<Button onClick={() => change(f.item)}>Change it</Button><Button disabled={busy} onClick={() => put([], [f.n])}>Throw it away</Button></div>

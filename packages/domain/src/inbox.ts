@@ -32,3 +32,26 @@ export type Letter = z.infer<typeof Letter>;
 export const isReading = (l: Letter) => l.status === 'waiting' && !l.why;
 export const KeptLetter = z.object({ id: z.uuid(), name: z.string(), createdAt: z.iso.datetime() });
 export type KeptLetter = z.infer<typeof KeptLetter>;
+
+/** Where a found thing stands (6.24): `of` is the page of the letter, `page` the page in its file, `box` the part of it in ‰, `odd` the doubtful letters of its quote. */
+export const Spot = z.object({ n: z.int(), of: z.int(), page: z.int(), box: z.tuple([z.number(), z.number(), z.number(), z.number()]), odd: z.array(z.int()) });
+export type Spot = z.infer<typeof Spot>;
+/** Where these words stand in a text. Line ends and spaces may differ. */
+export function placeOf(text: string, quote: string): { at: number; to: number } | null {
+  const words = quote.split(/\s+/).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), m = words.length ? new RegExp(words.join('\\s+'), 'i').exec(text) : null;
+  return m && { at: m.index, to: m.index + m[0].length };
+}
+/** The words of a letter, one page after the other */
+export const wordsOf = (pages: LetterPage[]) => pages.flatMap((p) => ('text' in p && p.text ? [p.text] : [])).join('\n\n').trim();
+/** The places of everything that was found. Nothing for texts, they have no place on a page. */
+export function spotsOf(pages: LetterPage[], finds: Pick<Find, 'quote'>[]): Spot[] {
+  const text = wordsOf(pages), raw = pages.flatMap((p, of) => ('text' in p && p.text ? [{ of, text: p.text, from: p.from ?? [] }] : [])), skip = raw.map((p) => p.text).join('\n\n').search(/\S/); let at = -skip;
+  const parts = raw.map((p) => { const here = at; at += p.text.length + 2; return { ...p, at: here }; });
+  return finds.flatMap((f, n): Spot[] => {
+    const place = placeOf(text, f.quote), part = place && parts.findLast((p) => p.at <= place.at); if (!place || !part) return [];
+    const day = /^[A-Z][a-z]+day, [\d:]+(?: to [\d:]+)?: /.exec(text.slice(place.at, place.to))?.[0].length ?? 0; // in a timetable the day and the time stand somewhere else on the page
+    const a = place.at + day - part.at, z = place.to - part.at, spans = part.from.filter((s) => s[0]! < z && s[1]! > a), page = spans[0]?.[2]; if (page === undefined) return [];
+    const near = spans.filter((s) => s[2] === page), x = Math.min(...near.map((s) => s[3]!)), y = Math.min(...near.map((s) => s[4]!));
+    return [{ n, of: part.of, page, box: [x, y, Math.max(...near.map((s) => s[3]! + s[5]!)) - x, Math.max(...near.map((s) => s[4]! + s[6]!)) - y], odd: part.from.filter((s) => s[0]! < z && s[1]! > place.at - part.at).flatMap((s) => s.slice(9)).map((o) => o + part.at - place.at).filter((o) => o >= 0 && o < place.to - place.at) }];
+  });
+}

@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { api, ApiError } from './api.ts';
-import { letterOf, type Original, type Part, partOf, Unreadable } from './files.ts';
+import { letterOf, type Original, type Part, partOf, Unreadable, viewsOf } from './files.ts';
 import { outbox, type Waiting } from './outbox.ts';
 import { said } from './pages.tsx';
+import { keepViews } from './views.ts';
 
 /** The files of a letter that has arrived. Nobody waits for them: they only count when the letter goes into a folder. What did not get through stays here. */
 export async function sendOriginals(letter: string, all: Original[], was: Partial<Waiting> = {}) {
@@ -22,17 +23,18 @@ async function flush(onSent: (id: string, name: string) => void) {
     if (w.why) continue;
     try {
       if (w.sent) { if (!(await sendOriginals(w.sent, w.originals ?? [], w))) return; await outbox.drop(w.id); continue; }
-      let { letter, originals } = w;
+      let { letter, originals, views } = w;
       if (!letter) {
         if ((w.tries ?? 0) > 4) throw new Unreadable('I cannot open this. Try a photo of it, or paste its text.');
         await outbox.put({ ...w, tries: (w.tries ?? 0) + 1 });
         const parts: Part[] = [];
         for (const f of w.files ?? []) parts.push(await partOf(f));
         letter = letterOf(w.text ?? '', parts);
-        originals = parts.flatMap((p) => p.file ?? []);
-        await outbox.put({ id: w.id, at: w.at, name: w.name, letter, originals });
+        originals = parts.flatMap((p) => p.file ?? []); views = viewsOf(w.text ?? '', parts);
+        await outbox.put({ id: w.id, at: w.at, name: w.name, letter, originals, views });
       }
       const { id } = await api.throwIn(letter);
+      await keepViews(id, views ?? []);
       if (originals?.length) await outbox.put({ id: w.id, at: w.at, name: w.name, originals, sent: id }); else await outbox.drop(w.id);
       onSent(id, letter.name);
     } catch (e) {

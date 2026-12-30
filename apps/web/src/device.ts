@@ -58,4 +58,4 @@ export async function install() {
 // ---------- who was here last and what the plan was, so the app opens without a connection ----------
 const last = (key: string) => ({ read: () => { try { return JSON.parse(stored(key) ?? 'null') as unknown; } catch { return null; } }, write: (v: unknown) => remember(key, v ? JSON.stringify(v) : null) });
 export const lastUser = last('me'), lastPlan = last('plan'), /** What was corrected in a timetable before it was kept */ fixes = last('fixes');
-export const forget = () => { lastUser.write(null); lastPlan.write(null); fixes.write(null); remember('unsent', null); remember('searched', null); remember('first', null); try { for (const k of Object.keys(localStorage)) if (k.startsWith('page/')) remember(k, null); } catch { /* private window */ } };
+export const forget = () => { lastUser.write(null); lastPlan.write(null); fixes.write(null); remember('unsent', null); remember('searched', null); remember('first', null); try { indexedDB.deleteDatabase('views'); /* the pages of letters (views.ts) */ for (const k of Object.keys(localStorage)) if (k.startsWith('page/')) remember(k, null); } catch { /* private window */ } };

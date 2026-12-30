@@ -254,6 +254,7 @@ main:focus-visible { outline: 0; }
 .dump::placeholder { color: var(--soft); opacity: 1; }
 .parts li { grid-template-columns: minmax(0, 1fr) auto; gap: 0 14px; }
 .parts span { display: grid; overflow-wrap: anywhere; }
+.parts span > b { text-align: start; }
 .tight { font: var(--text-row); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .found { display: grid; gap: 4px; }
 .timetable { --row: 56px; display: grid; grid-template-columns: 16px; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
@@ -271,6 +272,13 @@ main:focus-visible { outline: 0; }
 .timetable .twice { border: 1px solid var(--alarm); }
 .timetable [aria-pressed=true] { color: var(--on-lamp); background: var(--lamp); }
 .lines, .paper { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* the piece of the page a thing was found on, a slip of paper under the lamp */
+.cut { justify-self: start; max-width: 100%; margin: 8px 0 4px; rotate: -.4deg; animation: slip 240ms var(--out) both; }
+.cut img { display: block; max-width: 100%; max-height: 30dvh; border-radius: 2px; box-shadow: 0 0 0 1px var(--line), 0 10px 26px rgb(0 0 0 / .55), 0 -6px 34px -12px var(--lamp); }
+@keyframes slip { from { opacity: 0; translate: 0 10px; } }
+[data-effects=off] .cut, [data-effects=light] .cut { animation: none; rotate: none; }
+.dim { text-decoration: underline wavy var(--lamp); text-underline-offset: 3px; }
+.offer { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--brass); border-radius: var(--radius); }
 blockquote { margin: 4px 0 0; padding: 2px 0 2px 12px; border-inline-start: 3px solid var(--brass); font: var(--text-small); white-space: pre-wrap; overflow-wrap: anywhere; }
 .paper { max-height: 34dvh; overflow-y: auto; overscroll-behavior: contain; padding: 14px; font: var(--text-small); color: var(--soft); border: 1px solid var(--line); border-radius: var(--radius); }
 .paper mark { color: var(--ink); background: none; border-bottom: 2px solid var(--quiet); }

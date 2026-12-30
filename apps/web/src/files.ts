@@ -1,6 +1,6 @@
 import { MOST, type NewLetter, type NewPage } from '@app/domain';
 import { asksOf, documentOf, kindOf, type Leaf, type Paper, placed, poor, say } from '@app/reader';
-import type { Original } from './outbox.ts';
+import type { Original, View } from './outbox.ts';
 import { caller } from './reading/call.ts';
 import { canRead, cutOf, look, type Piece } from './reading/eyes.ts';
 import type { Extra } from './reading/pages.ts';
@@ -11,7 +11,7 @@ export type { Original };
 
 /** Said to the user as it is. */
 export class Unreadable extends Error {}
-export type Part = { kind: NewLetter['kind']; name: string; pages: NewPage[]; /** Doubtful lines, for a second reader */ help?: NewPage; /** What was left out */ note?: string; /** The photo should be taken again, and why */ bad?: string; /** Has pictures that this device could read itself, if it had the models */ unread?: File; /** As it is kept in a folder: a PDF as it came, a photo drawn again without its place */ file?: Original };
+export type Part = { kind: NewLetter['kind']; name: string; pages: NewPage[]; /** Doubtful lines, for a second reader */ help?: NewPage; /** What was left out */ note?: string; /** The photo should be taken again, and why */ bad?: string; /** Has pictures that this device could read itself, if it had the models */ unread?: File; /** The straightened photo, for the place of each found thing */ flat?: Blob; /** As it is kept in a folder: a PDF as it came, a photo drawn again without its place */ file?: Original };
 
 /** What the file window of the phone offers. The same list stands in vite.config.ts for sharing. What a file really is decides its content. */
 export const ACCEPT = 'image/*,.heic,.heif,application/pdf,text/plain,text/csv,text/calendar,text/html,message/rfc822,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,.pdf,.txt,.md,.csv,.ics,.html,.eml,.docx,.xlsx,.pptx';
@@ -39,21 +39,23 @@ async function helpFor(leaves: Leaf[], pages: number[], pictures: { page: number
   return picture && picture.length < BIG ? { picture, lines: all.map((a) => a.line) } : undefined;
 }
 /** A photo is straightened and read here on the device. What it cannot read well goes on as a picture. */
-async function photo(file: File, name: string): Promise<Part> {
+async function photo(file: File, name: string, tell: Tell): Promise<Part> {
+  tell(`I read ${name}…`);
   const seen = await look(file, 0), good = seen?.sheet && !poor(seen.sheet) ? documentOf([seen.sheet]).pages[0] : undefined, own = seen ? null : await drawn(file);
   const guess = seen?.sheet && !good ? say(seen.sheet.words).slice(0, 20_000) : '', help = good?.text ? await helpFor([good], [0], [{ page: 0, blob: seen!.picture, on: [0, 0, 1000, 1000] }]) : undefined;
-  return { kind: 'photo', name, pages: [good?.text ? good : own ?? { ...await pictureOf(seen!.picture), ...(guess && { guess }) } as NewPage], ...(help && { help }), file: { form: 'photo', name, blob: seen?.own ?? new Blob([Uint8Array.from(atob((own as { picture: string }).picture.split(',')[1]!), (c) => c.charCodeAt(0))], { type: 'image/jpeg' }) }, ...(seen?.bad && { bad: seen.bad }), ...(!seen?.sheet && { unread: file }) };
+  return { kind: 'photo', name, pages: [good?.text ? good : own ?? { ...await pictureOf(seen!.picture), ...(guess && { guess }) } as NewPage], ...(help && { help }), ...(good?.text && { flat: seen!.picture }), file: { form: 'photo', name, blob: seen?.own ?? new Blob([Uint8Array.from(atob((own as { picture: string }).picture.split(',')[1]!), (c) => c.charCodeAt(0))], { type: 'image/jpeg' }) }, ...(seen?.bad && { bad: seen.bad }), ...(!seen?.sheet && { unread: file }) };
 }
 
 /** A PDF gives its words in the order one reads them (`packages/reader`). What is a picture in it, or has broken letters, is read like a photo. */
-async function pdf(file: File, name: string): Promise<Part> {
-  const doc = await openPdf(file, MOST.pages).catch((e: Error) => { throw new Unreadable(e.message === 'PasswordException' ? `${name} has a password. I cannot open it.` : `I cannot open ${name}. Is it a whole PDF?`); });
+async function pdf(file: File, name: string, tell: Tell): Promise<Part> {
+  const doc = await openPdf(file, MOST.pages, (share) => tell(`I read ${name}: ${Math.round(share * 100)} %`)).catch((e: Error) => { throw new Unreadable(e.message === 'PasswordException' ? `${name} has a password. I cannot open it.` : `I cannot open ${name}. Is it a whole PDF?`); });
   try {
     const extra: Extra[] = [], pictures = new Map<number, NewPage[]>(), shots: { page: number; blob: Blob; on: Piece['on'] }[] = [], able = doc.pages.some((p) => p.holes.length) && await canRead(); let many = 0, left = 0, tries = 0, unread = false;
     for (const { page, w, h, holes } of doc.pages) for (const box of holes) {
       const big = box.w * box.h > 0.2 * w * h;
       if (!able && !big) continue; // a small picture is mostly a logo
       if (able && tries++ >= MOST.scans) { left++; continue; }
+      if (able) tell(`${name}: I look at page ${page + 1} of ${Math.min(doc.total, MOST.pages)}…`);
       const part = await doc.picture(page, box).catch(() => null), seen = part && await look(part, page, true);
       if (seen?.sheet && !poor(seen.sheet)) { extra.push({ page, ...placed(seen.sheet, box) }); shots.push({ page, blob: seen.picture, on: [box.x / w, box.y / h, box.w / w, box.h / h].map((v) => Math.round(v * 1000)) as Piece['on'] }); continue; }
       if (!big) continue;
@@ -78,13 +80,14 @@ async function words(file: File, name: string): Promise<Part> {
   return { kind: 'file', name, pages: [{ text: long ? paper.text.slice(0, paper.text.lastIndexOf('\n', MOST.letters) + 1 || MOST.letters) : paper.text }], ...(note && { note }) };
 }
 
+type Tell = (words: string) => void;
 /** Makes pages out of a file, here on this device. What it is says its content, not its name. */
-export async function partOf(file: File): Promise<Part> {
+export async function partOf(file: File, tell: Tell = () => undefined): Promise<Part> {
   const name = file.name.trim().slice(0, 120) || 'A photo', kind = kindOf(new Uint8Array(await file.slice(0, 1024).arrayBuffer()));
   if (file.size > MOST.megabytes * 1e6) throw new Unreadable(`${name} is over ${MOST.megabytes} MB, that is too much.`);
-  if (kind === 'pdf') return pdf(file, name);
-  if (kind === 'photo') return photo(file, name);
-  if (kind === 'heic') return photo(await jpegOf(file), name);
+  if (kind === 'pdf') return pdf(file, name, tell);
+  if (kind === 'photo') return photo(file, name, tell);
+  if (kind === 'heic') return photo(await jpegOf(file), name, tell);
   if (kind === 'old' || kind === 'rtf') throw new Unreadable(`${name} is an old kind of file. Open it and save it as ${/\.xls$/i.test(name) ? 'XLSX' : /\.ppt$/i.test(name) ? 'PPTX' : 'DOCX'} or PDF, then I can read it.`);
   if (file.type.startsWith('image/') && file.type !== 'image/svg+xml') throw new Unreadable('I cannot open this kind of picture. A JPEG or a PNG works.');
   return words(file, name);
@@ -97,6 +100,11 @@ async function jpegOf(file: File): Promise<File> {
   return new File([blob], file.name, { type: 'image/jpeg' });
 }
 
+/** The files as they are looked at later, and on which page of the letter each begins */
+export function viewsOf(text: string, parts: Part[]): View[] {
+  let first = text.trim() ? 1 : 0;
+  return parts.flatMap((p): View[] => { const at = first; first += p.pages.length; return p.kind === 'pdf' && p.file ? [{ first: at, count: p.pages.length, form: 'pdf', blob: p.file.blob }] : p.flat ? [{ first: at, count: 1, form: 'picture', blob: p.flat }] : []; });
+}
 /** Everything that came in together is one letter. */
 export function letterOf(text: string, parts: Part[]): NewLetter {
   const words = text.trim(), own: NewPage[] = words ? [{ text: words }] : [], start = parts.map((_, k) => own.length + parts.slice(0, k).reduce((n, p) => n + p.pages.length, 0)), pages: NewPage[] = [...own, ...parts.flatMap((p) => p.pages), ...parts.flatMap((p, k) => (p.help && 'lines' in p.help ? [{ ...p.help, lines: p.help.lines.map(([n, a, b]): [number, number, number] => [n + start[k]!, a, b]) }] : []))], first = words.split('\n')[0]!.trim();

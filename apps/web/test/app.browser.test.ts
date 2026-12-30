@@ -586,7 +586,7 @@ it('a text and a PDF are read, looked through one by one, and nothing is in the 
   await page.getByRole('heading', { name: 'Museum trip' }).waitFor();
   await page.getByText('Which day is it?').waitFor();
   await healthy(page);
-  expect(await page.locator('blockquote').textContent()).toContain('The museum trip is soon');
+  await page.getByAltText('This stands on page 1: The museum trip is soon').waitFor(); // the piece of the page, drawn from the file on this device
   await page.getByRole('button', { name: 'Another day' }).click();
   await page.getByLabel('What is it called?').fill('Trip to the museum');
   await page.getByRole('button', { name: 'Put it in my plan' }).click();

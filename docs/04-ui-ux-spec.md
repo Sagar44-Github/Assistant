@@ -307,7 +307,7 @@ A sheet over any page, opened with the center of the bar or `N`: one large text 
 ### 7.9 Inbox \[V1\]
 
 - **The table** with one letter for each thing thrown in: where it came from, how much was found, what needs an answer. While it is being read, the letter says so.
-- **One letter:** the original, the found things one after the other, and the place in the original marked where each was found. Every value can be changed. Unsure ones say "please check".
+- **One letter:** the original, the found things one after the other, and the place in the original marked where each was found. For a photo or a PDF the piece of the page lies beside it, as long as this phone still has the page. Words that are hard to read are underlined, a tap on one opens the form. Every value can be changed. Unsure ones say "please check".
 - **One short question** if something is unclear, with buttons.
 - **A timetable** is shown as a weekly grid to check.
 - **A clash** with something fixed is said before saving, never double-booked silently.

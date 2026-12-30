@@ -624,9 +624,11 @@ A labeled set of realistic inputs covers dumps, chat messages and timetable file
 
 ### 12.2 Intake rules
 
-- Maximum file size and page count are configuration values (start with 20 MB and 50 pages).
-- **PDF reading happens in the browser** with pdf.js: text pages are sent as text, and scanned pages as images of at most 1,600 px. The small free server never renders PDFs, and the original file does not need to leave the phone unless the user chooses to keep it.
-- Allowed types: PDF, PNG, JPEG, WebP, plain text. The type is detected from the file's first bytes, not its extension.
+- The limits stand in `MOST` (`packages/domain/src/inbox.ts`): 20 MB, 200 pages, 30 scanned pages, 400,000 letters. A zip inside an office file may unpack to 80 MB. Every limit is checked before a file is opened.
+- **Reading happens on the device** (D45), in a web worker: `packages/reader` is pure code, the adapters are in `apps/web/src/reading`. Text pages come from pdf.js, photos and scans from the OCR models on the phone (once, after a yes). Without the models a scan goes as a picture of at most 1,600 px. The small free server never opens a file. The original only leaves the phone if the user keeps it in a folder.
+- **Every word keeps its origin:** page, box, reader, how sure, doubtful letters (`from` on a page of the letter). Up to 24 doubtful lines go in one picture to the photo model (prompt `lines`), and only a second reading that says the same makes a word sure.
+- **Code first, then AI:** `packages/core/src/finds.ts` takes timetables, calendars and tables with dates without AI. Of a long text only the parts with a date or something to hand in are asked, three questions at most (`packages/domain/src/long.ts`), and the user is told.
+- Allowed types: PDF, photos (also HEIC), calendar, Excel, CSV, Word, PowerPoint, mail, web page, plain text. No macro, script, link or outside part is touched. The type is detected from the file's first bytes, not its extension.
 - A file with the same hash for the same user is detected as a duplicate and the earlier result is offered instead.
 - Pictures are drawn again on the device, so the place and other hidden facts never leave it. The server reads them one at a time (prompt `look`, 10 at most in one letter), keeps only the words and forgets the picture.
 - Optional malware scanning of uploads is a \[LATER\] addition.

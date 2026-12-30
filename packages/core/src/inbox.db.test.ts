@@ -50,7 +50,7 @@ it('a photo is read, nothing is in the plan before the yes, and undo brings the 
   expect(l).toMatchObject({ id, status: 'found', why: null, finds: [{ state: 'open', check: ['The picture is hard to read.'], item: { type: 'fixed', day: '2027-01-14', from: '18:00', to: '19:00' } }, { item: { type: 'work', day: '2027-01-12' } }] });
   expect(u.asked.map((a) => a.images)).toEqual([1, 0]);
   expect(JSON.stringify((await u.row()).pages)).not.toContain('data:image'); // the picture is gone, its words are there
-  expect(await u.inbox.text(u.id, id)).toEqual({ text });
+  expect(await u.inbox.text(u.id, id)).toEqual({ text, spots: [] });
 
   const kept = await u.send({ op: 'item.create', item: l!.finds[0]!.item }, { op: 'letter.sort', id, kept: [0], gone: [] });
   expect(kept.plan.items.map((i) => i.title)).toEqual(['Parents evening']);

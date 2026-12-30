@@ -14,7 +14,7 @@ Claude: read this at the start of a session and update it after every finished s
 4. **Real texts:** a timetable, an exam notice, about 30 messages (6.3). Real days and weeks (exit gates of Phases 3 to 8).
 5. **The name,** then the icon (8.5, 0.10).
 
-6. **The reading engine** (slices 6.15 to 6.24): the user starts it with "Read `docs/prompts/reading-engine.md` and build it."
+6. **The reading engine** (slices 6.15 to 6.24) is built. It needs: a try on the real phone, 5 to 10 photos of real handwriting in `.cache/samples` (never in git), and valid AI keys. Then Claude measures handwriting with the photo model (`prompts/lines/v1`) and marks the finds inside the text for the AI (a new prompt version).
 
 After that comes Phase 9, real use.
 
@@ -27,9 +27,17 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 
 ## Open questions for the user
 
-- Name of the app, and which phone it is tested on
+- Name of the app
 
 ## Log
+
+### The reading engine, slices 6.15 to 6.24, built, not closed (30 December 2026)
+
+- The code reads, the AI only helps (D45). Pure code is in `packages/reader`, the adapters are in `apps/web/src/reading`, in a web worker. Measure with `node tools/read-eval.ts`, the numbers of every slice are in `tools/read-scores.json`.
+- Timetables, calendars, Excel and tables with dates need no AI at all (`packages/core/src/finds.ts`). Long texts: only the promising parts are asked, three at most (`packages/domain/src/long.ts`).
+- Every word keeps its page, box, reader and how sure it is. The Inbox shows the piece of the page beside each found thing. Pages stay on the phone (`apps/web/src/views.ts`).
+- The phone has a real graphics chip and enough room, so a bigger model for handwriting may be tried if it reads better.
+- Not proved: the real phone, real handwriting, real scans, every AI step (the key in `.env.local` is not valid). The measuring set is made up, also its handwriting.
 
 ### Several free AIs, best one first (30 December 2026)
 

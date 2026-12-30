@@ -1,4 +1,4 @@
-import { CallList, Changed, Device, FolderInside, Health, Hit, KeptLetter, Letter, Line, Me, type NewDevice, type NewLetter, type NewLine, type Op, Papers, Plan, Proposal, Problem, TestReminder } from '@app/domain';
+import { CallList, Changed, Device, FolderInside, Health, Hit, KeptLetter, Letter, Line, Me, type NewDevice, type NewLetter, type NewLine, type Op, Papers, Plan, Proposal, Problem, TestReminder, Spot } from '@app/domain';
 import { z } from 'zod';
 
 /** `code` is one of the codes in @app/domain, or OFFLINE when nobody answered. */
@@ -32,7 +32,7 @@ export const api = {
   say: async (l: NewLine) => z.array(Line).parse(await call('POST', '/chat', l, undefined, 90_000)),
   inbox: async (wait: boolean) => z.array(Letter).parse(await call('GET', `/inbox${wait ? '?wait=1' : ''}`)),
   keptLetters: async () => z.array(KeptLetter).parse(await call('GET', '/inbox/kept')),
-  letter: async (id: string) => z.object({ text: z.string() }).parse(await call('GET', `/inbox/${id}`)),
+  letter: async (id: string) => z.object({ text: z.string(), spots: z.array(Spot) }).parse(await call('GET', `/inbox/${id}`)),
   /** Photos take a while on a slow connection */
   throwIn: async (l: NewLetter) => z.object({ id: z.uuid() }).parse(await call('POST', '/inbox', l, undefined, 120_000)),
   readAgain: (id: string) => call('POST', `/inbox/${id}/read`, {}),

@@ -1,7 +1,7 @@
 import { createHash, randomUUIDv7 } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { and, type Db, desc, eq, inboxSources, isNotNull, isNull, or, papers } from '@app/db';
-import { AppError, type Find, isReading, type KeptLetter, type Letter, type NewLetter } from '@app/domain';
+import { AppError, type Find, isReading, type KeptLetter, type Letter, type NewLetter, spotsOf, wordsOf } from '@app/domain';
 import { type Answer, type Llm, promptOf } from '@app/llm';
 import { doubtsIn, type Leaf, settled, weighty } from '@app/reader';
 import { z } from 'zod';
@@ -48,7 +48,7 @@ export function createInbox({ db, llm, now, onError }: { db: Db; llm: Llm; now: 
       pages[k] = { text, ...(!r.data.clear && { hard: true as const }) };
       await put({ pages });
     }
-    const words = pages.flatMap((p) => ('text' in p ? [p] : [])), text = words.map((p) => p.text).filter(Boolean).join('\n\n').trim();
+    const words = pages.flatMap((p) => ('text' in p ? [p] : [])), text = wordsOf(pages);
     for (const p of words) if (p.from) for (const w of doubtsIn(p as Leaf)) doubts.add(w);
     if (!text) return stop({ ok: false, why: 'unclear' });
     await db.asUser(userId, (tx) => tx.update(papers).set({ words: text }).where(and(eq(papers.letterId, id), isNull(papers.words)))); // its files know now what is written in them
@@ -94,9 +94,9 @@ export function createInbox({ db, llm, now, onError }: { db: Db; llm: Llm; now: 
     kept: (userId: string): Promise<KeptLetter[]> => db.asUser(userId, async (tx) => (await tx.select({ id: inboxSources.id, name: inboxSources.name, createdAt: inboxSources.createdAt }).from(inboxSources).where(and(isNotNull(inboxSources.doneAt), inboxSources.keep)).orderBy(desc(inboxSources.createdAt)).limit(200)).map((l) => ({ ...l, createdAt: l.createdAt.toISOString() }))),
     /** The words of one letter, as they were read */
     async text(userId: string, id: string) {
-      const [l] = await db.asUser(userId, (tx) => tx.select({ pages: inboxSources.pages }).from(inboxSources).where(and(eq(inboxSources.id, id), or(isNull(inboxSources.doneAt), inboxSources.keep))));
+      const [l] = await db.asUser(userId, (tx) => tx.select({ pages: inboxSources.pages, found: inboxSources.found }).from(inboxSources).where(and(eq(inboxSources.id, id), or(isNull(inboxSources.doneAt), inboxSources.keep))));
       if (!l) throw new AppError('NOT_FOUND');
-      return { text: l.pages.flatMap((p) => ('text' in p ? [p.text] : [])).join('\n\n').trim() };
+      return { text: wordsOf(l.pages), spots: spotsOf(l.pages, l.found) };
     },
     /** The user does not want to wait */
     async again(userId: string, id: string) {

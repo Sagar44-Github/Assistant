@@ -88,5 +88,20 @@
     "20 pages of PDF, seconds": "0.1",
     "One printed photo, seconds": "6.0",
     "Longest stop of the page, ms": "0"
+  },
+  "6.24": {
+    "Numbers that are wrong and not marked": "0",
+    "Numbers that got lost without a word": "1",
+    "Words of a PDF in the right order, %": "100.0",
+    "Words of other files, %": "100.0",
+    "Table cells in the right place, %": "100.0",
+    "Things code finds alone, %": "100.0",
+    "Wrong letters on printed photos, %": "0.0",
+    "Wrong letters in handwriting, no AI, %": "0.0",
+    "Documents that need too many AI requests": "0",
+    "AI requests for all documents": "40",
+    "20 pages of PDF, seconds": "0.2",
+    "One printed photo, seconds": "3.5",
+    "Longest stop of the page, ms": "0"
   }
 }
