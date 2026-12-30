@@ -33,6 +33,14 @@ describe('simple sentences, without AI (7.1)', () => {
   });
 });
 
+describe('first this, then that, said in one line (PLN-10)', () => {
+  const thing = (id: string, title: string, after: string[] = []) => ({ id, title, type: 'work', kind: 'deadline', left: 60, minutes: 60, day: '2027-01-08', after }), plan = { day: '2026-12-29', items: [thing('w', 'Write the report'), thing('p', 'Print the report', ['x']), thing('s', 'Slides'), thing('x', 'Buy paper')], entries: [], folders: [], areas: [], missed: [], overflow: [] } as unknown as Plan;
+  it('knows both ways to say it', () => {
+    for (const t of ['First write the report, then print the report.', 'Print the report after write the report', 'write the report before print the report', 'Write the report comes before print the report', 'print the report only when write the report is done']) expect(understand(t, plan), t).toEqual({ do: 'ops', ops: [{ op: 'item.after', id: 'p', after: ['x', 'w'] }] });
+    expect(understand('slides after the report', plan)).toMatchObject({ do: 'ask', words: 'What comes first?', picks: [{ label: 'Write the report' }, { label: 'Print the report' }] });
+  });
+  it('leaves days, questions and unknown things alone', () => { for (const t of ['slides before Friday', 'what comes before the slides?', 'slides after dinner', 'move the slides after Friday', 'I finished the slides before the report']) { const a = understand(t, plan); expect(a?.do === 'ops' && a.ops[0]?.op === 'item.after', t).toBe(false); } });
+});
 describe('what comes again, said in one line (RPT-1)', () => {
   const plan = { day: '2026-12-29', items: [], entries: [], folders: [], areas: [], missed: [], overflow: [] } as unknown as Plan, made = (t: string) => { const a = understand(t, plan); return a?.do === 'ops' && a.ops[0]?.op === 'item.create' ? a.ops[0].item : null; };
   it('makes it without the AI when it is simple, and leaves the rest alone', () => {

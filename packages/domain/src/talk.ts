@@ -103,6 +103,15 @@ export function understand(text: string, plan: Plan, topic?: string): Act | null
     if ((!words || (when && !when.or)) && !m && title.length <= 80 && !there) { const feast = /\b(?:birthday|anniversary)\b/i.test(title), day = when?.day ?? (rep.unit === 'day' || rep.unit === 'week' ? addDays(plan.day, 1) : null); if (day && day >= plan.day) return { do: 'ops', ops: [{ op: 'item.create', item: feast ? { type: 'event', title, scene: 'friends', day, again: rep } : { type: 'work', kind: 'task', title, scene: 'desk', day, minutes: 30, guessed: true, again: rep } }], and: feast ? undefined : `I guessed ${mins(30)} for it.` } as Act; }
   }
 
+  // "print the report after writing it", "first the essay, then the slides" (PLN-10). Only when both are there already.
+  const turns = raw.replace(/[.!]+$/, ''), o = cmd || /\?|^(?:what|when|which|who|why|how|do i|does|is|are|can|move|put|add|remind|i'?m|i am|i've|i have|i did|i finished)\b/i.test(raw) ? null
+    : /^(?:first|start with|begin with) (?<a>.+?),? (?:and then|only then|then|before) (?<b>.+)$/i.exec(turns) ?? /^(?:do )?(?<a>.+?) (?:(?:comes|goes|is|(?:has to|must) (?:come|be done|be finished)) )?before (?<b>.+)$/i.exec(turns) ?? /^(?:do |i can only |only )?(?<b>.+?) (?:(?:comes|goes) )?(?:only )?(?:after|once|when) (?<a>.+?)(?: is (?:done|finished|ready))?$/i.exec(turns);
+  if (o) {
+    const works = plan.items.filter((i) => i.type === 'work' && i.left), of = (w: string) => (DAY.test(w.toLowerCase()) ? [] : meant(w.toLowerCase(), works)), a = of(o.groups!['a']!), b = of(o.groups!['b']!);
+    const pair = (x: Item) => b.filter((y) => y !== x);
+    if (a.length && b.length && a.every((x) => pair(x).length)) return which(a, plan, (x) => which(pair(x), plan, (y) => ({ do: 'ops', ops: [{ op: 'item.after', id: y.id, after: [...new Set([...y.after, x.id])] }] })), 'What comes first?');
+  }
+
   // "the report waits for Ravi", "waiting for Ravi on the report" (WAI-1)
   const w = /^(?:i'm |i am |we are |we're )?waiting (?:for|on) (?<who>.+?) (?:for|about|on|with|to finish) (?<what>.+)$/i.exec(raw.replace(/[.!]+$/, '')) ?? /^(?<what>.+?) (?:waits|(?:is |am )?waiting) (?:for|on) (?<who>.+)$/i.exec(raw.replace(/[.!]+$/, ''));
   if (w && !/^(?:what|which|who|why|when)\b/i.test(raw)) { const l = meant(w.groups!['what']!), who = w.groups!['who']!.slice(0, 80); if (l.length) return which(l, plan, (i) => ({ do: 'ops', ops: [{ op: 'item.wait', id: i.id, waiting: { for: who, ask: askDay(plan.day, i.type === 'work' ? i.day : null) } }] })); }

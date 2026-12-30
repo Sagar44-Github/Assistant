@@ -1,7 +1,7 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { and, devices, eq, notifications, planEntries, users } from '@app/db';
 import type { Changed, NewItem, Op, Plan, Proposal } from '@app/domain';
-import { addDays, askNow, missedWords, reviewWords } from '@app/domain';
+import { addDays, askNow, missedWords, reviewWords, whyNotToday } from '@app/domain';
 import { fakeClock, testDatabase } from '@app/testkit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createChanges, createHistory, createNotifications } from './index.ts';
@@ -500,6 +500,18 @@ describe('when life changes', () => {
     }
     expect(studied).toEqual({ 60: [0, 4, 9], 300: [0, 8, 19] });
   });
+  it('first this, then that (PLN-10): in this order in the plan, never in a circle, and back again', async () => {
+    const u = await person(); await u.add(work('Print', '2026-12-31', 60)); await u.add(work('Extra', '2027-01-20', 30)); const p = (await u.add({ ...work('Write', '2027-01-15', 120), kind: 'task' } as NewItem)).plan, id = (t: string) => p.items.find((i) => i.title === t)!.id, before = await u.all();
+    const r = await u.send({ op: 'item.after', id: id('Print'), after: [id('Write')] }), days = (t: string) => r.plan.entries.filter((e) => e.itemId === id(t)).map((e) => `${e.day} ${e.by}`);
+    expect(r.summary).toMatch(/^First Write, then Print\./); expect(days('Write').at(-1)! < days('Print')[0]!).toBe(true); expect(r.plan.items.find((i) => i.title === 'Print')!.after).toEqual([id('Write')]); expect(r.plan.overflow).toEqual([]);
+    await u.undo(r); expect(await u.all()).toEqual(before);
+    await u.send({ op: 'item.after', id: id('Print'), after: [id('Write')] }); await u.send({ op: 'item.after', id: id('Extra'), after: [id('Print')] });
+    await expect(u.send({ op: 'item.after', id: id('Write'), after: [id('Extra')] })).rejects.toThrow('VALIDATION_FAILED'); await expect(u.send({ op: 'item.after', id: id('Write'), after: [id('Write')] })).rejects.toThrow('VALIDATION_FAILED');
+    // what comes first waits for somebody: the others wait with it, and say so
+    const w = (await u.send({ op: 'item.wait', id: id('Write'), waiting: { for: 'R', ask: '2026-12-30' } })).plan; expect(w.entries).toEqual([]); expect(w.notToday.map((x) => whyNotToday(x, w))).toEqual(['Write comes first.', 'Write comes first.']);
+    // it is done: nothing holds the others any more
+    await u.send({ op: 'item.wait', id: id('Write'), waiting: null }); const d = (await u.send({ op: 'item.progress', id: id('Write'), percent: 100 })).plan; expect(d.items.find((i) => i.title === 'Print')!.after).toEqual([]); expect(d.entries.some((e) => e.itemId === id('Print') && !e.done)).toBe(true);
+  });
   it('any change and its undo give back exactly the same plan, in a random life', async () => {
     const u = await person(); await u.add(work('First', '2027-01-20', 120)); let seed = 11;
     const any = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n; }, day = (n: number) => `2027-01-${String(1 + any(n)).padStart(2, '0')}`;
@@ -509,6 +521,7 @@ describe('when life changes', () => {
         { op: 'item.create', item: { type: 'work', title: `Thing ${i}`, scene: 'desk', day: day(20), minutes: 30 * (1 + any(12)), kind: (['exam', 'deadline', 'task'] as const)[any(3)]! } }, { op: 'day.change', change: { kind: 'less', from: day(9), to: '2027-01-10', percent: 10 * any(9), ease: any(4) } },
         item && { op: 'item.archive', id: item.id }, item?.type === 'work' ? { op: 'item.progress', id: item.id, percent: 10 * any(10) } : undefined, part && { op: 'entry.done', id: part.id, done: true }, part && { op: 'entry.move', id: part.id, day: '2027-01-01' }, { op: 'item.create', item: work(`More ${i}`, day(20), 240) },
         { op: 'areas.set', areas: [...p.areas.slice(1), p.areas[0]!].slice(0, 2 + any(5)) }, { op: 'limits.set', limits: Array.from({ length: 7 }, () => (any(2) ? 30 * any(12) : null)) },
+        item?.type === 'work' ? { op: 'item.after', id: item.id, after: [p.items[any(p.items.length)]!.id] } : undefined,
       ];
       const op = ops[any(ops.length)] ?? ops[0]!, c = await u.send(op).catch(() => null); // a part cannot move behind its end
       if (!c) continue;

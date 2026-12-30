@@ -169,6 +169,13 @@
       "when": 1798658605553,
       "tag": "0023_focus_and_waiting",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798659958171,
+      "tag": "0024_first_then",
+      "breakpoints": true
     }
   ]
 }

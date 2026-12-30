@@ -157,6 +157,7 @@ export const items = pgTable('items', {
   firstGuess: integer('first_guess'), // what the app guessed before it looked at the pace of the user (EFF-3, EFF-4)
   spentMin: integer('spent_min').notNull().default(0), // in the focus room (FOC-1)
   waiting: jsonb().$type<Waiting>(), // for somebody else, and when I ask again (WAI-1)
+  after: uuid('after_ids').array().notNull().default([]), // these have to be done first (PLN-10)
   notes: text(),
   area: text(), // a line of users.areas
   folderId: uuid('folder_id').references(() => folders.id, { onDelete: 'set null' }),

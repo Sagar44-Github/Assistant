@@ -16,7 +16,7 @@ Claude: read this at the start of a session and update it after every finished s
 
 6. **The reading engine** (slices 6.15 to 6.24) is built. It needs: a try on the real phone, 5 to 10 photos of real handwriting in `.cache/samples` (never in git), and valid AI keys. Then Claude measures handwriting with the photo model (`prompts/lines/v1`) and marks the finds inside the text for the AI (a new prompt version).
 
-**Phase 10 has begun** (30 December 2026, wish of the user). 10.0 WhatsApp is built and needs the user's Meta account: `docs/08-free-setup.md`, section 7. 10.1 is built. **Next slice: 10.2,** then in the order of the numbers.
+**Phase 10 has begun** (30 December 2026, wish of the user). 10.0 WhatsApp is built and needs the user's Meta account: `docs/08-free-setup.md`, section 7. 10.1 is built. 10.2 to 10.14 and 10.21 are built, on this computer only (8 commits not pushed). **Next slice: 10.15,** then in the order of the numbers.
 
 **Phase 9, real use, goes on** beside it. 9.1 is built. For 9.2 and 9.3 the user copies the notes from Settings, "What was wrong", into the chat. A plan note holds the whole planner input, so `plan(data.input)` makes the same day again: that becomes the fixture. A chat note becomes a sentence in `prompts/chat/cases.json`, with made-up names.
 
@@ -32,6 +32,20 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 - Name of the app
 
 ## Log
+
+### Slice 10.14, first this, then that (31 December 2026)
+
+- Op `item.after`, column `after_ids` (migration 0024), planner 07, section 3.16. Set on the page of a task ("First comes"), or in the chat: "first write the report, then print it" with both names. Only the simple sentences, the AI does not know it yet (a new `chat` prompt version when the limits are back).
+- What the user puts on a day by hand stays there, also against the order. For things that come again the order counts once.
+- Not proved: on the phone.
+
+### Exams in several sessions, slice 10.21 (31 December 2026)
+
+- Wish of the user, D52 and 07, section 3.17. Found on the way: after every tick the next session came to the next morning, and the review got lost. Projects with a deadline still do the first of these, the user decides if they should be spread too.
+
+### Slices 10.2 to 10.13, built (31 December 2026)
+
+- What each one is: the phase file and its commit. Not looked at yet: the new pages at phone size, speaking in a real browser, a real calendar address, the browser tests since 10.7.
 
 ### Slice 10.1, the app learns your pace (31 December 2026)
 

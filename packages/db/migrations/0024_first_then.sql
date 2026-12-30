@@ -1,0 +1,1 @@
+ALTER TABLE "items" ADD COLUMN "after_ids" uuid[] DEFAULT '{}' NOT NULL;

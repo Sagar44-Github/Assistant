@@ -2,7 +2,7 @@ import { randomUUIDv7 } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { Appointment } from '@app/reader';
 import { and, auditLog, changeSets, dayChanges, type Db, desc, eq, folders, inArray, inboxSources, isNotNull, items, ne, type PlanBefore, papers, planEntries, sql, type Tx, users } from '@app/db';
-import { addDays, againWords, AppError, type Chain, nextOne, areaWords, callWords, type Changed, changeWords, clock, daysBetween, comesOn, dayWords, ends, type InverseOp, type Item, kindProblem, kindWhen, limitWords, mins, minuteOf, moment, names, type NewItem, nextDay, type Op, type Plan, type Proposal, rhythm, SCENES, type Scene, USUAL, usualProblem, wall } from '@app/domain';
+import { addDays, againWords, AppError, type Chain, nextOne, areaWords, callWords, type Changed, changeWords, clock, comesAfter, daysBetween, comesOn, dayWords, ends, type InverseOp, type Item, kindProblem, kindWhen, limitWords, mins, minuteOf, moment, names, type NewItem, nextDay, type Op, type Plan, type Proposal, rhythm, SCENES, type Scene, USUAL, usualProblem, wall } from '@app/domain';
 import { allFolders, folderOf, isMine, runFolder } from './folders.ts';
 import { dayOf, followTheDay, nowOf, here, laterEnds, lock, meets, type Now, picture, putBack, replan, runtime, view } from './planning.ts';
 import { sceneOf } from './finds.ts';
@@ -90,7 +90,7 @@ async function follow(tx: Tx, n: Now): Promise<Did[]> {
   for (const i of await tx.select().from(items).where(and(eq(items.status, 'done'), eq(items.type, 'work'), eq(items.completedAt, n.at), isNotNull(items.again), sql`not exists (select 1 ${f} and f.status <> 'archived')`))) {
     const was = dayOf(i, n), day = nextOne(i.again!, was, n.today), id = randomUUIDv7();
     if (!day) { out.push({ back: [], words: `That was the last ${i.title}.` }); continue; }
-    await tx.insert(items).values({ ...i, id, status: 'open', completedAt: null, leftMin: i.effortMin, spentMin: 0, waiting: null, createdAt: n.at, updatedAt: n.at, again: { ...i.again!, last: i.id }, ...(i.dueAt ? { dueAt: moment(day, wall(i.dueAt, n.tz).minute, n.tz) } : { day }) });
+    await tx.insert(items).values({ ...i, id, status: 'open', completedAt: null, leftMin: i.effortMin, spentMin: 0, waiting: null, after: [] /* the order was for this time only */, createdAt: n.at, updatedAt: n.at, again: { ...i.again!, last: i.id }, ...(i.dueAt ? { dueAt: moment(day, wall(i.dueAt, n.tz).minute, n.tz) } : { day }) });
     out.push({ back: { op: 'item.archive', id }, words: `The next time is ${dayWords(day, n.today)}.` });
   }
   const next = await tx.select({ id: items.id }).from(items).where(and(eq(items.status, 'open'), eq(items.leftMin, items.effortMin), sql`exists (select 1 from items p where p.id::text = ${items.again}->>'last' and p.status = 'open')`));
@@ -138,6 +138,14 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
       if (!w && !i.waiting) throw meanwhile();
       await tx.update(items).set({ waiting: w }).where(eq(items.id, i.id));
       return { back: { op: 'item.put', id: i.id, row: { waiting: i.waiting } }, ...(w ? { words: `${i.title} waits for ${w.for}. I ask you again ${dayWords(w.ask, n.today)}.` } : i.type === 'later' ? { words: `${i.title} waits for nobody any more.` } : { id: i.id }) };
+    }
+    case 'item.after': {
+      const i = await itemOf(tx, op.id), open = await tx.select().from(items).where(and(eq(items.status, 'open'), eq(items.type, 'work'))), first = op.after.flatMap((id) => open.find((x) => x.id === id) ?? []), then = comesAfter(open, i.id);
+      if (i.type !== 'work' || i.status !== 'open' || first.length < op.after.length) throw meanwhile();
+      const round = first.find((x) => x.id === i.id || then.has(x.id));
+      if (round) throw new AppError('VALIDATION_FAILED', round.id === i.id ? 'It cannot come before itself.' : `${round.title} comes after ${i.title} already.`);
+      await tx.update(items).set({ after: [...new Set(op.after)] }).where(eq(items.id, i.id));
+      return { back: { op: 'item.put', id: i.id, row: { after: i.after } }, words: first.length ? `First ${names(first.map((x) => x.title))}, then ${i.title}.` : `${i.title} waits for nothing else any more.` };
     }
     case 'item.progress': {
       const i = await itemOf(tx, op.id), { leftMin, status, completedAt } = i;

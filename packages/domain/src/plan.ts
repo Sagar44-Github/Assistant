@@ -110,6 +110,9 @@ export type Waiting = z.infer<typeof Waiting>;
 /** I ask on its last day at the latest, and never on the same day again */
 export const askDay = (today: string, last: string | null, days = 3) => { const at = addDays(today, days), end = last && last < at ? last : at; return end > today ? end : addDays(today, 1); };
 
+/** Everything that comes after it, one behind the other (PLN-10) */
+export const comesAfter = (l: readonly { id: string; after: string[] }[], id: string): Set<string> => { const out = new Set<string>(), go = (x: string) => { for (const i of l) if (i.after.includes(x) && !out.has(i.id)) { out.add(i.id); go(i.id); } }; go(id); return out; };
+
 /** One short question, only when it is really unclear (UND-3). Every answer is the finished thing. `open`: something is still missing, so the form opens with it. */
 export const Question = z.strictObject({ words: z.string(), answers: z.array(z.strictObject({ label: z.string(), item: NewItem, open: z.boolean().optional() })).min(2).max(3) });
 export type Question = z.infer<typeof Question>;
@@ -132,6 +135,8 @@ export const Op = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('item.spent'), id: z.uuid(), minutes: z.int().min(1).max(720) }),
   /** It waits for somebody, or not any more */
   z.strictObject({ op: z.literal('item.wait'), id: z.uuid(), waiting: Waiting.nullable() }),
+  /** First these, then this one. Empty: in any order. */
+  z.strictObject({ op: z.literal('item.after'), id: z.uuid(), after: z.array(z.uuid()).max(20) }),
   z.strictObject({ op: z.literal('item.archive'), id: z.uuid() }),
   z.strictObject({ op: z.literal('entry.done'), id: z.uuid(), done: z.boolean() }),
   /** A part of a day that is over was done after all: ticked without a connection, or forgotten */
@@ -185,7 +190,7 @@ export const NewChange = z.strictObject({ ops: z.array(Op).min(1).max(61), yes: 
 
 // ---------- the plan as the app sees it ----------
 /** `day` is the waking day it belongs to. */
-export const Item = z.object({ id: z.uuid(), /** It comes again (RPT-1) */ again: Again.nullable().default(null), /** Minutes in the focus room */ spent: z.int().default(0), /** For somebody, so it is on no day */ waiting: Waiting.nullable().default(null), /** It comes from the Google Calendar and is only changed there */ feed: z.boolean().default(false), type: z.enum(['work', 'event', 'fixed', 'goal', 'later']), kind: z.enum(KINDS).nullable(), area: z.string().nullable(), folder: z.uuid().nullable().default(null), /** 0 fine, 1 one day left, 2 tight, 3 does not fit */ risk: z.int(), title: z.string(), scene, day, at: when.nullable(), end: when.nullable(), /** It comes every week on these days. `day`, `at` and `end` are the next time. */ weekdays: z.array(z.int()).nullable(), until: day.nullable().default(null), /** 2: every second week */ every: z.int().nullable().default(null), minutes: z.int().nullable(), left: z.int().nullable(), guessed: z.boolean(), /** The first guess of the app */ guess: z.int().nullable().default(null), notes: z.string().nullable(), /** Days since something of it was done, or since it was thrown in */ waited: z.int() });
+export const Item = z.object({ id: z.uuid(), /** It comes again (RPT-1) */ again: Again.nullable().default(null), /** What has to be done first and is still open (PLN-10) */ after: z.array(z.uuid()).default([]), /** Minutes in the focus room */ spent: z.int().default(0), /** For somebody, so it is on no day */ waiting: Waiting.nullable().default(null), /** It comes from the Google Calendar and is only changed there */ feed: z.boolean().default(false), type: z.enum(['work', 'event', 'fixed', 'goal', 'later']), kind: z.enum(KINDS).nullable(), area: z.string().nullable(), folder: z.uuid().nullable().default(null), /** 0 fine, 1 one day left, 2 tight, 3 does not fit */ risk: z.int(), title: z.string(), scene, day, at: when.nullable(), end: when.nullable(), /** It comes every week on these days. `day`, `at` and `end` are the next time. */ weekdays: z.array(z.int()).nullable(), until: day.nullable().default(null), /** 2: every second week */ every: z.int().nullable().default(null), minutes: z.int().nullable(), left: z.int().nullable(), guessed: z.boolean(), /** The first guess of the app */ guess: z.int().nullable().default(null), notes: z.string().nullable(), /** Days since something of it was done, or since it was thrown in */ waited: z.int() });
 export type Item = z.infer<typeof Item>;
 /** `by` is empty when it should be done as soon as possible, or when the user wants no times (D48). */
 export const Entry = z.object({ id: z.uuid(), itemId: z.uuid(), day, minutes: z.int(), by: when.nullable(), done: z.boolean(), part: z.int(), parts: z.int(), kind: z.enum(['work', 'revision', 'goal']), pinned: z.boolean(), reason: z.string() });

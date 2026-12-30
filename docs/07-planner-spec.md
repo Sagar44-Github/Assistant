@@ -293,6 +293,7 @@ Nothing is held after the user called it a day, or on a day with less time.
 4. **Order inside a day.** Finish-by times follow the order, everything else stays as in 3.8.
 5. What the user put on a day, and what is carried or held, stays there. The order never moves it.
 6. The reason why it is not on today is `AFTER`, with the items that come first.
+7. If what comes first waits for somebody (WAI-1), what follows it is on no day either. The `planning` module leaves both out and says so with the same reason. A circle is refused when the order is set.
 
 ### 3.17 Sessions for an exam (added in version 1.6, PLN-12)
 
