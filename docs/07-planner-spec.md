@@ -283,6 +283,27 @@ The user can switch the finish-by times off (`users.finish_times`). The planner 
 
 Nothing is held after the user called it a day, or on a day with less time.
 
+### 3.16 First this, then that (added in version 1.5, PLN-10)
+
+`after` names the items that have to be finished before this one. Who is not in the list any more is done and counts for nothing. A circle is followed only once.
+
+1. **Ends.** What comes first has to be done as early as what follows it: the earlier day, and on the same day the earlier clock time. If what follows is a deadline or an exam, a task before it counts as a deadline.
+2. **Share of the days.** What comes first gets its part of the days, by its minutes (with everything before it) against the minutes of what follows. This is only an aim for its personal finish day. If something finds no room that way, the plan is made again without the aim, and the better one is taken.
+3. **Order of the days.** The plan is solved. Whoever has a part before the last day of what comes first may not begin before that day, and it is solved again, until nothing changes. A begin only moves later, so this ends. Both may lie on the same day.
+4. **Order inside a day.** Finish-by times follow the order, everything else stays as in 3.8.
+5. What the user put on a day, and what is carried or held, stays there. The order never moves it.
+6. The reason why it is not on today is `AFTER`, with the items that come first.
+
+### 3.17 Sessions for an exam (added in version 1.6, PLN-12)
+
+Only with `config.examParts` (the app uses 3), so the worked examples stay as they are. It counts for an exam with at least two usable days and at least two times `minSlice` of study in all.
+
+1. **How many.** `total` is all the study time, also what is done. The review is `max(minSlice, revisionShare * total)` and does not shrink when something is done. The rest is cut into at least `examParts - 1` sessions, as long as none is shorter than `minSlice` and there are enough days.
+2. **When.** The sessions lie evenly over the days before the review. A session that had a day in the plan before keeps it. Without that rule the next session would come to the next morning each time something is done.
+3. **The review** lies on the last days it may use, not on the first ones of the last third. While the exam comes nearer, the buffer gets smaller, so the review ends up on the day before the exam.
+4. A day without room: the next one with room before the review, then an earlier one, then the stages C to F as always.
+5. The reason why it is not on today is `SPREAD`.
+
 ## 4. Worked examples
 
 Every example uses the example configuration. "Free" is minutes of free time per day before the load factor. With free = 500: loadCap 400, hardCap 500.
@@ -431,6 +452,7 @@ Run each against randomly generated inputs (a property-testing library such as f
 8. **Deadline respect.** No entry of a tier 1 or 2 item is placed after its deadline day. A tier 3 task may slip, but at most maxSlipDays past its finishDay and only with reason OVERFLOW\_DEFERRED. On the deadline day finishBy is at most deadlineMin.
 9. **Idempotence.** Feeding the output plan back as `previous` with unchanged inputs returns the same plan.
 10. **Less work is not worse.** Not a strict test. With a planner that places slices one by one, reducing one item can sometimes push a slice of another one out (seen in about 1% of random schedules, 4% of the overloaded ones). Count it over 5,000 random cases and fail only if it happens in more than 3% of all.
+12. **The order holds (3.16).** No part lies before a part of something that has to come first, as long as the user pinned nothing.
 11. **Stretch keeps its promise.** If `stretchSufficient` is true, accepting the plan and re-running gives zero overflow. Always.
 12. **Frozen stays.** Frozen entries appear unchanged in every output.
 

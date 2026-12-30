@@ -227,7 +227,7 @@ export function whyNotToday(x: Plan['notToday'][number], p: Plan) {
   return ({
     NO_ROOM: 'There is no room for it before its end.', PINNED: `You moved it to ${on.replace(/^on /, '')}.`, MADE_ROOM: `It made room today for ${by || 'something more urgent'}.`, STAYED: `It already had its place ${on}.`, REVISION: `Its revision begins ${on}.`,
     AGAIN: `It comes ${item?.again ? againWords(item.again) : 'again'}, so it is not time for it yet.`,
-    FULL: free > 0 && part > free ? `The next part takes ${mins(part)}, and ${by ? `after ${by} ` : ''}only ${mins(free)} ${free === 1 ? 'is' : 'are'} left today.` : by ? `Today is full with ${by}.` : 'Today has no room left.', EMPTIER_DAY: `There is more room ${on}.`,
+    FULL: free > 0 && part > free ? `The next part takes ${mins(part)}, and ${by ? `after ${by} ` : ''}only ${mins(free)} ${free === 1 ? 'is' : 'are'} left today.` : by ? `Today is full with ${by}.` : 'Today has no room left.', EMPTIER_DAY: `There is more room ${on}.`, SPREAD: `You learn for it on several days. The next session is ${on}.`, AFTER: `${by || 'Something else'} comes first.`,
   } as Record<string, string>)[x.code] ?? '';
 }
 /** Why it is on today: its end, what the planner decided, and what still follows. */

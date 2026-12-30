@@ -86,6 +86,33 @@ describe('edge cases (section 5)', () => {
 });
 
 describe('what was missed (3.14)', () => {
+  it('learns for an exam in several sessions, apart from each other, and looks at it once more before it (3.17)', () => {
+    const days = Array.from({ length: 30 }, (_, i) => day({ free: 300 }, i)), of = (minutes: number, deadlineDay: number) => plan({ days, items: [task({ kind: 'exam', remaining: minutes, total: minutes, deadlineDay })], config: { ...CONFIG, examParts: 3 } }).entries.map((e) => [e.day, e.minutes, e.kind]);
+    expect(of(60, 10)).toEqual([[0, 20, 'work'], [4, 20, 'work'], [8, 20, 'revision']]);
+    expect(of(600, 20)).toEqual([[0, 120, 'work'], [4, 120, 'work'], [8, 120, 'work'], [12, 120, 'work'], [17, 120, 'revision']]);
+    expect(of(60, 2)).toEqual([[0, 40, 'work'], [1, 20, 'revision']]); expect(of(60, 1)).toEqual([[0, 60, 'work']]); expect(of(30, 10)).toHaveLength(1);
+  });
+  it('first this, then that (3.16)', () => {
+    const days = Array.from({ length: 21 }, (_, i) => day({ free: 300 }, i)), order = (l: ItemInput[], more: Partial<PlanInput> = {}) => plan({ days, items: l, config: CONFIG, ...more }), on = (r: ReturnType<typeof order>, id: string) => r.entries.filter((e) => e.itemId === id).map((e) => e.day);
+    // both get their share of the days, and the end of the first is the end of what follows it
+    const r = order([task({ id: 'print', remaining: 600, deadlineDay: 9, after: ['write'] }), task({ id: 'write', kind: 'task', remaining: 600, deadlineDay: 15 })]);
+    expect(r.overflow).toEqual([]); expect(Math.max(...on(r, 'write'))).toBeLessThanOrEqual(Math.min(...on(r, 'print'))); expect(r.notToday).toMatchObject([{ itemId: 'print', code: 'AFTER', blockedBy: ['write'] }]);
+    // on the same day the clock follows the order, also when the other one is more urgent
+    const s = order([task({ id: 'a', deadlineDay: 0, after: ['b'] }), task({ id: 'b', deadlineDay: 3 })]), by = (id: string) => s.entries.find((e) => e.itemId === id)!.finishBy!; expect(on(s, 'b')).toEqual([0]); expect(by('b')).toBeLessThan(by('a'));
+    // a circle does no harm, and neither does something that is done
+    expect(order([task({ id: 'a', after: ['b'] }), task({ id: 'b', after: ['a', 'gone'] })]).entries).toHaveLength(2);
+  });
+  it('keeps the order in a hundred random weeks, and loses nothing (3.16)', () => {
+    let seed = 7; const rnd = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    for (let k = 0; k < 100; k++) {
+      const items = Array.from({ length: 2 + rnd(6) }, (_, i) => task({ id: `t${i}`, kind: (['exam', 'deadline', 'task'] as const)[rnd(3)]!, remaining: 5 * (4 + rnd(60)), deadlineDay: rnd(12), categoryRank: 1 + rnd(3), categoriesTotal: 3, ...(i && rnd(2) && { after: [`t${rnd(i)}`] }) }));
+      const r = plan({ days: Array.from({ length: 22 }, (_, i) => day({ free: 120 + rnd(300) }, i)), items, config: k % 2 ? CONFIG : { ...CONFIG, examParts: 3 } }), of = (id: string) => r.entries.filter((e) => e.itemId === id);
+      for (const i of items) {
+        expect(of(i.id).reduce((s, e) => s + e.minutes, 0) + (r.overflow.find((o) => o.itemId === i.id)?.minutes ?? 0)).toBe(i.remaining);
+        for (const b of i.after ?? []) for (const e of of(i.id)) for (const f of of(b)) expect(f.day < e.day || (f.day === e.day && f.finishBy! <= e.finishBy!), `${k}: ${b} before ${i.id}`).toBe(true);
+      }
+    }
+  });
   it('asks for three longer days in a row at most, and counts the ones before today (OVL-3)', () => {
     const items: ItemInput[] = [{ id: 'a', kind: 'exam', remaining: 9000, deadlineDay: 6, categoryRank: 1, categoriesTotal: 1, daysSinceProgress: 0 }], days = Array.from({ length: 14 }, (_, i) => day({}, i));
     const of = (row?: number, stretched = 0) => { const { overload } = plan({ days, items, config: { ...CONFIG, ...(row && { stretchRow: row }) }, stretched }); return [overload!.stretchPlan.map((s) => s.day).sort(), overload!.resting] as const; };

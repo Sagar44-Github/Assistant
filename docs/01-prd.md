@@ -124,6 +124,8 @@ The planning engine is deterministic code. The AI model reads input and explains
 | PLN-7 | **Exams over deadlines.** When too much lands before an exam, the exam takes priority, but deadlines still keep their guaranteed slices. | V1 |
 | PLN-8 | Long-term goals are scheduled as low-priority daily reminders. | V1 |
 | PLN-9 | The plan uses stored estimate corrections to be more accurate over time. | V1.5 |
+| PLN-10 | The plan keeps an order the user gave: first this, then that. | V1.5 |
+| PLN-12 | Study for an exam is spread over several sessions with days between them, and the last one is right before the exam. | V1.5 |
 
 ### 7.5 Effort estimation
 

@@ -81,7 +81,7 @@ async function think(tx: Tx, n: Now, more = 0, slipped: Slipped[] = []) {
   const asWork = (i: ItemRow): ItemInput => {
     const deadlineDay = daysBetween(today, dayOf(i, n)), p = past.get(i.id);
     return {
-      id: i.id, kind: i.kind!, remaining: Math.ceil(i.leftMin! / 5) * 5, deadlineDay, ...(i.dueAt && { deadlineMin: Math.max(0, minuteIn(i.dueAt, deadlineDay)) }),
+      id: i.id, kind: i.kind!, remaining: Math.ceil(i.leftMin! / 5) * 5, total: Math.ceil(i.effortMin! / 5) * 5, deadlineDay, ...(i.dueAt && { deadlineMin: Math.max(0, minuteIn(i.dueAt, deadlineDay)) }),
       ...place(i), daysSinceProgress: Math.max(0, daysBetween(p?.doneOn ?? wakingDay(i.createdAt, n).day, today)), missedMin7d: p?.missed ?? 0, ...(!strict && p?.missed && { spread: true }),
       ...(i.again?.last && { notBefore: Math.max(0, deadlineDay - early(i.again, i.leftMin!)) }), // the one before was done just now
       ...(p?.doneOn === today && { notBefore: 1 }), // its part of today is done. More of it is offered, never forced (EAR-1).
@@ -162,7 +162,7 @@ export async function laterEnds(tx: Tx, n: Now, keep: string[]) {
 }
 
 /** Longer days in a row: three, then one that is not longer (OVL-3) */
-const RULES = { ...CONFIG, stretchRow: 3 };
+const RULES = { ...CONFIG, stretchRow: 3, examParts: 3 };
 async function longerBefore(tx: Tx, today: string) {
   const days = new Set((await tx.select({ change: dayChanges.change }).from(dayChanges).where(and(gte(dayChanges.until, addDays(today, -RULES.stretchRow)), lt(dayChanges.until, today)))).flatMap(({ change: c }) => (c.kind === 'longer' ? [c.day] : [])));
   let n = 0; while (days.has(addDays(today, -n - 1))) n++;

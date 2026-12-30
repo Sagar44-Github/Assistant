@@ -1,7 +1,7 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { and, devices, eq, notifications, planEntries, users } from '@app/db';
 import type { Changed, NewItem, Op, Plan, Proposal } from '@app/domain';
-import { askNow, missedWords, reviewWords } from '@app/domain';
+import { addDays, askNow, missedWords, reviewWords } from '@app/domain';
 import { fakeClock, testDatabase } from '@app/testkit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createChanges, createHistory, createNotifications } from './index.ts';
@@ -490,6 +490,15 @@ describe('when life changes', () => {
     await u.send({ op: 'item.wait', id, waiting: { for: 'R', ask: '2027-01-01' } }); u.clock.add({ days: 3 }); const p = await u.plan(); expect(askNow(p).map((i) => i.title)).toEqual(['Report']); expect(p.entries).toEqual([]); expect(p.missed).toEqual([]);
     expect((await u.send({ op: 'item.wait', id, waiting: null })).plan.entries).toMatchObject([{ minutes: 60 }]);
     await u.send({ op: 'item.spent', id, minutes: 25 }); const t2 = await u.send({ op: 'item.spent', id, minutes: 10 }); expect(t2.plan.items[0]).toMatchObject({ spent: 35, left: 60 }); await u.undo(t2); expect((await u.plan()).items[0]!.spent).toBe(25);
+  });
+  it('keeps the study days for an exam apart, also when they are ticked one by one, and the last one is right before it (PLN-12)', async () => {
+    const studied: Record<number, number[]> = {};
+    for (const [minutes, ahead] of [[60, 10], [300, 20]] as const) {
+      const u = await person(), end = addDays('2026-12-29', ahead); let p = (await u.add({ ...work('Exam', end, minutes), kind: 'exam' } as NewItem)).plan; const days: number[] = [];
+      for (let d = 0; d < ahead; d++) { for (const e of p.entries.filter((x) => x.day === p.day && !x.done)) { days.push(d); await u.send({ op: 'entry.done', id: e.id, done: true }); } u.clock.add({ days: 1 }); p = await u.plan(); }
+      studied[minutes] = days; expect(p.items).toEqual([]);
+    }
+    expect(studied).toEqual({ 60: [0, 4, 9], 300: [0, 8, 19] });
   });
   it('any change and its undo give back exactly the same plan, in a random life', async () => {
     const u = await person(); await u.add(work('First', '2027-01-20', 120)); let seed = 11;
