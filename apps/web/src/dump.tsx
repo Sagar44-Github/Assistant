@@ -5,6 +5,7 @@ import { api, ApiError } from './api.ts';
 import { letterOf, type Part, partOf, Unreadable } from './files.ts';
 import { outbox } from './outbox.ts';
 import { said } from './pages.tsx';
+import { sendOriginals } from './share.ts';
 
 type Props = { onSent(id: string): void; /** It waits on this phone */ onSafe(): void; onHand(): void; onClose(): void };
 let draft = ''; // a tap beside the sheet must not cost a long text
@@ -41,16 +42,17 @@ function Slot({ onSent, onSafe, onHand, onClose }: Props) {
   };
   const send = async (e: FormEvent) => {
     e.preventDefault();
-    let letter: NewLetter;
+    let letter: NewLetter; const originals = parts.flatMap((p) => p.file ?? []);
     try { letter = letterOf(text, parts); } catch (x) { return tell(x instanceof Unreadable ? x.message : said(x)); }
     wait('I put it on the table…'); tell('');
     try {
       const { id } = await api.throwIn(letter);
+      void sendOriginals(id, originals);
       draft = ''; onSent(id);
     } catch (x) {
       try { // no connection: it waits on this phone, and goes by itself later
         if (!(x instanceof ApiError && x.code === 'OFFLINE')) throw x;
-        await outbox.put({ name: letter.name, letter }); draft = ''; onSafe();
+        await outbox.put({ name: letter.name, letter, originals }); draft = ''; onSafe();
       } catch { wait(''); tell(said(x)); } // everything stays where it is
     }
   };

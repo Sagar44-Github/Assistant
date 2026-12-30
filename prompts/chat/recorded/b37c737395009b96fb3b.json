@@ -1,0 +1,14 @@
+{
+ "choices": [
+  {
+   "message": {
+    "content": "{\"acts\":[],\"add\":[{\"title\":\"chemistry test on 14 jan chapters 3 to 5\",\"kind\":\"exam\",\"day_words\":\"14 jan\",\"day_guess\":null,\"from_words\":null,\"to_words\":null,\"minutes\":null,\"minutes_said\":false,\"scene\":\"quiet\",\"area\":\"Studies\",\"parts\":[],\"quote\":\"chemistry test on 14 jan chapters 3 to 5\",\"unclear\":\"no\"}],\"say\":null}"
+   },
+   "finish_reason": "stop"
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 1680,
+  "completion_tokens": 138
+ }
+}

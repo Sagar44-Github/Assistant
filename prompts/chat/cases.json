@@ -98,5 +98,8 @@
   {"say": "buy milk", "want": ["add later|add task"]},
   {"say": "essay für geschichte bis 10 januar, 2 stunden", "want": ["add deadline 2027-01-10 120|change essay 2027-01-10 120|change essay 2027-01-10|ask|when essay"]},
   {"say": "new bike on 20 january", "want": ["change bike 2027-01-20"]},
-  {"say": "what should I do first", "want": ["day 2026-12-30 1|why maths|when maths|more|fits"]}
+  {"say": "what should I do first", "want": ["day 2026-12-30 1|why maths|when maths|more|fits"]},
+  {"say": "what do my notes say about rotation", "by": "code", "want": ["find rotation"]},
+  {"say": "which chapters did the prof say come in the midterm? I wrote it down somewhere", "want": ["find|ask"]},
+  {"say": "what is the password for the lab, it is in one of my papers", "want": ["find"]}
 ]

@@ -52,6 +52,8 @@ export function createDb(url: string, { max = 5, onError = () => {} }: { max?: n
       cleanup: (at: Date) => db.execute(sql`select system.cleanup(${at.toISOString()})`).then(() => undefined),
       beat: (name: string, at: Date) => db.insert(schema.heartbeats).values({ name, at })
         .onConflictDoUpdate({ target: schema.heartbeats.name, set: { at } }).then(() => undefined),
+      /** How much of the 500 MB is used? */
+      size: async () => Number((await db.execute<{ v: string }>(sql`select pg_database_size(current_database()) as v`)).rows[0]!.v),
       heartbeats: () => db.select().from(schema.heartbeats),
     },
     close: () => pool.end(),

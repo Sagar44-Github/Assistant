@@ -20,7 +20,7 @@ export function useChange(say: Say) {
   const q = useQueryClient(), unsure = useRef<{ body: string; key: string }>(null), one = { mutationKey: KEY, scope: { id: 'plan' }, onError: () => void q.invalidateQueries({ queryKey: KEY }) };
   // while more is on its way, its answer would switch lights back on for a moment. The last answer knows everything.
   const take = (c: Changed) => { if (q.isMutating({ mutationKey: KEY }) === 1) q.setQueryData(KEY, c.plan); void q.invalidateQueries({ queryKey: ['me'] }); };
-  const back = useMutation({ ...one, mutationFn: api.undo, onSuccess: (c) => { sound('back'); take(c); void q.invalidateQueries({ queryKey: ['inbox'] }); say(c.summary); } });
+  const back = useMutation({ ...one, mutationFn: api.undo, onSuccess: (c) => { sound('back'); take(c); for (const k of ['inbox', 'papers', 'folder', 'kept']) void q.invalidateQueries({ queryKey: [k] }); say(c.summary); } });
   const there = useMutation({
     ...one, mutationFn: ({ ops, key, yes }: { ops: Op[]; key: string; yes?: number }) => api.change(ops, key, yes),
     onMutate: ({ ops }) => { // a tick is seen at once
@@ -33,6 +33,7 @@ export function useChange(say: Say) {
     onSuccess: (c, { ops }) => {
       if ('ask' in c) return;
       take(c);
+      if (ops.some((o) => /^(paper|letter|folder\.drop)/.test(o.op))) void q.invalidateQueries({ queryKey: ['papers'] });
       for (const o of ops) if (o.op === 'letter.sort') q.setQueryData<Letter[]>(['inbox'], (all) => all?.map((l) => (l.id === o.id ? { ...l, finds: l.finds.map((f, n) => ({ ...f, state: o.kept.includes(n) ? 'kept' as const : o.gone === 'all' || o.gone.includes(n) ? 'gone' as const : f.state })) } : l)).filter((l) => l.id !== o.id || (o.gone !== 'all' && l.finds.some((f) => f.state === 'open'))));
       say(c.summary, ['Undo', () => back.mutate(c.id, { onError: (e) => say(said(e)) })]);
     },

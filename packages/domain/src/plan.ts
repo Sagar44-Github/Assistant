@@ -57,6 +57,11 @@ export type Routine = z.infer<typeof Routine>;
 const someday = (): UsualDay => ({ wake: 420, sleep: 1380, blocks: [{ id: 'breakfast', name: 'Breakfast', kind: 'meal', at: 450, len: 30 }, { id: 'lunch', name: 'Lunch', kind: 'meal', at: 750, len: 45 }, { id: 'dinner', name: 'Dinner', kind: 'meal', at: 1170, len: 45 }] });
 /** Until the user says how their days are. */
 export const USUAL: Routine = { week: someday(), weekend: someday() };
+/** A first guess of a day, when only getting up and going to sleep are known: the meals keep their distance to them. */
+export function dayFrom(wake: number, sleep: number): UsualDay {
+  const early = wake + 30, noon = Math.max(750, early + 210), late = Math.max(1170, noon + 270);
+  return { wake, sleep, blocks: someday().blocks.map((b, i) => ({ ...b, at: [early, noon, late][i]! })).filter((b) => b.at + b.len <= sleep - 30) };
+}
 const weekday = (day: string) => new Date(day).getUTCDay();
 export const usual = (r: Routine, day: string) => r[weekday(day) % 6 ? 'week' : 'weekend'];
 /** Why this cannot be at that time, or nothing when it can. `id`: wake, sleep, or a block. */
@@ -130,7 +135,7 @@ export const Op = z.discriminatedUnion('op', [
 export type Op = z.infer<typeof Op>;
 /** The way back. Made from what was there before, never sent by anybody. */
 export type InverseOp = Extract<Op, { op: 'item.archive' | 'entry.done' | 'day.back' | 'settings.update' | 'calls.set' | 'limits.set' | 'letters.keep' | 'letter.keep' }> | { op: 'item.restore'; id: string; status: 'open' | 'done' }
-  | { op: 'item.put' | 'entry.put' | 'day.put'; id: string; row: Record<string, unknown> } | { op: 'routine.put'; routine: Routine | null } | { op: 'areas.put'; areas: string[]; items: { id: string; area: string | null }[] } | { op: 'letter.put'; id: string; states: ('open' | 'kept' | 'gone')[] }
+  | { op: 'item.put' | 'entry.put' | 'day.put'; id: string; row: Record<string, unknown> } | { op: 'routine.put'; routine: Routine | null } | { op: 'areas.put'; /** null: no order was chosen yet */ areas: string[] | null; items: { id: string; area: string | null }[] } | { op: 'letter.put'; id: string; states: ('open' | 'kept' | 'gone')[] }
   | Extract<Op, { op: 'folders.sort' | 'paper.drop' }> | { op: 'folder.put' | 'paper.put'; id: string; row: Record<string, unknown> } | { op: 'folder.gone'; id: string } | { op: 'folder.back'; id: string; items: string[]; folders: string[]; papers: string[] };
 /** `yes` is the number of the plan the user saw when they agreed. It counts for no other plan. */
 export const NewChange = z.strictObject({ ops: z.array(Op).min(1).max(61), yes: z.int().optional(), /** Only say what it would do. Nothing changes. */ dry: z.boolean().optional() });
@@ -149,7 +154,7 @@ export const Plan = z.object({
   /** Too much: longer days that would help, and if they are enough. `choose`: only things with a hard end are left. */
   overload: z.object({ days: z.array(z.object({ day, minutes: z.int() })), enough: z.boolean(), choose: z.boolean() }).nullable(),
   /** Minutes that were not done in the last three days, when it is too much to catch up by itself. Otherwise 0. */ behind: z.int(), /** When and how the app may call */ calls: Calls,
-  /** The letter board, the first one wins */ areas: z.array(z.string()), /** The most work a day may hold, if the user said so */ limits: Limits.nullable(), /** Letters stay after they were sorted */ keep: z.boolean().default(false), folders: z.array(Folder).default([]),
+  /** The letter board, the first one wins */ areas: z.array(z.string()), /** The user said yes to this order */ ordered: z.boolean().default(false), /** The most work a day may hold, if the user said so */ limits: Limits.nullable(), /** Letters stay after they were sorted */ keep: z.boolean().default(false), folders: z.array(Folder).default([]),
   /** Empty until the user said how their days are. Then USUAL counts. */ routine: Routine.nullable(),
   changes: z.array(z.object({ id: z.uuid(), change: DayChange })), /** Not done on the days before, and planned again */ missed: z.array(z.uuid()), /** Everything is done early: this part could come today */ offer: z.uuid().nullable(),
 });

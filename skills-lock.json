@@ -257,6 +257,14 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
+    "differential-review": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "computedHash": "41b93cf300a463adf697abb9467fc281fd0b6cdadee1092db8f11619e9be4362",
+      "installMode": "copy",
+      "skillPath": "plugins/differential-review/skills/differential-review/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
     "dispatching-parallel-agents": {
       "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
       "computedHash": "d799e464fdfb0edc80b3b7ad7cce03e64ee07fc5db231c988688a81438503659",
@@ -392,6 +400,14 @@
       "ref": "main",
       "skillPath": "cursor-team-kit/skills/fix-merge-conflicts/SKILL.md",
       "source": "cursor/plugins",
+      "sourceType": "github"
+    },
+    "fp-check": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "computedHash": "364313e5f7c4ae2c1116f5934bb9722ccfa45afc008a7824c24d8820f09f37c0",
+      "installMode": "copy",
+      "skillPath": "plugins/fp-check/skills/fp-check/SKILL.md",
+      "source": "trailofbits/skills",
       "sourceType": "github"
     },
     "frontend-design": {
@@ -634,6 +650,14 @@
       "source": "softaworks/agent-toolkit",
       "sourceType": "github"
     },
+    "owasp-security": {
+      "commit": "1ae29cb22518560e3625d77f2ae64f61647d9201",
+      "computedHash": "462278e17593469e65c60a860f724b7d1de94a8e8aed4f2326cffdad5f011ae8",
+      "installMode": "copy",
+      "skillPath": ".claude/skills/owasp-security/SKILL.md",
+      "source": "agamm/claude-code-owasp",
+      "sourceType": "github"
+    },
     "performance-optimization": {
       "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
       "computedHash": "64374f391b405b10ade944ee223c1145942f1dd3ef088d5502da5c7d0d6a0a97",
@@ -663,6 +687,14 @@
       "computedHash": "56d72677aca02689ac89bd48734e8c19b40ab86716d1257eaf5f1238b43cda6b",
       "installMode": "copy",
       "skillPath": "skills/ponytail/SKILL.md",
+      "source": "DietrichGebert/ponytail",
+      "sourceType": "github"
+    },
+    "ponytail-debt": {
+      "commit": "c01848810e995f356b91dfcf5d1d24fa8c5dda67",
+      "computedHash": "6bcafbbd5d7ab3c09fbe1b040c2c8f3d0aae3c7e6e24339be253af354ab5cacd",
+      "installMode": "copy",
+      "skillPath": "skills/ponytail-debt/SKILL.md",
       "source": "DietrichGebert/ponytail",
       "sourceType": "github"
     },
@@ -786,6 +818,14 @@
       "source": "addyosmani/agent-skills",
       "sourceType": "github"
     },
+    "security-audit": {
+      "commit": "ff8913ca900023b4b50b7d0db54fb9c321d7d29f",
+      "computedHash": "df23e2827245d1e3128c698319ab88fbda0837053ba5d91ef08df8e4bb3211f7",
+      "installMode": "copy",
+      "skillPath": "skills/security-audit/SKILL.md",
+      "source": "cloudflare/security-audit-skill",
+      "sourceType": "github"
+    },
     "session-handoff": {
       "commit": "3027f20f3181758385a1bb8c022d4041dfb4de84",
       "computedHash": "24d5fb0af311e83368849c65eb75908a32d9b902c12e12f7a91c7387be085f46",
@@ -872,6 +912,14 @@
       "installMode": "copy",
       "skillPath": "plugins/frontend-mobile-development/skills/tailwind-design-system/SKILL.md",
       "source": "wshobson/agents",
+      "sourceType": "github"
+    },
+    "tech-debt": {
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "computedHash": "2deda1799b063b0acec4f66b4a3f57be882ff33c08405be3093c98705f55e870",
+      "installMode": "copy",
+      "skillPath": "engineering/skills/tech-debt/SKILL.md",
+      "source": "anthropics/knowledge-work-plugins",
       "sourceType": "github"
     },
     "test-driven-development": {
@@ -1328,6 +1376,14 @@
       "source": "ai-evals-course/evals-skills",
       "sourceType": "github"
     },
+    "variant-analysis": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "computedHash": "3ec9c49ed7d71c732de360696f76a26252143077b293c063532de579c6a47e95",
+      "installMode": "copy",
+      "skillPath": "plugins/variant-analysis/skills/variant-analysis/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
     "vercel-composition-patterns": {
       "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
       "computedHash": "b65525acaa709f7565aefd21d5def822cb4169cb1e78cd0e4fef630f084ff088",
@@ -1374,6 +1430,14 @@
       "installMode": "copy",
       "skillPath": "skills/web-design-guidelines/SKILL.md",
       "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "web-quality-audit": {
+      "commit": "afa8da942115f2961fdbfa80807ea0b232ff6c00",
+      "computedHash": "fed16ecc3591b557381b15f4c1659b5536f064cecea851799c2dad4668b325b4",
+      "installMode": "copy",
+      "skillPath": "skills/web-quality-audit/SKILL.md",
+      "source": "addyosmani/web-quality-skills",
       "sourceType": "github"
     },
     "write-judge-prompt": {

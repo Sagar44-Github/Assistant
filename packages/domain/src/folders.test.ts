@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { above, belongs, below, link, misplaced, OwnPage, plain, tree } from './index.ts';
+import { above, belongs, below, kindOf, link, misplaced, OwnPage, plain, tree } from './index.ts';
 
 const f = (id: string, up: string | null, name = id) => ({ id, up, name });
 const l = [f('uni', null, 'University'), f('chem', 'uni', 'Chemistry'), f('lab', 'chem', 'Lab reports'), f('one', 'lab', 'First lab'), f('home', null, 'Home')];
@@ -19,6 +19,7 @@ it('suggests a folder only when one is clearly meant', () => {
   expect(belongs('Syllabus Chemistry 2027, chemistry exam', l)?.id).toBe('chem');
   expect(belongs('bring your lab reports', l)?.id).toBe('lab');
   expect(belongs('the report about the river', l)).toBeUndefined();
+  expect(['Chemistry syllabus 2027', 'Mon Tue Wed Thu Fri 9 Maths', 'Formula sheet', 'Dear parents'].map(kindOf)).toEqual(['syllabus', 'timetable', 'material', 'other']);
   expect(belongs('chemistry at the university', [f('a', null, 'Chemistry'), f('b', null, 'University')])).toBeUndefined();
 });
 

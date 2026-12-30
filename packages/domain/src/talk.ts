@@ -7,7 +7,7 @@ import { timeOf, whenOf } from './when.ts';
 
 /** What a sentence asks for. Every word, day and number of the answer is made from the plan, never by the AI. */
 export type Act =
-  | { do: 'done'; id: string; /** Not only the part of today */ all?: boolean } | { do: 'progress'; id: string; percent: number } | { do: 'undo' | 'fits' | 'more' | 'well' } | { do: 'letter'; text: string } | { do: 'why' | 'when'; id: string }
+  | { do: 'done'; id: string; /** Not only the part of today */ all?: boolean } | { do: 'progress'; id: string; percent: number } | { do: 'undo' | 'fits' | 'more' | 'well' } | { do: 'letter' | 'find'; text: string } | { do: 'why' | 'when'; id: string }
   | { do: 'day'; day: string; days: number }
   /** `yes`: the number of the plan the user agreed to */
   | { do: 'ops'; ops: Op[]; yes?: number; /** Said when it is done */ and?: string }
@@ -93,6 +93,10 @@ export function understand(text: string, plan: Plan, topic?: string): Act | null
   if (cmd === 'progress') { const m = /^(.*?) ?(\d{1,3}) ?%?$/.exec(rest); return m ? far(m[1]!, five(m[2]!)) : { do: 'say', words: 'Say it like this: /progress report 50' }; }
   if (cmd === 'add' && !rest) return { do: 'say', words: 'Write what it is right after it: /add essay by Friday, 2 hours' };
   if (cmd && !['why', 'day'].includes(cmd)) return null;
+
+  // what is written down somewhere (MEM-2)
+  const hunt = /^(?:search|find|look (?:up|for)) (?:for )?(.+) in (?:my |the )?(?:notes?|papers?|folders?|pages?)$/.exec(s) ?? /^what (?:did i (?:write|note)(?: down)?|(?:do|does) my (?:notes?|papers?|pages?|folders?) say) (?:about|on|for) (.+)$/.exec(s) ?? /^where did i (?:write|note) (?:down )?(.+)$/.exec(s);
+  if (hunt) return { do: 'find', text: hunt[1]! };
 
   let m = /^(?:i'm |i am |i've |i have |i )?(?:just |already |all |completely )?(?:done|finished|completed|did|ticked off)(?: with)?\b ?(.*)$/.exec(s) ?? /^(.+?) (?:is |are )?(?:all |now )?(?:done|finished|completed)(?: now)?$/.exec(s);
   if (m && !MAYBE.test(s) && !/\d ?%|\bhalf|^(?:what|which|who|is|are|how)\b/.test(s)) { const all = /\b(?:all of|completely|entirely|the whole)\b/; return done(m[1]!.replace(all, '').trim(), all.test(s)); }

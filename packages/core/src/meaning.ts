@@ -4,7 +4,7 @@ import { candidatesOf, Found } from './read.ts';
 
 // What the AI may say about a sentence, and what the code makes of it. The AI picks from this list and copies words. It never sees a way to change anything, and every day and number is worked out here.
 
-const DO = ['done', 'all_done', 'progress', 'plan_on', 'change', 'remove', 'less_time', 'away', 'more_time', 'well_again', 'undo', 'show_day', 'show_week', 'why', 'when', 'too_much', 'have_time', 'open_page'] as const, copied = z.string().nullable();
+const DO = ['done', 'all_done', 'progress', 'plan_on', 'change', 'remove', 'less_time', 'away', 'more_time', 'well_again', 'undo', 'show_day', 'show_week', 'why', 'when', 'too_much', 'have_time', 'open_page', 'find'] as const, copied = z.string().nullable();
 export const Meant = z.strictObject({
   acts: z.array(z.strictObject({ do: z.enum(DO), thing: z.number().nullable(), or: z.number().nullable(), day: copied, until: copied, from: copied, to: copied, amount: copied, name: copied, maybe: z.boolean() })),
   add: Found.shape.things, say: copied,
@@ -15,12 +15,12 @@ type Said1 = Meant['acts'][number];
 const MOST = 40, TITLE = 60, safe = (s: string, most: number) => s.replace(/[<>|\s]+/g, ' ').trim().slice(0, most), plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}%]+/gu, ' ').trim();
 const KIND: Record<string, string> = { exam: 'exam', deadline: 'work', task: 'work that may wait', event: 'happens', fixed: 'appointment', goal: 'goal', later: 'no date yet' };
 /** What the AI needs to know: today, the things with a number each, and the last lines. Never more than about 1,500 tokens (03, 11.5). */
-export function around(p: Plan, tz: string, now: Date, talk: { who: 'me' | 'app'; text: string }[], text: string) {
+export function around(p: Plan, tz: string, now: Date, talk: { who: 'me' | 'app'; text: string }[], text: string, notes = '') {
   const first = openNow(p), list = [...first, ...p.items.filter((i) => !first.includes(i) && (i.type !== 'work' || i.left) && (i.day >= p.day || i.type !== 'event')).sort((a, b) => a.day.localeCompare(b.day))].slice(0, MOST);
   const line = (i: Item) => { const next = p.entries.find((e) => e.itemId === i.id && !e.done); return [safe(i.title, TITLE), i.weekdays ? 'every week' : KIND[i.kind ?? i.type] ?? '', ...(i.type === 'goal' || i.type === 'later' || i.weekdays ? [] : [`${i.type === 'work' ? 'due ' : ''}${dayWords(i.day, p.day)}`]), ...(i.left ? [`${mins(i.left)} left`] : []), ...(next ? [`planned ${dayWords(next.day, p.day)}`] : [])].join(' | '); };
   return { list, text: [
     `Today is ${longDay(p.day)} ${p.day.slice(0, 4)}, ${clock(wall(now, tz).minute)}.`, `Areas: ${p.areas.map((a) => safe(a, 40)).join(', ') || 'none'}`,
-    `<plan>\n${list.map((i, n) => `${n + 1}. ${line(i)}`).join('\n') || 'empty'}\n</plan>`,
+    ...(notes ? [notes.trimEnd()] : []), `<plan>\n${list.map((i, n) => `${n + 1}. ${line(i)}`).join('\n') || 'empty'}\n</plan>`,
     `<talk>\n${talk.slice(-6).map((l) => `${l.who === 'me' ? 'person' : 'app'}: ${safe(l.text, 260)}`).join('\n')}\n</talk>`, `<message>\n${safe(text, 1000)}\n</message>`].join('\n') };
 }
 
@@ -95,6 +95,7 @@ export function actsOf(meant: Meant, list: Item[], p: Plan, tz: string, text: st
       case 'show_day': return [{ do: 'day', day: when && when.day >= today ? when.day : today, days: 1 }];
       case 'show_week': return [{ do: 'day', day: /next/i.test(a.day ?? '') ? addDays(sunday(today), 1) : today, days: 7 }];
       case 'why': case 'when': return one((x) => ({ do: a.do as 'why', id: x.id }));
+      case 'find': return [{ do: 'find', text: a.name ?? text }];
       case 'open_page': { const [, go, name] = PAGES.find(([re]) => re.test(`${a.name ?? ''} ${text}`)) ?? [0, '/settings', 'Settings']; return [{ do: 'say', words: `You change that on the page ${name}.`, go }]; }
       default: return [{ do: ({ well_again: 'well', undo: 'undo', too_much: 'fits', have_time: 'more' } as const)[a.do] }];
     }

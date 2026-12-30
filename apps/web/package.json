@@ -8,6 +8,13 @@
     "@app/domain": "workspace:*",
     "@app/ui": "workspace:*",
     "@tanstack/react-query": "5.108.10",
+    "@tiptap/extension-details": "3.35.3",
+    "@tiptap/extension-list": "3.35.3",
+    "@tiptap/extension-mention": "3.35.3",
+    "@tiptap/pm": "3.35.3",
+    "@tiptap/react": "3.35.3",
+    "@tiptap/starter-kit": "3.35.3",
+    "@tiptap/suggestion": "3.35.3",
     "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -20,16 +27,16 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/react": "19.3.4",
-    "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react": "6.4.0",
-    "vite": "8.4.6",
-    "vite-plugin-pwa": "2.0.0",
     "@app/config": "workspace:*",
     "@app/core": "workspace:*",
     "@app/testkit": "workspace:*",
     "@axe-core/playwright": "4.14.1",
-    "playwright": "1.66.1"
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "playwright": "1.66.1",
+    "vite": "8.4.6",
+    "vite-plugin-pwa": "2.0.0"
   },
   "scripts": {
     "dev": "vite",

@@ -37,10 +37,13 @@ export const plain = (p: OwnPage | null) => rows(p).map((r) => `${r.kind === 'do
 export const Folder = z.object({ id: z.uuid(), up: z.uuid().nullable(), name: z.string(), away: z.boolean(), quiet: z.int(), page: z.boolean() });
 export type Folder = z.infer<typeof Folder>;
 /** `folder` is empty until it was put somewhere. `letter`: it came in with this letter. */
-export const Paper = z.object({ id: z.uuid(), folder: z.uuid().nullable(), letter: z.uuid().nullable(), kind: paperKind, form: z.enum(['pdf', 'photo', 'text', 'link']), name: z.string(), url: z.string().nullable(), size: z.int(), /** What the app used it for */ used: z.string().nullable(), /** Its words are known, so they can be searched */ words: z.boolean(), createdAt: z.iso.datetime() });
+export const Paper = z.object({ id: z.uuid(), folder: z.uuid().nullable(), letter: z.uuid().nullable(), kind: paperKind, form: z.enum(['pdf', 'photo', 'text', 'link']), name: z.string(), url: z.string().nullable(), size: z.int(), /** What the app used it for */ used: z.string().nullable(), /** Its words are known, so they can be searched */ words: z.boolean(), /** The first of them */ peek: z.string().nullable().default(null), createdAt: z.iso.datetime() });
 export type Paper = z.infer<typeof Paper>;
 export const Papers = z.object({ papers: z.array(Paper), /** Bytes of the free space that are used */ used: z.int() });
 export type Papers = z.infer<typeof Papers>;
+/** What only opens with the folder: your page, and what is finished in it */
+export const FolderInside = z.object({ page: OwnPage.nullable(), done: z.array(z.object({ id: z.uuid(), title: z.string() })) });
+export type FolderInside = z.infer<typeof FolderInside>;
 
 type Tree = Pick<Folder, 'id' | 'up' | 'name'>;
 export const inside = <T extends Tree>(l: T[], id: string | null) => l.filter((f) => f.up === id);
@@ -63,5 +66,10 @@ export function belongs<T extends Tree>(text: string, folders: T[]): T | undefin
   const score = (f: T) => { const name = wordsOf(f.name); return name.length && name.every((w) => said.has(w)) ? Math.min(...name.map((w) => said.get(w)!)) + name.length + above(folders, f.id).length / 10 : 0; };
   const l = folders.map((f) => [score(f), f] as const).filter(([s]) => s).sort((a, b) => b[0] - a[0]);
   return l[0] && l[0][0] !== l[1]?.[0] ? l[0][1] : undefined;
+}
+/** What kind of paper it probably is. The user can change it. */
+export function kindOf(text: string): PaperKind {
+  const t = text.toLowerCase();
+  return /syllab|curriculum|course (outline|plan)/.test(t) ? 'syllabus' : /time ?table|class schedule/.test(t) || new Set(t.match(/\b(?:mon|tue|wed|thu|fri)/g)).size > 3 ? 'timetable' : /\b(my )?notes?\b|summary/.test(t.slice(0, 200)) ? 'notes' : /exercise|worksheet|slides|formula|chapter|script\b/.test(t.slice(0, 400)) ? 'material' : 'other';
 }
 export const megabytes = (bytes: number) => (bytes < 100_000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${bytes < 10_000_000 ? (bytes / 1e6).toFixed(1).replace('.0', '') : Math.round(bytes / 1e6)} MB`);

@@ -3,11 +3,13 @@ import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { asc, folders, inboxSources, isNull, items, papers, users } from '@app/db';
+import { inflateRawSync } from 'node:zlib';
+import { asc, changeSets, folders, inboxSources, isNull, items, papers, users } from '@app/db';
 import { type Changed, type Op, type OwnPage, type Proposal } from '@app/domain';
 import { fakeClock, testDatabase } from '@app/testkit';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { createChanges, createPapers, folderStore } from './index.ts';
+import { createAccount, createChanges, createPapers, folderStore, search } from './index.ts';
+import { notesFor } from './memory.ts';
 
 let t: Awaited<ReturnType<typeof testDatabase>>;
 beforeAll(async () => { t = await testDatabase(); });
@@ -17,8 +19,8 @@ async function person() {
   const id = randomUUIDv7(), clock = fakeClock('2026-12-29T08:00:00Z'), dir = mkdtempSync(join(tmpdir(), 'papers-')), changes = createChanges({ db: t.db, now: clock.now }), box = createPapers({ db: t.db, now: clock.now, store: folderStore(dir) });
   await t.db.asUser(id, (tx) => tx.insert(users).values({ id, email: `${id}@example.com`, displayName: 'Someone' }));
   const asks: string[] = [], send = async (...ops: Op[]) => { const r = await changes.apply(id, randomUUIDv7(), ops) as Changed | Proposal; if ('ask' in r) { asks.push(r.ask); return changes.apply(id, randomUUIDv7(), ops, r.seq) as Promise<Changed>; } return r; };
-  const all = () => t.db.asUser(id, async (tx) => ({ folders: (await tx.select().from(folders).orderBy(asc(folders.id))).map(({ updatedAt: _, ...f }) => f), papers: await tx.select().from(papers).where(isNull(papers.goneAt)).orderBy(asc(papers.id)), // what is deleted goes for real in a week
-     items: (await tx.select().from(items).orderBy(asc(items.id))).map(({ updatedAt: _, ...i }) => i), letters: await tx.select().from(inboxSources) }));
+  const all = () => t.db.asUser(id, async (tx) => ({ folders: (await tx.select().from(folders).orderBy(asc(folders.id))).map((f) => ({ ...f, updatedAt: null })), papers: await tx.select().from(papers).where(isNull(papers.goneAt)).orderBy(asc(papers.id)), // what is deleted goes for real in a week
+     items: (await tx.select().from(items).orderBy(asc(items.id))).map((i) => ({ ...i, updatedAt: null })), letters: await tx.select().from(inboxSources) }));
   const file = (text: string, form: 'pdf' | 'photo' = 'pdf', letter?: string) => box.add(id, { form, name: 'A file', ...(letter && { letter }) }, Readable.from([Buffer.from(text.slice(0, 2)), Buffer.from(text.slice(2))]), text.length);
   return { id, clock, dir, changes, box, asks, send, all, file };
 }
@@ -56,6 +58,7 @@ it('a paper says what it was used for, and its folder cannot be a wrong one', as
   await t.db.asUser(u.id, (tx) => tx.insert(inboxSources).values({ id: letter, userId: u.id, kind: 'pdf', name: 'Syllabus', hash: 'x', pages: [{ text: 'Exam' }], status: 'found', found: [{ item: { type: 'later', title: 'Exam', scene: 'desk' }, check: [], quote: 'Exam', unclear: 'no', state: 'open' }] }));
   await u.send({ op: 'folder.create', id: a, name: 'A', up: null }, { op: 'folder.create', id: b, name: 'B', up: a });
   const { id } = await u.file('%PDF-1.7 x', 'pdf', letter);
+  expect(await u.box.read(u.id, id)).toEqual({ text: 'Exam' }); // the letter was read before the file was here
   expect((await u.send({ op: 'letter.file', id: letter, folder: b, kind: 'syllabus' })).summary).toBe('A file lies in B now.');
   await u.send({ op: 'item.create', item: { type: 'later', title: 'Exam', scene: 'desk', folder: b } }, { op: 'letter.sort', id: letter, kept: [0], gone: [] });
   expect((await u.box.list(u.id)).papers).toMatchObject([{ id, folder: b, kind: 'syllabus', used: 'I read this: Exam out of it is in your plan.', size: 10 }]);
@@ -83,4 +86,49 @@ it('a file is what it says, comes back whole, and is thrown away for real only a
   u.clock.add({ days: 8 }); await u.box.clean();
   expect(readdirSync(join(u.dir, u.id))).toEqual([]);
   expect((await u.box.list(u.id)).used).toBe(0);
+});
+
+it('what is written down is found again, and goes along when the AI guesses how long something takes', async () => {
+  const [u, other] = [await person(), await person()], chem = randomUUIDv7(), paper = (await u.file('%PDF-1.7 x')).id;
+  await u.box.words(u.id, paper, 'Week 1: atoms\nWeek 2: acids and bases. Read chapter 4\nMidterm on 12 February');
+  await u.send({ op: 'folder.create', id: chem, name: 'Chemistry', up: null }, { op: 'folder.write', id: chem, page }, { op: 'paper.set', id: paper, folder: chem, kind: 'syllabus' });
+  expect(await search(t.db, u.id, 'where did I write about acids?')).toEqual([{ kind: 'paper', id: paper, folder: chem, name: 'A file', line: 'Week 2: acids and bases.' }]);
+  expect(await search(t.db, u.id, '100% slow')).toMatchObject([{ kind: 'page', id: chem, line: 'Slow in chemistry' }]);
+  expect(await search(t.db, other.id, 'acids slow')).toEqual([]);
+  const notes = await notesFor(t.db, u.id, 'Chemistry problem set by Friday');
+  expect(notes).toContain('Slow in chemistry'); expect(notes).toContain('Syllabus: Week 1');
+  expect(await notesFor(t.db, u.id, 'Buy milk')).toBe('');
+});
+
+it('gives everything along as one zip file, and nothing is left after the account was deleted', async () => {
+  const a = await person(), b = await person(), account = createAccount({ db: t.db, papers: a.box, now: a.clock.now }), up = randomUUIDv7(), paper = (await a.file('%PDF-1.7 my own words')).id, twin = (await a.file('%PDF-1.7 the second')).id;
+  await a.send({ op: 'folder.create', id: up, up: null, name: 'Physics: 1/2' } as Op);
+  await a.send({ op: 'paper.set', id: paper, folder: up }, { op: 'paper.set', id: twin, folder: up });
+  await b.send({ op: 'folder.create', id: randomUUIDv7(), up: null, name: 'Not mine' } as Op);
+  const zip = Buffer.concat(await (await account.everything(a.id)).toArray()), end = zip.length - 22, found = new Map<string, Buffer>();
+  for (let at = zip.readUInt32LE(end + 16), i = 0; i < zip.readUInt16LE(end + 10); i++) { // read back from its own list of contents
+    const n = zip.readUInt16LE(at + 28), start = zip.readUInt32LE(at + 42), from = start + 30 + zip.readUInt16LE(start + 26);
+    found.set(zip.toString('utf8', at + 46, at + 46 + n), inflateRawSync(zip.subarray(from, from + zip.readUInt32LE(at + 20))));
+    at += 46 + n;
+  }
+  expect([...found.keys()]).toEqual(['everything.json', 'papers/Physics_ 1_2/A file.pdf', 'papers/Physics_ 1_2/A file 2.pdf']);
+  expect(found.get('papers/Physics_ 1_2/A file.pdf')!.toString()).toBe('%PDF-1.7 my own words');
+  const all = JSON.parse(found.get('everything.json')!.toString()) as Record<string, { name?: string }[]>;
+  expect(all['folders']!.map((f) => f.name)).toEqual(['Physics: 1/2']);
+  expect(JSON.stringify(all)).not.toContain(`${a.id}/`); // where a file is stored is nobody's business
+
+  await account.leave(a.id);
+  const rows = async (id: string) => t.db.asUser(id, async (tx) => (await tx.select().from(users)).length + (await tx.select().from(folders)).length);
+  expect([await rows(a.id), await rows(b.id), readdirSync(a.dir, { recursive: true }).filter((f) => String(f).includes(paper) || String(f).includes(twin))]).toEqual([0, 2, []]);
+});
+
+it('old changes go after a month, but the last one can still be taken back', async () => {
+  const u = await person(), one = randomUUIDv7(), two = randomUUIDv7(), left = () => t.db.asUser(u.id, (tx) => tx.select({ id: changeSets.id }).from(changeSets));
+  await u.send({ op: 'folder.create', id: one, up: null, name: 'One' });
+  const last = await u.send({ op: 'folder.create', id: two, up: null, name: 'Two' }) as Changed;
+  await t.db.asUser(u.id, (tx) => tx.update(changeSets).set({ createdAt: new Date('2026-11-01T08:00:00Z') }));
+  await t.db.system.cleanup(u.clock.now());
+  expect(await left()).toEqual([{ id: last.id }]);
+  await u.changes.undo(u.id, last.id);
+  expect((await u.all()).folders.map((f) => [f.name, !!f.goneAt])).toContainEqual(['One', false]);
 });

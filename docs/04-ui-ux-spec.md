@@ -356,7 +356,7 @@ The tone changes how messages are worded and how often a warning is repeated. It
 
 ### 7.16 Search \[V1\]
 
-`Ctrl+K` or More. Finds items, folders, notes, papers and places in the app (`GET /v1/search`). Recent ones appear before typing. Arrow keys and Enter work.
+`Ctrl+K` or More. Finds items, folders, notes, papers and places in the app (`POST /v1/search`). Recent ones appear before typing. Arrow keys and Enter work.
 
 ### 7.17 First start \[V1\]
 
@@ -561,7 +561,7 @@ The app may be heavy (D24). It may not feel slow. These numbers keep the two apa
 | Inbox | `GET` and `POST /v1/inbox`, `POST /v1/inbox/share`, `GET /v1/inbox/:id`, `POST /v1/inbox/:id/read`, `POST /v1/changesets` |
 | No date yet | `GET /v1/vague`, `PATCH /v1/items/:id` |
 | Folders | `GET, POST, PATCH /v1/areas`, `POST /v1/areas/:id/files`, `POST /v1/areas/:id/links`, `PATCH, DELETE /v1/files/:id`, `GET /v1/storage` |
-| Search | `GET /v1/search` |
+| Search | `POST /v1/search` |
 | Routine and priorities | `GET, PUT /v1/routine`, `GET, PATCH /v1/categories` |
 | Notifications | `POST /v1/devices`, `POST /v1/notifications/:id/action`, `GET, PATCH /v1/settings` |
 
@@ -575,7 +575,7 @@ The design needs the following changes. They are approved and recorded in the Ma
 | 2 | `page_font` on `areas` and `items`: **dropped**, it belonged to the Notion look | |
 | 3 | `user_settings`: `theme`, `density`, `sound`, `haptics`, `wind_down_minutes`. `mascot_enabled` and `theme` are **dropped** (D36, one theme). The effects level is kept on each device, not in the database. | Personalization settings |
 | 4 | A `scene` suggestion in the extraction `Candidate` schema | The AI picks one of 27 names. Unknown names become `desk`. |
-| 5 | `GET /v1/search?q` over items, areas and notes (uses the existing full-text columns) | Command palette |
+| 5 | `POST /v1/search` over pages, papers and what is done. The rest is found on the phone. | Command palette |
 | 6 | `POST /v1/changesets` so the UI can propose operations itself (drag to another day, quick disruption buttons, overload choices, routine edits) | Today the catalog only builds change sets internally |
 | 7 | `areas.sort_key` (fractional index, within the parent folder) | Sort folders by hand |
 | 8 | `read_at` on `notifications` and `GET /v1/notifications` | Notification center |

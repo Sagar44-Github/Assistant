@@ -247,7 +247,7 @@ The job queue (pg-boss, from Phase 2) keeps its own tables in a separate schema.
 ### 6.4 Migrations, retention and search
 
 - **Migrations** are forward-only, reviewed, and use expand-then-contract so a deploy never breaks the running version. They run as a separate step before the new containers start.
-- **Retention.** Last 50 plan snapshots per user, diffs 30 days. Messages kept until the user deletes them. Notifications and idempotency keys purged after 14 days and 24 hours, sessions 7 days after their end, the audit log after 1 year. Raw uploaded files are deleted after extraction, except those in a folder or when `keep_all_files` is on. Before an upload is stored, the used space is checked against 1 GB.
+- **Retention.** Only the newest change keeps the plan before it. Changes 30 days, the newest one stays so it can be undone. Messages kept until the user deletes them. Notifications and idempotency keys purged after 14 days and 24 hours, sessions 7 days after their end, the audit log after 1 year. Raw uploaded files are deleted after extraction, except those in a folder or when `keep_all_files` is on. Before an upload is stored, the used space is checked against 1 GB.
 - **Search.** V1 uses Postgres full-text search for area notes and items. Embeddings (pgvector) are considered only if retrieval quality proves poor (V1.5).
 
 ## 7. API specification
@@ -282,7 +282,7 @@ The job queue (pg-boss, from Phase 2) keeps its own tables in a separate schema.
 | --- | --- | --- |
 | GET /v1/auth/google/start, GET /v1/auth/google/callback | Sign-in with Google | V1 |
 | POST /v1/auth/logout, GET /v1/me | End session, current user and settings | V1 |
-| DELETE /v1/me | Start account deletion | V1 |
+| DELETE /v1/me | Deletes the account at once, only with the typed word | V1 |
 | GET, PUT /v1/routine | Routine blocks and day-type rules | V1 |
 | POST /v1/routine/exceptions | Temporary capacity change (normally created through a change set) | V1 |
 | GET, POST, PATCH /v1/categories | Category ranking, including the proposed ranking | V1 |
@@ -310,7 +310,7 @@ The job queue (pg-boss, from Phase 2) keeps its own tables in a separate schema.
 | POST /v1/devices, DELETE /v1/devices/:id | Register or remove a push subscription | V1 |
 | POST /v1/notifications/:id/action | Done or need-more-time from a notification | V1 |
 | GET, PATCH /v1/settings | Per-user settings | V1 |
-| GET /v1/export; GET /v1/search?q; GET /v1/notifications | Full data export; search across items, areas and notes; notification history with read state | V1 |
+| GET /v1/export; POST /v1/search; GET /v1/notifications | Everything as one zip file, written while it is sent; search on pages, in papers and in what is done (the words go in the body, because addresses end up in logs); notification history with read state | V1 |
 | POST /v1/calendar/connect, GET /v1/calendar/status, DELETE /v1/calendar | Google Calendar link | V1.5 |
 | GET /healthz, GET /readyz | Liveness and readiness | V1 |
 | POST /internal/tick | Called every minute by the timer with a secret. Starts due rollovers and reminders. Safe to call twice. | V1 |
@@ -362,7 +362,7 @@ type ChangeSetProposal = {
 - **Sessions.** An opaque random 256-bit token in the cookie. Only its SHA-256 hash is stored. Expiry slides for 30 days with an absolute limit of 90 days. Logout revokes the row. Sign-in from a new device is logged.
 - **Devices.** A push subscription is a device record, separate from the session. It is removed when the push service reports it gone or when the user removes it.
 - **Authorization.** There are no roles in V1. Every query runs under the user's RLS context (section 6.2). The worker sets the same context per user before touching their data.
-- **Account deletion.** After a typed confirmation, one job deletes all rows, storage objects, subscriptions and stored tokens.
+- **Account deletion.** After a typed word, first the files go, then the user with all rows, phones and sessions. If the storage does not answer, nothing is deleted and it can be tried again.
 - **Google tokens \[V1.5\].** Encrypted with AES-256-GCM using a key held in the secret store, separate from the database. They are never returned by any API or written to logs.
 
 ## 9. Planner service internals
@@ -850,7 +850,7 @@ Two-way calendar sync needs the write scope and conflict rules. WhatsApp needs t
 | Items, plan, change sets, messages | Planning, undo, history | While the account exists | With account deletion or user action |
 | Files and extracted text | Extraction, estimates, folders | Until the user removes them from the folder, otherwise deleted after reading | With account deletion or user action |
 | LLM call metadata | Debugging and cost control | 90 days | Automatic |
-| Audit log | Accountability | 1 year | Anonymized at account deletion |
+| Audit log | Accountability | 1 year | With account deletion |
 
 The user can export everything and delete everything. Recheck the AI provider's data terms before first real use (`08-free-setup.md`).
 
@@ -860,7 +860,7 @@ The user can export everything and delete everything. Recheck the AI provider's 
 
 - **Logs.** Structured JSON with timestamp, level, `traceId`, hashed user id, module, route, duration and error code. No message text, no file contents, no tokens.
 - **Errors.** Sentry's free plan, with personal data removed before sending.
-- **Health page.** Settings shows: last tick, last backup, reminders sent late or failed, AI calls used today, undo rate, failed jobs. This replaces dashboards.
+- **Health page.** Settings shows: last tick, last backup, how many messages came on time, the size of the database (red over 400 MB), and the questions to the AI today. This replaces dashboards. Failed jobs stand in Render's log.
 
 ### 17.2 Service objectives and alerts
 
@@ -875,6 +875,8 @@ One user does not need a pager. The app sends **you** a push notification when s
 | Database filling up | Over 400 MB of the 500 MB |
 
 ### 17.3 Runbooks
+
+The steps in simple words, for the user: `09-when-something-breaks.md`.
 
 | Situation | First steps |
 | --- | --- |

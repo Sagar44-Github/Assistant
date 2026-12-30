@@ -2,9 +2,9 @@ import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import { type Config, isLocal } from '@app/config';
-import { type Changes, type Chat, type Google, type Identity, type Inbox, NewPaper, type Notifications, type PaperBox } from '@app/core';
+import { type Changes, type Chat, createAccount, type Google, type Identity, type Inbox, NewPaper, type Notifications, type PaperBox, search } from '@app/core';
 import type { Db } from '@app/db';
-import { AppError, type Health, type Me, NewChange, NewDevice, MOST, NewLetter, NewLine, NewTestReminder } from '@app/domain';
+import { AppError, type Health, Hunt, type Me, NewChange, NewDevice, MOST, NewLetter, NewLine, NewTestReminder } from '@app/domain';
 import cookies from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
@@ -73,21 +73,26 @@ export async function buildApp({ config, db, identity, google, changes, notifica
   });
 
   // ---------- the app ----------
+  const account = createAccount({ db, papers, now: () => new Date() });
   const signedIn = auth(app, { identity, google, dataKey: config.DATA_KEY, secure });
   await app.register(async (v1) => {
     v1.addHook('preHandler', signedIn);
     const id = z.strictObject({ id: z.uuid() }), few = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
 
     v1.get('/me', async (req): Promise<Me> => { const s = me(req); return { id: s.userId, email: s.email, name: s.name, pushKey: config.VAPID_PUBLIC_KEY, timezone: s.timezone }; });
-    v1.get('/health', async (): Promise<Health> => {
+    // ---------- all of it, to take along or to delete for good ----------
+    v1.get('/export', { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (req, reply) => reply.headers({ 'content-type': 'application/zip', 'cache-control': 'no-store', 'content-disposition': 'attachment; filename="assistant.zip"' }).send(await account.everything(me(req).userId)));
+    v1.delete('/me', few, async (req, reply) => { read(z.strictObject({ word: z.literal('delete') }), req.body); await account.leave(me(req).userId); return reply.code(204).send(); });
+    v1.get('/health', async (_req): Promise<Health> => {
       const beats = new Map((await db.system.heartbeats()).map((b) => [b.name, b.at.toISOString()]));
-      return { lastTick: beats.get('tick') ?? null, lastBackup: beats.get('backup') ?? null, startedAt: startedAt.toISOString() };
+      return { lastTick: beats.get('tick') ?? null, lastBackup: beats.get('backup') ?? null, startedAt: startedAt.toISOString(), size: await db.system.size(), asked: await account.asked(me(_req).userId) };
     });
     // ---------- the plan, and the only two ways to change it ----------
     v1.get('/plan', (req) => changes.plan(me(req).userId));
     v1.post('/changesets', async (req) => { const { ops, yes, dry } = read(NewChange, req.body); return changes.apply(me(req).userId, read(z.uuid(), req.headers['idempotency-key']), ops, yes, dry); });
     v1.post('/undo', async (req) => changes.undo(me(req).userId, read(id, req.body).id));
     // ---------- the talk. The phone gives each sentence its id, so it can send it again after a lost connection, and read what was answered meanwhile ----------
+    v1.post('/search', (req) => search(db, me(req).userId, read(Hunt, req.body).q));
     v1.get('/chat', (req) => chat.lines(me(req).userId));
     v1.post('/chat', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, (req) => chat.say(me(req).userId, read(NewLine, req.body)));
     // ---------- the letters. What is found in them gets into the plan only through a change, like everything else ----------
@@ -112,7 +117,8 @@ export async function buildApp({ config, db, identity, google, changes, notifica
       const p = await papers.open(me(req).userId, read(id, req.params).id);
       return reply.headers({ 'content-type': p.type, 'content-length': p.size, 'cache-control': 'private, max-age=31536000, immutable', 'content-disposition': `inline; filename*=UTF-8''${encodeURIComponent(p.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}` }).send(p.body);
     });
-    v1.get('/folders/:id/page', (req) => papers.page(me(req).userId, read(id, req.params).id));
+    v1.post('/papers/:id/letter', async (req, reply) => { await papers.letter(me(req).userId, read(id, req.params).id, read(id, req.body).id); return reply.code(204).send(); });
+    v1.get('/folders/:id', (req) => papers.inside(me(req).userId, read(id, req.params).id));
     v1.get('/devices', (req) => notifications.devices(me(req).userId));
     v1.post('/devices', few, async (req, reply) => reply.code(201).send(await notifications.addDevice(me(req).userId, read(NewDevice, req.body))));
     v1.delete('/devices/:id', async (req, reply) => { await notifications.removeDevice(me(req).userId, read(id, req.params).id); return reply.code(204).send(); });

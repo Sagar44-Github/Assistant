@@ -22,3 +22,6 @@ services:
       - { key: DATA_KEY, sync: false }
       - { key: VAPID_PUBLIC_KEY, sync: false }
       - { key: VAPID_PRIVATE_KEY, sync: false }
+      - { key: FILES_URL, sync: false }
+      - { key: FILES_KEY, sync: false }
+      - { key: AI_KEY, sync: false }

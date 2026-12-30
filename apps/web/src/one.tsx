@@ -3,16 +3,18 @@ import { Button, Calendar, Fact, Field, type Fill, Page, Sheet, Steps } from '@a
 import { type FormEvent, useState } from 'react';
 import type { Send } from './changes.ts';
 import { back } from './device.ts';
+import { FolderPick } from './folders.tsx';
 import { Choose, type Common, Offline, said } from './pages.tsx';
 import { cap, due, FIRMNESS, GUESS, LONG, span, time, WeekDays, FromTo, HowOften, weeklyOf } from './today.tsx';
 
-type What = 'name' | 'area' | 'give' | 'due' | 'move' | 'minutes' | 'firm' | 'scene' | 'notes' | 'day' | 'time';
+type What = 'name' | 'area' | 'folder' | 'give' | 'due' | 'move' | 'minutes' | 'firm' | 'scene' | 'notes' | 'day' | 'time';
 type Props = Common & { plan: Plan; id: string; tz: string; send: Send; /** Everything at once, also what kind of thing it is */ onChange(i: Item): void };
 
 /** Everything I know about one thing. Each fact is changed right where it stands. The camera is at its window. */
 export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
   const i = plan.items.find((x) => x.id === id), up = <Button className="up" onClick={back}>Back</Button>, [what, ask] = useState<What | null>(null), [reasons, tell] = useState(false);
   if (!i) return <Page onHole={onHole} head={<>{up}<h1>This is gone</h1><p className="small">It is done, or it was deleted.</p></>} />;
+  const folder = plan.folders.find((f) => f.id === i.folder);
   const change = (op: Op, then?: () => void) => { ask(null); void send(op).then((ok) => { if (ok) then?.(); }).catch((e) => say(said(e))); }, edit = (more: object) => change({ op: 'item.update', id: i.id, item: { ...asSaid(i, tz), ...more } as NewItem });
   const day = plan.day, work = i.type === 'work', mine = plan.entries.filter((e) => e.itemId === i.id && e.kind !== 'goal'), next = mine.find((e) => !e.done), last = mine.findLast((e) => e.done && e.day === day), not = plan.notToday.find((x) => x.itemId === i.id), none = plan.overflow.find((o) => o.itemId === i.id);
   const percent = work ? Math.round((1 - i.left! / i.minutes!) * 100) : 0, on = (d: string) => cap(dayWords(d, day).replace(/^on /, '')), at = i.at ? hhmm(wall(new Date(i.at), tz).minute) : '';
@@ -21,7 +23,7 @@ export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
   const because = [not && `Not today: ${whyNotToday(not, plan)}`, ...new Set(mine.filter((e) => !e.done).map(why))].filter(Boolean);
   return (
     <>
-      <Page look="scene" onHole={onHole} head={<>{up}<h1>{i.title}</h1><p className="small">{state}</p>{none && <p className="alarm">{mins(none.minutes)} found no room before the end.</p>}<Offline /></>}>
+      <Page look="scene" onHole={onHole} head={<>{up}<h1>{i.title}</h1><p className="small">{state}</p>{folder && <a className="button" href={`/folders/${folder.id}`}>In the folder {folder.name}</a>}{none && <p className="alarm">{mins(none.minutes)} found no room before the end.</p>}<Offline /></>}>
         {work && <Steps percent={percent} onChoose={(p) => { if (Math.abs(p - percent) > 2) change({ op: 'item.progress', id: i.id, percent: p }); }} />}
         {work && <div className="actions">
           {next?.day === day ? <Button look="main" onClick={() => change({ op: 'entry.done', id: next.id, done: true })}>Done, light off</Button> : last ? <Button look="other" onClick={() => change({ op: 'entry.done', id: last.id, done: false })}>Turn the light on again</Button> : i.left ? <Button look="other" onClick={() => change({ op: 'item.progress', id: i.id, percent: 100 })}>Already done</Button> : null}
@@ -36,6 +38,7 @@ export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
             <Fact name="How firm" value={FIRMNESS[i.kind ?? 'deadline']} onOpen={() => ask('firm')} /></>}
           {(i.type === 'event' || i.type === 'fixed') && <><Fact name="Day" value={i.weekdays ? `${cap(rhythm(i))}${ends(i)}` : on(i.day)} onOpen={() => ask('day')} /><Fact name="Time" value={span(i, tz) || 'No time yet'} onOpen={() => ask('time')} /></>}
           {i.type !== 'event' && i.type !== 'fixed' && <Fact name="Belongs to" value={i.area ?? 'You did not say'} onOpen={() => ask('area')} />}
+          <Fact name="Folder" value={folder?.name ?? 'In none'} onOpen={() => ask('folder')} />
           <Fact name="In the window" value={SCENES[i.scene]} onOpen={() => ask('scene')} />
           <Fact name="Notes" value={i.notes ?? 'None'} onOpen={() => ask('notes')} />
           <Fact name="It is" value={work ? 'Something to do' : i.type === 'goal' ? 'A goal' : i.type === 'later' ? 'Without a date' : 'Something that happens'} onOpen={() => onChange(i)} />
@@ -48,6 +51,7 @@ export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
       <Sheet title="How long does it take?" open={what === 'minutes'} onClose={() => ask(null)}><Choose list={[...new Set([...LONG, i.minutes ?? 30])].sort((a, b) => a - b).map((m) => [String(m), mins(m), m === i.minutes ? (i.guessed ? 'my guess, tap if it is right' : 'now') : ''])} chosen={String(i.minutes)} onChoose={(m) => (+m === i.minutes && !i.guessed ? ask(null) : edit({ minutes: +m, guessed: false }))} /></Sheet>
       <Sheet title="How firm is the day?" open={what === 'firm'} onClose={() => ask(null)}><Choose list={Object.entries(FIRMNESS).map(([k, words]) => [k, words, ''])} chosen={i.kind ?? 'deadline'} onChoose={(kind) => (kind === i.kind ? ask(null) : edit({ kind }))} /></Sheet>
       <Sheet title="What does it belong to?" open={what === 'area'} onClose={() => ask(null)}><Choose list={[...plan.areas.map((a, k): [string, string, string] => [a, a, k ? '' : 'Comes first']), ['', 'Nothing of it', '']]} chosen={i.area ?? ''} onChoose={(a) => (a === (i.area ?? '') ? ask(null) : edit({ area: a || null }))} /></Sheet>
+      <Sheet title="In which folder does it lie?" open={what === 'folder'} onClose={() => ask(null)}><FolderPick folders={plan.folders} chosen={i.folder} none="In no folder" send={send} say={say} onPick={(id) => (id === i.folder ? ask(null) : edit({ folder: id }))} /></Sheet>
       <Sheet title="When should it be done?" open={what === 'give'} onClose={() => ask(null)}><GiveTime plan={plan} me={i} onLeave={() => ask(null)} onGive={(item) => change({ op: 'item.update', id: i.id, item })} /></Sheet>
       <Sheet title="What do you see in the window?" open={what === 'scene'} onClose={() => ask(null)}><Choose<Scene> list={Object.entries(SCENES).map(([k, words]) => [k as Scene, words, ''])} chosen={i.scene} onChoose={(scene) => (scene === i.scene ? ask(null) : edit({ scene }))} /></Sheet>
       <Sheet title="Due on which day?" open={what === 'due'} onClose={() => ask(null)}><Dated plan={plan} me={i} day={asDay(i, tz)} last={addDays(day, 730)} time={at} yes="That day" onLeave={() => ask(null)} onSave={(d, t) => edit({ day: d, time: t || undefined })} /></Sheet>

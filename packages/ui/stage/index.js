@@ -4,12 +4,18 @@ import { Tower, trash } from './tower.js';
 import { day as shown } from './day.js';
 
 // Where a place lies on the free part of the screen, from the left and from below. The camera leaves towards it and comes back out of it.
-const PLACE = { routine: [0.88, 0.5], week: [0.5, 0.25], why: [0.25, 0.12], calls: [0.75, 0.12], prio: [0.5, 0.4], later: [0.1, 0.06], month: [0.5, 0.25], inbox: [0.5, 0.1], chat: [0.5, 0.35], settings: [0.2, 0.1], desk: [0.2, 0.1] };
+const PLACE = { routine: [0.88, 0.5], week: [0.5, 0.25], why: [0.25, 0.12], calls: [0.75, 0.12], prio: [0.5, 0.4], later: [0.1, 0.06], month: [0.5, 0.25], inbox: [0.5, 0.1], folders: [0.75, 0.06], chat: [0.5, 0.35], settings: [0.2, 0.1], desk: [0.2, 0.1] };
 // The other places are made when they are opened for the first time. `show`: what is seen there.
 const MAKE = { chat: async (_, tower) => new (await import('./flat.js')).Flat(tower, _), routine: async (env) => new (await import('./blinds.js')).Blinds(env), week: async () => new (await import('./week.js')).Week(), why: async (env) => new (await import('./keys.js')).Keys(env), calls: async (env) => new (await import('./bells.js')).Bells(env), later: async (env) => new (await import('./cases.js')).Cases(env), settings: async (env) => new (await import('./fuse.js')).Fuse(env), month: async () => new (await import('./month.js')).Month(),
   inbox: async (env) => { const [{ Mail }] = await Promise.all([import('./mail.js'), ...['400 40px Barlow', '500 40px Barlow'].map((f) => document.fonts.load(f).catch(() => {}))]); return new Mail(env); },
+  folders: async (env) => { const [{ Archive }] = await Promise.all([import('./archive.js'), ...['400 40px Barlow', '500 40px Barlow'].map((f) => document.fonts.load(f).catch(() => {}))]); return new Archive(env); },
   prio: async () => { const { Board } = await import('./board.js'); await document.fonts.load('400 25px Barlow').catch(() => {}); return new Board(); } };
-const SHOW = { routine(W, p, fresh) { W.plans = p.days; W.show(p.side, p.minute, p.quick || fresh); }, week(W, p, fresh) { if (fresh || W.from !== p.from) W.dark(); W.from = p.from; W.sel = p.sel; W.set(p.days); }, inbox(W, p, fresh) { W.show(p, fresh); }, chat(W, p, fresh) { if (fresh) { W.enter(); W.seen = p.changed; } W.show(p.ids); if (p.ids.length) W.watch(); else if (W.seen !== p.changed) W.watch(7); else W.rest(); W.seen = p.changed; }, ...Object.fromEntries(['why', 'calls', 'prio', 'later', 'settings', 'month'].map((k) => [k, (W, p) => { W.show(p); }])) };
+const SHOW = { folders(W, p) { W.show(p); }, routine(W, p, fresh) { W.plans = p.days; W.show(p.side, p.minute, p.quick || fresh); }, week(W, p, fresh) { if (fresh || W.from !== p.from) W.dark(); W.from = p.from; W.sel = p.sel; W.set(p.days); }, inbox(W, p, fresh) { W.show(p, fresh); }, chat(W, p, fresh) { if (fresh) { W.enter(); W.seen = p.changed; } W.show(p.ids); if (p.ids.length) W.watch(); else if (W.seen !== p.changed) W.watch(7); else W.rest(); W.seen = p.changed; }, ...Object.fromEntries(['why', 'calls', 'prio', 'later', 'settings', 'month'].map((k) => [k, (W, p) => { W.show(p); }])) };
+// Everything a place has drawn, to give the graphics memory back
+const SCENES = { routine: (W) => [W.F.S, W.glass, ...W.flats.map((f) => f.R.scene)], week: (W) => [W.sky.scene], folders: (W) => [W.hall.S, W.desk.S] }, scenes = (at, W) => [...(SCENES[at]?.(W) ?? []), W.scene].filter(Boolean);
+/** Pictures too. One that another place uses as well is simply loaded again there. What was mirrored cannot be loaded again, so it stays. */
+const pictures = (S) => S.traverse((o) => { for (const m of [o.material].flat()) if (m) for (const v of [...Object.values(m), ...Object.values(m.uniforms ?? {}).map((u) => u?.value)]) if (v?.isTexture && !v.isRenderTargetTexture) v.dispose(); });
+const KEEP = 5; // so many places stay ready besides the building
 // The one canvas of the app and its one drawing loop. Words never wait for it, and it never changes data.
 export function createBuilding(host, { effects = 'full', onTap, onReady, onLost, onCord, onLine, onStreet } = {}) {
   const canvas = host.appendChild(document.createElement('canvas'));
@@ -65,12 +71,12 @@ export function createBuilding(host, { effects = 'full', onTap, onReady, onLost,
   document.addEventListener('visibilitychange', seenAgain);
 
   // ---------- hands ----------
-  const listen = new AbortController(), on = (el, type, f) => el.addEventListener(type, f, { passive: true, signal: listen.signal }); let down;
-  on(canvas, 'pointerdown', (e) => { if (trip || rest) { if (trip) trip.k = 1; else rest.k = 1; poke(); return; } if (want?.at === 'routine' && world() === made.routine && made.routine.hit(e.clientX, e.clientY)) { cord = e.clientY; made.routine.pull(0); onCord?.(0); try { canvas.setPointerCapture(e.pointerId); } catch { /* the finger is already up */ } return; } down = [e.clientX, e.clientY]; });
-  const letGo = () => { if (cord === null) return; cord = null; made.routine.release(); onCord?.(null); poke(); };
+  const listen = new AbortController(), on = (el, type, f) => el.addEventListener(type, f, { passive: true, signal: listen.signal }); let down, hand = false;
+  on(canvas, 'pointerdown', (e) => { if (trip || rest) { if (trip) trip.k = 1; else rest.k = 1; poke(); return; } if (want?.at === 'routine' && world() === made.routine && made.routine.hit(e.clientX, e.clientY)) { cord = e.clientY; made.routine.pull(0); onCord?.(0); try { canvas.setPointerCapture(e.pointerId); } catch { /* the finger is already up */ } return; } down = [e.clientX, e.clientY]; if (want?.at === 'folders' && world() === made.folders && made.folders.grab(e.clientX, e.clientY)) { hand = true; poke(); try { canvas.setPointerCapture(e.pointerId); } catch { /* the finger is already up */ } } });
+  const letGo = () => { if (hand) { hand = false; made.folders.drop(); poke(); } if (cord === null) return; cord = null; made.routine.release(); onCord?.(null); poke(); };
   on(canvas, 'pointerup', letGo); on(canvas, 'pointercancel', letGo);
-  on(canvas, 'pointerup', (e) => { const d = down; down = null; if (!d || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 8) return; const w = world(); if (w !== tower) { const k = w === made.week ? w.hit(e.clientX, e.clientY) : -1; if (k >= 0) onTap?.(`@day/${k}`); const paper = w === made.inbox && w.hit(e.clientX, e.clientY); if (paper) onTap?.(paper); return; } if (tower.busy()) tower.skip(); else { const id = tower.zoom ? null : tower.hit(e.clientX, e.clientY); if (id) onTap?.(id); } poke(); });
-  on(window, 'pointermove', (e) => { if (cord !== null) { made.routine.pull(e.clientY - cord); onCord?.(e.clientY - cord); poke(); } else if (still) { if (want?.at === 'prio' && e.buttons) poke(); } else world().point((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); });
+  on(canvas, 'pointerup', (e) => { const d = down; down = null; if (!d || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 8) return; const w = world(); if (w !== tower) { const k = w === made.week ? w.hit(e.clientX, e.clientY) : -1; if (k >= 0) onTap?.(`@day/${k}`); const paper = w === made.inbox ? w.hit(e.clientX, e.clientY) : w === made.folders && w.tap(e.clientX, e.clientY); if (paper) onTap?.(paper); return; } if (tower.busy()) tower.skip(); else { const id = tower.zoom ? null : tower.hit(e.clientX, e.clientY); if (id) onTap?.(id); } poke(); });
+  on(window, 'pointermove', (e) => { if (hand) { made.folders.drag(e.clientX, e.clientY); poke(); } else if (cord !== null) { made.routine.pull(e.clientY - cord); onCord?.(e.clientY - cord); poke(); } else if (still) { if (want?.at === 'prio' && e.buttons) poke(); } else world().point((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); });
   on(window, 'deviceorientation', (e) => { if (!still && e.gamma !== null) world().point(clamp(e.gamma / 25, -1, 1), clamp((e.beta - 45) / 35, -1, 1)); });
   window.addEventListener('scroll', () => { if (still && want) poke(); }, { capture: true, passive: true, signal: listen.signal }); // the keys go with the words
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!over) onLost?.(); }, { signal: listen.signal });
@@ -93,8 +99,9 @@ export function createBuilding(host, { effects = 'full', onTap, onReady, onLost,
     },
     /** Another place instead of the building, or null for the building. */
     async visit(to) {
-      const fresh = !!to && (want?.at !== to.at || !made[to.at]); if (want?.at !== to?.at && !leaving) travel((to ?? want).at, !to); if (want?.at === 'chat' && to?.at !== 'chat') made.chat?.show([]); want = to; canvas.style.touchAction = to?.at === 'routine' ? 'none' : '';
-      if (to && !made[to.at]) { const W = await MAKE[to.at](env, tower); if (over) return; if (!made[to.at]) { made[to.at] = W; W.still = still; if (L) W.layout(L); } }
+      const fresh = !!to && (want?.at !== to.at || !made[to.at]); if (want?.at !== to?.at && !leaving) travel((to ?? want).at, !to); if (want?.at === 'chat' && to?.at !== 'chat') made.chat?.show([]); want = to; canvas.style.touchAction = to?.at === 'routine' || to?.at === 'folders' ? 'none' : '';
+      if (to && !made[to.at]) { const W = await MAKE[to.at](env, tower); if (over) return; if (!made[to.at]) { made[to.at] = W; W.onNews = poke; W.still = still; if (L) W.layout(L); } }
+      if (to && made[to.at]) { const W = made[to.at]; delete made[to.at]; made[to.at] = W; for (const at of Object.keys(made).slice(0, -KEEP)) if (made[at] !== world() && made[at] !== was && at !== want?.at) { const gone = made[at]; delete made[at]; for (const S of scenes(at, gone)) { pictures(S); trash(S); } } } // the one that was open longest ago goes first
       if (want && made[want.at]) { SHOW[want.at](made[want.at], want, fresh); if (fresh) { last = performance.now(); onReady?.(); } } poke(); go();
     },
     /** The free place on the screen, in pixels. The words lie around it on the dark part. */
@@ -108,6 +115,6 @@ export function createBuilding(host, { effects = 'full', onTap, onReady, onLost,
       paused = false; if (later) { const h = later; later = null; put(h); } seenAgain();
     },
     effects(level) { still = level === 'light'; tower.still = still; if (still) settle(); for (const W of Object.values(made)) W.still = still; quality = still ? 0.8 : 1; if (L) stage.size(L.w, L.h, quality); poke(); go(); },
-    stop() { over = true; cancelAnimationFrame(loop); listen.abort(); document.removeEventListener('visibilitychange', seenAgain); for (const S of new Set([made.routine?.F.S, made.routine?.glass, ...(made.routine?.flats ?? []).map((f) => f.R.scene), made.week?.sky.scene, ...Object.values(made).map((W) => W.scene), tower.front, tower.glass, tower.sky.scene, ...[...tower.rooms, ...tower.pool.values(), tower.desk, tower.hall].map((r) => r?.scene)])) if (S) trash(S); env.dispose(); stage.composer.dispose(); stage.target.dispose(); stage.renderer.dispose(); stage.renderer.forceContextLoss(); canvas.remove(); },
+    stop() { over = true; cancelAnimationFrame(loop); listen.abort(); document.removeEventListener('visibilitychange', seenAgain); for (const S of new Set([...Object.entries(made).flatMap(([at, W]) => scenes(at, W)), tower.front, tower.glass, tower.sky.scene, ...[...tower.rooms, ...tower.pool.values(), tower.desk, tower.hall].map((r) => r?.scene)])) if (S) trash(S); env.dispose(); stage.composer.dispose(); stage.target.dispose(); stage.renderer.dispose(); stage.renderer.forceContextLoss(); canvas.remove(); },
   };
 }

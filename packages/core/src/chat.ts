@@ -4,6 +4,7 @@ import { type Llm, promptOf } from '@app/llm';
 import type { Changes } from './changes.ts';
 import type { Inbox } from './inbox.ts';
 import { actsOf, around, Meant } from './meaning.ts';
+import { notesFor, search } from './memory.ts';
 import { here } from './planning.ts';
 import { createBook } from './read.ts';
 
@@ -105,6 +106,14 @@ export function createChat({ db, changes, inbox, llm, now }: { db: Db; changes: 
       }
       case 'say': if (a.words) said.push(a.words); if (a.go) offer([{ label: 'Open it', act: { do: 'say', words: '' }, go: a.go }]); break;
       case 'ask': said.push(a.words); offer(a.picks); break;
+      // The words themselves, never what somebody makes of them. They are only shown, and do not go back to the AI with the talk.
+      case 'find': {
+        const hits = await search(db, userId, a.text), at = (id: string | null) => plan.folders.find((f) => f.id === id)?.name, first = hits.find((h) => h.folder);
+        said.push(hits.length ? `I found this about ${a.text}.` : `Nothing about ${a.text} is in your notes and papers.`);
+        out.rows.push(...hits.slice(0, 5).map((h) => `${h.kind === 'page' ? `Your page in ${h.name}` : h.kind === 'done' ? `${h.name}, done` : `${h.name}${at(h.folder) ? `, in ${at(h.folder)}` : ''}`}${h.line ? `: ${h.line}` : ''}`));
+        if (first) offer([{ label: `Open ${at(first.folder) ?? 'the folder'}`.slice(0, 40), act: { do: 'say', words: '' }, go: `/folders/${first.folder}${first.kind === 'done' ? '' : `#${first.kind === 'page' ? 'own' : first.id}`}` }]);
+        break;
+      }
       case 'letter': { const { id } = await inbox.submit(userId, { kind: 'text', name: 'From the chat', pages: [{ text: a.text }] }); said.push('It is in your Inbox. I read it there and show you what I found, before anything goes into the plan.'); offer([{ label: 'Open it', act: { do: 'say', words: '' }, go: `/inbox/${id}` }]); break; }
     }
     return { ...out, text: said.filter(Boolean).join(' ') || 'All right.', items: [...new Set(out.items)] };
@@ -128,7 +137,7 @@ export function createChat({ db, changes, inbox, llm, now }: { db: Db; changes: 
 
     const passed = PASSED_ON.test(text), act = passed ? null : understand(text, p, near.findLast((r) => r.who === 'app' && r.data.items?.length === 1)?.data.items![0]);
     if (act) return perform(userId, m.id, [...first, act], p, tz);
-    const words = near.map((r) => ({ who: r.who, text: r.text })), ask = around(p, tz, now(), words, text), r = await llm.complete({ prompt: promptOf('chat'), text: ask.text, schema: Meant, book: createBook(db, userId) });
+    const words = near.map((r) => ({ who: r.who, text: r.text })), ask = around(p, tz, now(), words, text, await notesFor(db, userId, `${words.filter((w) => w.who === 'me').map((w) => w.text).join('\n')}\n${text}`)), r = await llm.complete({ prompt: promptOf('chat'), text: ask.text, schema: Meant, book: createBook(db, userId) });
     if (!r.ok) { const f = first.length ? await perform(userId, m.id, first, p, tz) : null; return { text: [f?.text, DOWN[r.why]].filter(Boolean).join(' '), rows: [...(f?.rows ?? []), ...EXAMPLES], picks: f?.picks.length ? f.picks : r.why === 'full' || r.why === 'down' ? [{ label: 'Read it later', act: { do: 'letter', text } }] : [], items: f?.items ?? [], ...(f?.change && { change: f.change }) }; }
     const { acts, notes, say } = actsOf(r.data, ask.list, p, tz, text, words.filter((w) => w.who === 'me').map((w) => w.text).join('\n'));
     if (!first.length && !acts.length) return say ? { text: say, rows: [], picks: [], items: [] } : { text: DOWN.unclear, rows: EXAMPLES, picks: [], items: [] };

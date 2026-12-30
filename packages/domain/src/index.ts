@@ -6,6 +6,7 @@ export * from './folders.ts';
 export * from './glance.ts';
 export * from './inbox.ts';
 export * from './plan.ts';
+export * from './search.ts';
 export * from './talk.ts';
 export * from './tell.ts';
 export * from './time.ts';
@@ -63,5 +64,5 @@ export const NewTestReminder = z.strictObject({ inSeconds: z.int().min(0).max(36
 export const TestReminder = z.object({ id: z.uuid(), at: when, status: z.enum(['pending', 'sending', 'sent', 'suppressed', 'failed', 'cancelled']), sentAt: when.nullable(), error: z.string().nullable() });
 export type TestReminder = z.infer<typeof TestReminder>;
 
-export const Health = z.object({ lastTick: when.nullable(), lastBackup: when.nullable(), startedAt: when });
+export const Health = z.object({ lastTick: when.nullable(), lastBackup: when.nullable(), startedAt: when, /** Bytes, 500 MB are free */ size: z.number(), /** Questions to the AI today */ asked: z.int() });
 export type Health = z.infer<typeof Health>;

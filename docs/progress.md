@@ -1,22 +1,39 @@
 # Progress
 
-**Current phase: 7**
+**Current phase: 8**
 
 Claude: read this at the start of a session and update it after every finished slice. Newest entry on top. Keep entries short. Move anything older than the current phase into one summary line for its phase.
 
 ## Next step
 
-Phase 7 is built, not closed. Open: the big model on the last 29 example sentences (`node tools/chat-eval.ts`, it goes on by itself, then once with `--keep`), and a few real days of talking. After that Phase 8, use `start-phase`. Phase 6 needs about 30 real examples (6.3), a real timetable and a real exam notice. Phases 4 and 5 need several real days with a real phone.
+Phase 8 is built as far as it goes without a phone, not closed. Everything left needs the user:
+
+1. The accounts and the phone: steps 1 to 10 in `docs/08-free-setup.md`, section 3. Then slices 1.10 to 1.14, 8.6 to 8.8, and the exit gates of Phases 1 to 8.
+2. The name of the app. Then the icon (8.5).
+3. A new account that goes through the first start without help, and some real days. A real timetable, a real exam notice and about 30 real texts (6.3).
+
+What Claude can still do alone: the chat examples with the new prompt `chat/v2` on the big model (`node tools/chat-eval.ts`, 100 a day, it goes on by itself, then once with `--keep`).
 
 **Build slices in the order of their numbers** (the user complained about jumping around). **Few tests, no repeated rounds** (the user complained about that several times). **Do not ask after every step**, decide and go on. Folders are slice 8.1.
 
-Still open and needs the user: the accounts and the phone, steps 1 to 8 in `docs/08-free-setup.md`, section 3. Then slices 1.10 to 1.14 and the exit gates of Phases 1 and 2. Phase 3 closes when the user has typed in their real days, classes and a real week and says that the plan is sensible.
+Phase 3 closes when the user has typed in their real days, classes and a real week and says that the plan is sensible.
 
 ## Open questions for the user
 
 - Name of the app, and which phone it is tested on
 
 ## Log
+
+### Phase 8, complete and strong, built, not closed (30 December 2026)
+
+- Folders (`/folders`): the archive, and the desk of one folder with papers, things to do and your own page (`apps/web/src/folders.tsx`, `page.tsx`, `packages/ui/stage/archive.js`). Files go through our server into the private storage (`FILES_URL`, `FILES_KEY`), on this computer into `.cache/files`.
+- Reading and chat get your page and the syllabus of the folder that is named (`packages/core/src/memory.ts`, prompt `chat/v2`). Search is `/search` or Ctrl+K.
+- First start (`apps/web/src/start.tsx`): six steps, every finished one lights a floor. New people land there once.
+- Settings: take everything with you as one zip file, delete the account (typed word), size of the database.
+- Old changes go after 30 days (migration 0014). Notes for you: `docs/09-when-something-breaks.md`. `restore FILE cloud` puts a copy into a new Supabase project.
+- Found and fixed on the way: `/` on your own page opened the chat, words of a file got lost when it was read faster than stored, taking back the very first order did not take it back fully, and `render.yaml` did not ask for the storage and the AI key.
+- The browser tests share one made-up person and build on each other. A part of the file alone can stop where the full run passes.
+- Not proved: Supabase Storage, the phone (speed, heat, TalkBack), a real first start, `chat/v2` on the big model. Small model: 13 of 14 asked right, nothing unsafe.
 
 ### Phase 7, the chat: 7.1 to 7.11, and 7.12 nearly (30 December 2026)
 

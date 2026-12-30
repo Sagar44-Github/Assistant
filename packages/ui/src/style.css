@@ -292,6 +292,52 @@ blockquote { margin: 4px 0 0; padding: 2px 0 2px 12px; border-inline-start: 3px 
 .wins [aria-pressed=true] { outline: 2px solid var(--lamp); outline-offset: 1px; }
 
 /* ---------- wide: the words in one column, the picture beside it ---------- */
+/* ---------- folders: what to see in one, and your own page ---------- */
+.tabs { display: flex; gap: 22px; position: sticky; top: 0; z-index: 1; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--pad)); padding-inline: var(--pad); background: linear-gradient(transparent, color-mix(in srgb, var(--night) 88%, transparent) 40%); }
+.tabs button { min-height: var(--touch); flex-shrink: 0; font: var(--text-row); color: var(--quiet); box-shadow: inset 0 -2px transparent; }
+.tabs [aria-pressed=true] { color: var(--ink); box-shadow: inset 0 -2px var(--lamp); }
+.tabs b { font: var(--text-note); color: var(--soft); }
+.page.scene:has(.own) .foot { max-height: 66dvh; }
+/* ---------- the first start ---------- */
+.six { display: flex; gap: 6px; }
+.six i { width: 22px; height: 6px; background: var(--line); }
+.six .on { background: var(--lamp); }
+.six .me { box-shadow: 0 3px 0 var(--night), 0 5px 0 var(--soft); }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; border: 0; padding: 0; margin: 0; }
+.pair legend { font: var(--text-small); color: var(--soft); padding: 0; }
+.mini li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 18px; align-items: center; border-bottom: 1px solid var(--line); }
+.mini b { font: var(--text-row); }
+
+/* ---------- search ---------- */
+.hunt { width: 100%; min-height: var(--touch); font: var(--text-section); background: none; border-bottom: 2px solid var(--quiet); appearance: none; }
+.hunt:focus { outline: 0; border-color: var(--lamp); }
+.found li { cursor: pointer; min-height: var(--row); align-content: center; padding: 8px 0; }
+.found span { font: var(--text-small); color: var(--soft); overflow-wrap: anywhere; }
+.found [aria-selected=true] b { color: var(--lamp); }
+
+.space { display: grid; gap: 6px; }
+.space meter { width: 100%; height: 4px; }
+.own .tiptap { min-height: 30dvh; outline: 0; font: var(--text-row); line-height: 1.45; caret-color: var(--lamp); overflow-wrap: anywhere; }
+.own .tiptap > * + * { margin-top: 8px; }
+.own .tiptap:not(:focus):has(> p:only-child > br:only-child)::before { content: 'Write what belongs to it. A slash at the start of a line gives you ticks, lists and more.'; position: absolute; color: var(--quiet); pointer-events: none; }
+.own .tiptap :is(h1, h2, h3) { font: var(--text-section); margin-top: 16px; }
+.own .tiptap :is(ul:not([data-type]), ol) { padding-inline-start: 1.4em; list-style: revert; }
+.own .tiptap a { color: var(--lamp); }
+.own .tiptap [data-type=taskList] li { display: grid; grid-template-columns: var(--touch) minmax(0, 1fr); }
+.own .tiptap [data-type=taskList] label { display: grid; place-items: center start; min-height: 32px; }
+.own .tiptap [data-type=taskList] input { width: 24px; height: 24px; accent-color: var(--lamp); }
+.own .tiptap [data-type=taskList] [data-checked=true] > div { color: var(--quiet); }
+.own .tiptap [data-type=taskList] li > div { padding-top: 5px; }
+.own .tiptap [data-type=details] { display: grid; grid-template-columns: 32px minmax(0, 1fr); }
+.own .tiptap [data-type=details] > button { min-height: 32px; color: var(--lamp); align-self: start; }
+.own .tiptap [data-type=details] > button::before { content: '+'; font: var(--text-section); }
+.own .tiptap [data-type=details].is-open > button::before { content: '−'; }
+.own .tiptap summary { font-weight: var(--weight-strong); list-style: none; }
+.own .tiptap aside { padding: 12px 14px; background: color-mix(in srgb, var(--lamp) 14%, transparent); }
+.own .tiptap blockquote { padding-inline-start: 14px; border-inline-start: 2px solid var(--quiet); color: var(--soft); }
+.own .tiptap hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
+.own > .slashes { max-height: 34dvh; overflow-y: auto; border-block: 1px solid var(--line); }
+
 /* ---------- the talk. The newest line stands right above the field, and older ones go up into the dark ---------- */
 .page.talk .foot { display: grid; grid-template-rows: minmax(0, 1fr); height: 60dvh; max-height: none; overflow: visible; padding-bottom: 6px; }
 .talk .foot > * + * { margin-top: 0; }
@@ -315,6 +361,7 @@ blockquote { margin: 4px 0 0; padding: 2px 0 2px 12px; border-inline-start: 3px 
 .chips button { white-space: nowrap; min-height: var(--touch); font: var(--text-small); color: var(--soft); }
 .slashes { display: grid; }
 .slashes button { min-height: var(--touch); text-align: start; font: var(--text-small); color: var(--soft); }
+.slashes [aria-current] { color: var(--lamp); }
 .slashes b { color: var(--ink); font-weight: var(--weight-strong); margin-inline-end: 8px; }
 .say { display: grid; grid-template-columns: minmax(0, 1fr) 52px; align-items: end; border-bottom: 1px solid var(--quiet); pointer-events: auto; }
 .say:focus-within { border-color: var(--lamp); }

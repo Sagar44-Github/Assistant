@@ -37,6 +37,7 @@ function short(a: Act): string {
   if (a.do === 'why' || a.do === 'when') return `${a.do} ${who(a.id)}`;
   if (a.do === 'day') return `day ${a.day} ${a.days}`;
   if (a.do === 'say') return a.go ? `open ${a.go}` : 'say';
+  if (a.do === 'find') return `find ${a.text}`;
   if (a.do !== 'ops') return a.do;
   return a.ops.map((o) => {
     if (o.op === 'item.archive') return `delete ${who(o.id)}`;

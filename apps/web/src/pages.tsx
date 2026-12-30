@@ -1,11 +1,11 @@
 import { type Device, type Health, limitWords, type Limits, type Me, mins, type Plan, type TestReminder } from '@app/domain';
-import { Button, type Hole, Page, Row, Sheet } from '@app/ui';
+import { Button, Field, type Hole, Page, Row, Sheet } from '@app/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Visit } from '@app/ui/stage';
 import { type ReactNode, useRef, useState } from 'react';
 import { ApiError, api } from './api.ts';
 import { fuse, useBoard } from './board.ts';
-import { type Effects, go, install, remember, useInstalled, useOnline, useStored } from './device.ts';
+import { type Effects, go, remember, useOnline, useStored } from './device.ts';
 import { sound } from './sound.ts';
 import type { Send } from './changes.ts';
 import { type Calls, callMe, calls, stayQuiet } from './push.ts';
@@ -23,13 +23,13 @@ export const said = (e: unknown) => ({
 }[e instanceof ApiError ? e.code : String(e)] ?? 'Something went wrong on my side. Nothing was changed.');
 
 // ---------- reminders on this phone ----------
-const useCalls = () => {
+export const useCalls = () => {
   const devices = useQuery({ queryKey: ['devices'], queryFn: api.devices });
   const state = useQuery({ queryKey: ['calls', devices.data?.map((d) => d.id)], queryFn: () => calls(devices.data ?? []), enabled: !!devices.data });
   return { devices: devices.data ?? [], state: state.data };
 };
-const CALLS: Record<Calls, string> = { on: 'On', off: 'Off. I stay silent', blocked: 'Blocked by the browser', impossible: 'This browser cannot do it' };
-function useSwitchCalls(me: Me, devices: Device[], state: Calls | undefined, say: Say) {
+export const CALLS: Record<Calls, string> = { on: 'On', off: 'Off. I stay silent', blocked: 'Blocked by the browser', impossible: 'This browser cannot do it' };
+export function useSwitchCalls(me: Me, devices: Device[], state: Calls | undefined, say: Say) {
   const q = useQueryClient();
   return useMutation({
     mutationFn: async () => (state === 'on' ? (await stayQuiet(devices), 'off' as const) : callMe(me.pushKey)),
@@ -52,27 +52,6 @@ export const Nobody = ({ onAgain, onHole }: { onAgain?(): void; onHole(hole: Hol
   </Page>
 );
 
-// ---------- getting started: every finished step lights a floor ----------
-export type Step = 'sign' | 'push' | 'home';
-export function useSteps(signedIn: boolean): Step[] {
-  const home = useInstalled(), devices = useQuery({ queryKey: ['devices'], queryFn: api.devices, enabled: signedIn }), push = useQuery({ queryKey: ['calls', devices.data?.map((d) => d.id)], queryFn: () => calls(devices.data ?? []), enabled: !!devices.data });
-  return signedIn ? ['sign', ...(push.data === 'on' ? ['push' as const] : []), ...(home ? ['home' as const] : [])] : [];
-}
-export function Start({ me, steps, onHole, say }: Common & { me: Me; steps: Step[] }) {
-  const { devices, state } = useCalls(), turn = useSwitchCalls(me, devices, state, say), [how, tell] = useState(false), has = (s: Step) => steps.includes(s);
-  return (
-    <Page look="bare" onHole={onHole} head={<><h1>{steps.length === 3 ? 'All three floors have light' : 'Getting started'}</h1><p className="small">{steps.length === 3 ? 'The building is yours.' : `${['No floor has', 'One floor has', 'Two floors have'][steps.length]} light. Every step lights the next one.`}</p><Offline /></>}>
-      <ul className="list">
-        <Row name="Sign in" note={`Done, ${me.email}`} done />
-        <Row name="May I call you?" note={has('push') ? 'Done' : state === undefined || state === 'off' ? 'In the morning, and when something has to end' : CALLS[state]} done={has('push')} disabled={turn.isPending || !state} {...(!has('push') && { onOpen: () => turn.mutate() })} />
-        <Row name="Put it on your home screen" note={has('home') ? 'Done' : 'Then it opens like an app'} done={has('home')} {...(!has('home') && { onOpen: () => void install().then((asked) => { if (!asked) tell(true); }) })} />
-      </ul>
-      <div className="actions"><Button look="main" onClick={() => go('/today')}>To your building</Button></div>
-      <Sheet title="Put it on your home screen" open={how} onClose={() => tell(false)}><p>Open this page in Chrome on your phone, open the menu at the top right, and choose “Add to home screen”.</p><Button data-first="" onClick={() => tell(false)}>Good</Button></Sheet>
-    </Page>
-  );
-}
-
 // ---------- settings ----------
 export const EFFECTS: [Effects, string, string][] = [['full', 'Full', 'Everything moves'], ['light', 'Light', 'The building stands still, changes fade'], ['off', 'Off', 'Only words, nothing is missing']];
 export const Choose = <T extends string>({ list, chosen, onChoose }: { list: [T, string, string][]; chosen?: T; onChoose(v: T): void }) => <ul className="list">{list.map(([v, name, note]) => <Row key={v} name={name} note={note} current={v === chosen} onOpen={() => onChoose(v)} />)}</ul>;
@@ -91,17 +70,18 @@ function test(t: TestReminder | null | undefined): [string, 'alarm'?] {
 }
 
 export function Settings({ me, plan, send: save, effects, onEffects, onSignedOut, say, onHole, onVisit }: Common & { onVisit(v: Visit | null): void; me: Me; plan: Plan | undefined; send: Send; effects: Effects; onEffects(v: Effects): void; onSignedOut(): void }) {
-  const [open, ask] = useState<'effects' | 'out' | 'clock' | 'copy' | 'limit' | null>(null), board = useRef<HTMLDivElement>(null), loud = useStored('sound') === 'on', shake = useStored('vibration') === 'on', { devices, state } = useCalls(), turn = useSwitchCalls(me, devices, state, say), q = useQueryClient();
+  const [open, ask] = useState<'effects' | 'out' | 'clock' | 'copy' | 'limit' | 'size' | 'all' | 'gone' | null>(null), board = useRef<HTMLDivElement>(null), loud = useStored('sound') === 'on', shake = useStored('vibration') === 'on', { devices, state } = useCalls(), turn = useSwitchCalls(me, devices, state, say), q = useQueryClient();
   const health = useQuery({ queryKey: ['health'], queryFn: api.health }), h: Health | undefined = health.data;
   // asks again only while a test is on its way: every question costs a little of the free traffic
   const last = useQuery({ queryKey: ['test'], queryFn: api.lastTest, refetchInterval: (r) => (['pending', 'sending'].includes(r.state.data?.status ?? '') ? 10_000 : false) });
   const send = useMutation({ mutationFn: () => api.test(60), onSuccess: (t) => { q.setQueryData(['test'], t); say('It comes in one minute. Close the app and switch the screen off.'); }, onError: (e) => say(said(e)) });
   const out = useMutation({ mutationFn: async () => { await stayQuiet(devices).catch(() => {}); await api.signOut(); }, onSuccess: onSignedOut, onError: (e) => { ask(null); say(said(e)); } });
+  const gone = useMutation({ mutationFn: async () => { await api.leave(); await stayQuiet(devices).catch(() => {}); }, onSuccess: onSignedOut, onError: (e) => { ask(null); say(said(e)); } }), [typed, type] = useState('');
   const { rows, sheet } = useCallRows(plan, save, say), week = useCallList().data;
-  const [words, tone] = test(last.data), late = !!h && old(h.lastTick, 3), stale = !!h?.lastBackup && old(h.lastBackup, 2 * 1440), close = () => ask(null), part = (s: string): ReactNode => <li className="part"><h2>{s}</h2></li>, turnOn = (what: 'sound' | 'vibration', on: boolean) => { remember(what, on ? 'on' : null); sound('bell'); };
+  const [words, tone] = test(last.data), late = !!h && old(h.lastTick, 3), stale = !!h?.lastBackup && old(h.lastBackup, 2 * 1440), full = !!h && h.size > 400e6, close = () => ask(null), part = (s: string): ReactNode => <li className="part"><h2>{s}</h2></li>, turnOn = (what: 'sound' | 'vibration', on: boolean) => { remember(what, on ? 'on' : null); sound('bell'); };
   useBoard(board, String(!!plan), onVisit, (rows, rest) => ({ at: 'settings', ...rest, rows: rows.map(({ data: d, ...r }) => ({ ...r, fix: d['fix'] as 'dial', on: Number(d['on']), ...(d['n'] && { n: Number(d['n']) }), bad: 'bad' in d, red: 'red' in d })) }), (r) => [r.left + 58, r.top + r.height / 2]);
   return (
-    <Page look="board" onHole={onHole} head={<><h1>Settings</h1><p className="small">{late || stale ? <span className="alarm">Something needs a look.</span> : h ? 'All lamps are fine.' : health.isError ? said(health.error) : 'One moment'}</p><Offline /></>}>
+    <Page look="board" onHole={onHole} head={<><h1>Settings</h1><p className="small">{late || stale || full ? <span className="alarm">Something needs a look.</span> : h ? 'All lamps are fine.' : health.isError ? said(health.error) : 'One moment'}</p><Offline /></>}>
       <div ref={board} className="keys fuses"><ul className="list">
         {part('The building')}
         <Row mark={fuse('effects', 'dial', EFFECTS.findIndex((e) => e[0] === effects), { n: 3 })} name="Effects" note={EFFECTS.find((e) => e[0] === effects)![1]} onOpen={() => ask('effects')} />
@@ -116,20 +96,26 @@ export function Settings({ me, plan, send: save, effects, onEffects, onSignedOut
         <Row mark={fuse('limit', 'gauge', Math.min(1, plan.capacity / 600))} name="Your limit for a day" note={plan.limits ? limitWords(null, plan.limits) : `As much as fits. Today ${mins(plan.capacity)}`} onOpen={() => ask('limit')} />
         <Row mark={fuse('prio', 'push')} name="What comes first" note={plan.areas.join(', ')} onOpen={() => go('/priorities')} /></>}
         {plan && <>{part('Your letters')}
-        <Row mark={fuse('keep', 'switch', plan.keep)} name="Keep the words of my letters" note={plan.keep ? 'On. You find them in the Inbox' : 'Off. They go a day after you sorted them'} on={plan.keep} onOpen={() => void save({ op: 'letters.keep', keep: !plan.keep }).catch((e) => say(said(e)))} /></>}
+        <Row mark={fuse('keep', 'switch', plan.keep)} name="Keep the words of my letters" note={plan.keep ? 'On. They lie at the end of all folders' : 'Off. They go a day after you sorted them'} on={plan.keep} onOpen={() => void save({ op: 'letters.keep', keep: !plan.keep }).catch((e) => say(said(e)))} /></>}
         {part('Is everything all right?')}
         <Row mark={fuse('week', 'lamp', !!week, { bad: !!week && week.onTime < week.sent * 0.9 })} name="Messages of the last week" note={week ? (week.sent ? `${week.onTime} of ${week.sent} came on time` : 'None yet') : 'I do not know'} {...(!!week && week.onTime < week.sent * 0.9 && { tone: 'alarm' as const })} onOpen={() => go('/calls')} />
         <Row mark={fuse('clock', 'lamp', !!h, { bad: late })} name="Clock of the building" note={h ? `Ran ${ago(h.lastTick, 'never')}` : 'I do not know'} {...(late && { tone: 'alarm' as const })} onOpen={() => ask('clock')} />
         <Row mark={fuse('copy', 'lamp', !!h?.lastBackup, { bad: stale })} name="Last copy of everything" note={h ? ago(h.lastBackup, 'None yet') : 'I do not know'} {...(stale && { tone: 'alarm' as const })} onOpen={() => ask('copy')} />
+        <Row mark={fuse('size', 'lamp', !!h, { bad: full })} name="Room in the building" note={h ? `${Math.round(h.size / 1e6)} of 500 MB used, ${h.asked} questions to the AI today` : 'I do not know'} {...(full && { tone: 'alarm' as const })} onOpen={() => ask('size')} />
         {part('You')}
-        <Row mark={fuse('start', 'push')} name="Getting started" note="Three steps" onOpen={() => go('/start')} />
+        <Row mark={fuse('all', 'push')} name="Take everything with you" note="Your plan, your talk, your papers, as one file" onOpen={() => ask('all')} />
+        <Row mark={fuse('start', 'push')} name="Getting started" note="Six steps" onOpen={() => go('/start')} />
         <Row mark={fuse('out', 'push', 0, { red: true })} name="Sign out" note={me.email} onOpen={() => ask('out')} />
+        <Row mark={fuse('gone', 'push', 0, { red: true })} name="Delete my account" note="Everything, for good" onOpen={() => { type(''); ask('gone'); }} />
       </ul></div>
       {sheet}
       <Sheet title="Effects" open={open === 'effects'} onClose={close}><Choose list={EFFECTS} chosen={effects} onChoose={(v) => { onEffects(v); close(); say(`Effects: ${EFFECTS.find((e) => e[0] === v)![1].toLowerCase()}.`); }} /><Button onClick={close}>Cancel</Button></Sheet>
       <Sheet title="How much work may a day hold?" open={open === 'limit'} onClose={close}>{plan && <DayLimits plan={plan} onLeave={close} onSave={(limits) => { close(); void save({ op: 'limits.set', limits }).catch((e) => say(said(e))); }} />}</Sheet>
       <Sheet title="The clock" open={open === 'clock'} onClose={close}><p>Once a minute something looks at your day and rings the bell in time. {late ? 'It has not run for a while, so reminders can come late.' : `It ran ${ago(h?.lastTick, 'never')}.`}</p><Button data-first="" onClick={close}>Good</Button></Sheet>
       <Sheet title="The copy" open={open === 'copy'} onClose={close}><p>Every night a full copy is made, locked with your password, and kept for 14 days. {h?.lastBackup ? `The last one was made ${ago(h.lastBackup, '')}.${stale ? ' That is too long ago. Look at “Backup” on GitHub.' : ''}` : 'There is none yet.'}</p><Button data-first="" onClick={close}>Good</Button></Sheet>
+      <Sheet title="Room in the building" open={open === 'size'} onClose={close}><p>{full ? 'The database is nearly full. Take everything with you as a file, and tell the person who runs the building.' : 'There is enough room. What nobody needs any more goes by itself: old messages after two weeks, old changes after a month.'}</p><p className="small">Your papers have their own room, 1 GB. You see it under Folders.</p><Button data-first="" onClick={close}>Good</Button></Sheet>
+      <Sheet title="Take everything with you" open={open === 'all'} onClose={close}><p>You get one zip file with all that I know about you, and your papers in their folders. Keep it safe, it is not locked.</p><div className="actions"><a className="button main" href="/v1/export" download="assistant.zip" onClick={close}>Get the file</a><Button data-first="" onClick={close}>Not now</Button></div></Sheet>
+      <Sheet title="Delete my account?" open={open === 'gone'} onClose={close}><form className="form" onSubmit={(e) => { e.preventDefault(); if (typed.trim().toLowerCase() === 'delete') gone.mutate(); }}><p>Your plan, your talk, your folders and your papers are gone at once, on every device. Nobody can bring them back. In the locked copies they stay for up to 14 days.</p><Field name="Type “delete” if you are sure"><input data-first="" autoComplete="off" autoCapitalize="none" value={typed} onChange={(e) => type(e.target.value)} /></Field><div className="actions"><Button look="danger" type="submit" disabled={gone.isPending || typed.trim().toLowerCase() !== 'delete'}>Delete everything</Button><Button onClick={close}>Keep it</Button></div></form></Sheet>
       <Sheet title="Sign out on this phone?" open={open === 'out'} onClose={close}><p>Your plan stays safe. I do not call you here any more. You need your Google account to come back.</p><div className="actions"><Button look="main" disabled={out.isPending} onClick={() => out.mutate()}>Sign out</Button><Button data-first="" onClick={close}>Stay</Button></div></Sheet>
     </Page>
   );

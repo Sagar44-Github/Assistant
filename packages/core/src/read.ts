@@ -14,7 +14,7 @@ export const Found = z.strictObject({
   })),
 });
 export type Found = z.infer<typeof Found>;
-export type Around = { text: string; today: string; areas: string[] };
+export type Around = { text: string; today: string; areas: string[]; /** What the user wrote down about it before */ notes?: string };
 
 const PRIVATE = /\b(?:doctor|dr|dentist|hospital|clinic|surgery|therap\w*|psych\w*|counsell?\w*|medic\w*|blood test|x-?ray|scan|vaccin\w*|physio\w*|gyn\w*|pharmacy|court|lawyer)\b/i;
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -98,7 +98,7 @@ export function pieces(text: string, most = PIECE) {
 
 /** Reads a text. All or nothing: when one piece cannot be read, the whole text is read again later. */
 export async function read(llm: Llm, book: Book, around: Around): Promise<Answer<Candidate[]>> {
-  const prompt = promptOf('read'), things: Found['things'] = [], head = `Today is ${longDay(around.today)} ${around.today.slice(0, 4)}.\nAreas: ${around.areas.join(', ') || 'none'}\n\n`;
+  const prompt = promptOf('read'), things: Found['things'] = [], head = `Today is ${longDay(around.today)} ${around.today.slice(0, 4)}.\nAreas: ${around.areas.join(', ') || 'none'}\n${around.notes ?? ''}\n`;
   for (const piece of pieces(around.text)) {
     const r = await llm.complete({ prompt, text: head + outside(piece), schema: Found, book });
     if (!r.ok) return r;

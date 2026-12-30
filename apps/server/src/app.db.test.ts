@@ -316,6 +316,18 @@ it('the talk: a sentence is answered once, only its owner can read it, and it is
   expect(log.join('')).not.toContain('secret surprise');
 });
 
+it('everything can be taken along, and an account goes for good only with the typed word', async () => {
+  const f = await signIn(FRIEND);
+  expect((await app.inject('/v1/export')).statusCode).toBe(401);
+  const file = await f.call({ url: '/v1/export' });
+  expect([file.statusCode, file.headers['content-type'], file.rawPayload.subarray(0, 2).toString()]).toEqual([200, 'application/zip', 'PK']);
+  expect((await f.call({ method: 'DELETE', url: '/v1/me', payload: { word: 'yes' } })).statusCode).toBe(422);
+  expect((await f.call({ url: '/v1/me' })).statusCode).toBe(200);
+  expect((await f.call({ method: 'DELETE', url: '/v1/me', payload: { word: 'delete' } })).statusCode).toBe(204);
+  expect((await f.call({ url: '/v1/me' })).statusCode).toBe(401);
+  expect((await (await signIn(FRIEND)).call({ url: '/v1/plan' })).json()).toMatchObject({ items: [], routine: null }); // a new account, and an empty one
+});
+
 it('the log holds no address, no name, no code from the sign-in and no key', () => {
   const all = log.join('');
   expect(all).toContain('"route":"GET /v1/me"');

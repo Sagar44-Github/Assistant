@@ -3,6 +3,7 @@
 //   backup FILE      makes a locked copy of everything
 //   backed-up        writes down that the copy is in a safe place (shown in the settings)
 //   restore FILE     puts a copy into a new database on this computer and shows what is in it
+//   restore FILE cloud   puts it into the database of MAINTENANCE_DATABASE_URL, which has to be new and empty
 import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
@@ -13,7 +14,7 @@ import { connection } from './client.ts';
 import { startPostgres } from './local.ts';
 import { migrate } from './migrate.ts';
 
-const { MAINTENANCE_DATABASE_URL: ownerUrl, DATABASE_URL: appUrl, BACKUP_PASSWORD, GITHUB_SHA } = process.env, [command, file] = process.argv.slice(2);
+const { MAINTENANCE_DATABASE_URL: ownerUrl, DATABASE_URL: appUrl, BACKUP_PASSWORD, GITHUB_SHA } = process.env, [command, file, where] = process.argv.slice(2);
 const need = (value: string | undefined, what: string) => { if (value) return value; console.error(`${what} is needed.`); process.exit(1); };
 const owner = () => need(ownerUrl, 'MAINTENANCE_DATABASE_URL (the owner of the database)');
 
@@ -42,6 +43,7 @@ const commands: Record<string, () => Promise<void>> = {
   async restore() {
     const copy = need(file, 'The file with the copy'), dir = fileURLToPath(new URL(`../../../.cache/restored-${new Date().toISOString().slice(0, 19).replace(/\D/g, '')}`, import.meta.url));
     if (!existsSync(copy)) throw new BackupError(`There is no file ${copy}`);
+    if (where === 'cloud') { await commands['migrate']!(); console.table(await restore({ ownerUrl: owner(), file: copy, password: await password() })); return console.log('Everything is back.'); }
     const secret = await password(), server = await startPostgres({ dir, keep: true });
     try {
       await migrate({ ownerUrl: server.url('postgres'), appUrl: server.url('postgres', 'app', 'local-app') });

@@ -4,6 +4,7 @@ import { and, type Db, desc, eq, inboxSources, isNotNull, isNull, or, papers } f
 import { AppError, type Find, isReading, type KeptLetter, type Letter, type NewLetter } from '@app/domain';
 import { type Answer, type Llm, promptOf } from '@app/llm';
 import { z } from 'zod';
+import { notesFor } from './memory.ts';
 import { here, lock } from './planning.ts';
 import { createBook, read } from './read.ts';
 
@@ -36,7 +37,7 @@ export function createInbox({ db, llm, now, onError }: { db: Db; llm: Llm; now: 
     const words = pages.flatMap((p) => ('text' in p ? [p] : [])), text = words.map((p) => p.text).join('\n\n').trim();
     if (!text) return stop({ ok: false, why: 'unclear' });
     await db.asUser(userId, (tx) => tx.update(papers).set({ words: text }).where(and(eq(papers.letterId, id), isNull(papers.words)))); // its files know now what is written in them
-    const r = await read(llm, book, { text, today: around.today, areas: around.areas });
+    const r = await read(llm, book, { text, today: around.today, areas: around.areas, notes: await notesFor(db, userId, `${l.name}\n${text}`) });
     if (!r.ok) return stop(r);
     const found = r.data.map((c): Find => ({ ...c, check: [...(words.some((p) => 'hard' in p && p.text.includes(c.quote)) ? ['The picture is hard to read.'] : []), ...c.check], state: 'open' }));
     await put({ status: 'found', why: null, again: null, found });

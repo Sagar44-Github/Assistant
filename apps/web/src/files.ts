@@ -2,7 +2,8 @@ import { MOST, type NewLetter, type NewPage } from '@app/domain';
 
 /** Said to the user as it is. */
 export class Unreadable extends Error {}
-export type Part = { kind: NewLetter['kind']; name: string; pages: NewPage[]; /** What was left out */ note?: string };
+export type Part = { kind: NewLetter['kind']; name: string; pages: NewPage[]; /** What was left out */ note?: string; /** As it is kept in a folder: a PDF as it came, a photo drawn again without its place */ file?: Original };
+export type Original = { form: 'pdf' | 'photo'; name: string; blob: Blob };
 
 const BIG = 1_400_000; // letters of a picture, a little below what the server takes
 /** Drawn again and smaller. What the camera wrote into the file, such as the place, is gone with that. */
@@ -43,7 +44,7 @@ async function pdf(file: File, name: string): Promise<Part> {
       page.cleanup();
     }
     const note = [doc.numPages > MOST.pages && `I take the first ${MOST.pages} of ${doc.numPages} pages.`, left && `${left} scanned pages are left out, ${MOST.pictures} at once is the most.`].filter(Boolean).join(' ');
-    return { kind: 'pdf', name, pages, ...(note && { note }) };
+    return { kind: 'pdf', name, pages, file: { form: 'pdf', name, blob: file }, ...(note && { note }) };
   } finally { await task.destroy(); }
 }
 
@@ -52,7 +53,7 @@ export async function partOf(file: File): Promise<Part> {
   const name = file.name.trim().slice(0, 120) || 'A photo', head = new Uint8Array(await file.slice(0, 1024).arrayBuffer()), is = (at: number, ...bytes: number[]) => bytes.every((b, k) => head[at + k] === b);
   if (file.size > MOST.megabytes * 1e6) throw new Unreadable(`${name} is over ${MOST.megabytes} MB, that is too much.`);
   if (is(0, 0x25, 0x50, 0x44, 0x46)) return pdf(file, name);
-  if (is(0, 0xff, 0xd8, 0xff) || is(0, 0x89, 0x50, 0x4e, 0x47) || (is(0, 0x52, 0x49, 0x46, 0x46) && is(8, 0x57, 0x45, 0x42, 0x50))) return { kind: 'photo', name, pages: [await photo(file)] };
+  if (is(0, 0xff, 0xd8, 0xff) || is(0, 0x89, 0x50, 0x4e, 0x47) || (is(0, 0x52, 0x49, 0x46, 0x46) && is(8, 0x57, 0x45, 0x42, 0x50))) { const page = await photo(file), jpeg = atob((page as { picture: string }).picture.split(',')[1]!); return { kind: 'photo', name, pages: [page], file: { form: 'photo', name, blob: new Blob([Uint8Array.from(jpeg, (c) => c.charCodeAt(0))]) } }; }
   if (file.type.startsWith('image/')) throw new Unreadable('I cannot open this kind of picture. A JPEG or a PNG works.');
   let text = '';
   try { text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()).trim(); } catch { /* not a text */ }

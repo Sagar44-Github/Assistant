@@ -1,4 +1,4 @@
-import { CallList, Changed, Device, Health, KeptLetter, Letter, Line, Me, type NewDevice, type NewLetter, type NewLine, type Op, Plan, Proposal, Problem, TestReminder } from '@app/domain';
+import { CallList, Changed, Device, FolderInside, Health, Hit, KeptLetter, Letter, Line, Me, type NewDevice, type NewLetter, type NewLine, type Op, Papers, Plan, Proposal, Problem, TestReminder } from '@app/domain';
 import { z } from 'zod';
 
 /** `code` is one of the codes in @app/domain, or OFFLINE when nobody answered. */
@@ -9,12 +9,12 @@ export class ApiError extends Error {
   constructor(code: string, detail?: string) { super(code); this.code = code; this.detail = detail; }
 }
 
-async function call(method: string, path: string, body?: unknown, headers?: Record<string, string>, patience = 20_000) {
+async function call(method: string, path: string, body?: unknown, headers?: Record<string, string>, patience = 20_000, raw = false) {
   let r: Response;
   try {
-    r = await fetch(`/v1${path}`, { method, headers: { ...headers, 'x-requested-with': 'assistant', ...(body !== undefined && { 'content-type': 'application/json' }) }, ...(body !== undefined && { body: JSON.stringify(body) }), signal: AbortSignal.timeout(patience) });
+    r = await fetch(`/v1${path}`, { method, headers: { ...headers, 'x-requested-with': 'assistant', ...(body !== undefined && { 'content-type': body instanceof Blob ? 'application/octet-stream' : 'application/json' }) }, ...(body !== undefined && { body: body instanceof Blob ? body : JSON.stringify(body) }), signal: AbortSignal.timeout(patience) });
   } catch { throw new ApiError('OFFLINE'); }
-  if (r.ok) return r.status === 204 ? null : r.json();
+  if (r.ok) return raw ? r.blob() : r.status === 204 ? null : r.json();
   const problem = Problem.safeParse(await r.json().catch(() => null));
   throw problem.success ? new ApiError(problem.data.code, problem.data.detail) : new ApiError(r.status >= 500 ? 'OFFLINE' : 'INTERNAL');
 }
@@ -36,6 +36,15 @@ export const api = {
   /** Photos take a while on a slow connection */
   throwIn: async (l: NewLetter) => z.object({ id: z.uuid() }).parse(await call('POST', '/inbox', l, undefined, 120_000)),
   readAgain: (id: string) => call('POST', `/inbox/${id}/read`, {}),
+  search: async (q: string) => z.array(Hit).parse(await call('POST', '/search', { q })),
+  papers: async () => Papers.parse(await call('GET', '/papers')),
+  /** The file goes as it is. What it is stands in a header, so its name is in no address. */
+  addPaper: async (what: { form: 'pdf' | 'photo' | 'text'; name: string; letter?: string }, file: Blob) => z.object({ id: z.uuid() }).parse(await call('POST', '/papers', new Blob([file]), { 'x-paper': encodeURIComponent(JSON.stringify(what)) }, 180_000)),
+  setWords: (id: string, text: string) => call('POST', `/papers/${id}/words`, { text }),
+  paperWords: async (id: string) => z.object({ text: z.string() }).parse(await call('GET', `/papers/${id}/words`)),
+  paperFile: async (id: string) => (await call('GET', `/papers/${id}/file`, undefined, undefined, 120_000, true)) as Blob,
+  paperLetter: (id: string, letter: string) => call('POST', `/papers/${id}/letter`, { id: letter }),
+  folder: async (id: string) => FolderInside.parse(await call('GET', `/folders/${id}`)),
   health: async () => Health.parse(await call('GET', '/health')),
   devices: async () => z.array(Device).parse(await call('GET', '/devices')),
   addDevice: async (d: NewDevice) => Device.parse(await call('POST', '/devices', d)),
@@ -46,4 +55,5 @@ export const api = {
   lastTest: async () => TestReminder.nullable().parse(await call('GET', '/notifications/test')),
   test: async (inSeconds: number) => TestReminder.parse(await call('POST', '/notifications/test', { inSeconds })),
   signOut: () => call('POST', '/auth/logout'),
+  leave: () => call('DELETE', '/me', { word: 'delete' }),
 };

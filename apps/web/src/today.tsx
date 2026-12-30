@@ -4,7 +4,7 @@ import type { Day } from '@app/ui/stage';
 import { type FormEvent, type ReactNode, type Ref, useState } from 'react';
 import type { Send } from './changes.ts';
 import { go, remember, stored } from './device.ts';
-import { type Common, hello, Offline, said, type Step } from './pages.tsx';
+import { type Common, hello, Offline, said } from './pages.tsx';
 
 export const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 export const time = (iso: string, tz: string) => clock(wall(new Date(iso), tz).minute), passed = (iso: string | null) => !!iso && Date.parse(iso) <= Date.now(), over = (e: Entry) => !e.done && passed(e.by);
@@ -34,7 +34,7 @@ export function building(p: Plan | undefined, tz: string, now: number, offline: 
   };
 }
 
-type Props = Common & { plan: Plan | undefined; tz: string; now: number; steps: Step[]; send: Send; /** The words on the brass line of the picture */ limitRef: Ref<HTMLButtonElement>; onOpen(itemId: string): void; onThrow(): void; onLife(): void; onAgain?(): void };
+type Props = Common & { plan: Plan | undefined; tz: string; now: number; /** How many floors of the first start have light. Empty: no line about it */ steps: number | null; send: Send; /** The words on the brass line of the picture */ limitRef: Ref<HTMLButtonElement>; onOpen(itemId: string): void; onThrow(): void; onLife(): void; onAgain?(): void };
 const things = (n: number) => (n === 1 ? '1 thing' : `${n} things`);
 export function Today({ plan, tz, now, steps, limitRef, onHole, say, send, onOpen, onThrow, onLife, onAgain }: Props) {
   const [shown, fold] = useState({ done: false, later: false }), [sum, add] = useState(false), [held, hold] = useState<string | null>(null), [enough, stop] = useState(() => stored('enough'));
@@ -87,7 +87,7 @@ export function Today({ plan, tz, now, steps, limitRef, onHole, say, send, onOpe
           {plan.items.some((i) => i.type === 'work') && <Row name="Why these?" note="The reason for each one, and why the others wait" onOpen={() => go('/why')} />}
           {plan.items.length > 0 && <Row name="Something changed?" note={plan.changes.length ? 'I plan around it' : 'Less time, away, or a longer day'} {...(plan.changes.length && { tone: 'lamp' as const })} onOpen={onLife} />}
           {!plan.routine && <Row name="Your usual day" note="Tell me when you sleep and eat, and your classes" tone="lamp" onOpen={() => go('/routine')} />}
-          {steps.length < 3 && <Row name="Getting started" note={`${steps.length} of 3 floors have light`} tone="lamp" onOpen={() => go('/start')} />}
+          {steps !== null && <Row name="Getting started" note={`${steps} of 6 floors have light`} tone="lamp" onOpen={() => go('/start')} />}
           {idle > 0 && <Row name="No date yet" note={`${idle === 1 ? '1 thing waits' : `${idle} things wait`} for a time`} onOpen={() => go('/later')} />}
           {later.length > 0 && group('later', `${things(later.length)} on other days`)}
           {shown.later && later.map(({ i, day: on }) => <Row key={i.id} name={i.title} note={i.type === 'work' ? `${mins(i.left!)}${on === i.day ? '' : `, begins ${dayWords(on, day)}`}, ${due(i, day, tz)}` : [cap(dayWords(on, day)), span(i, tz)].filter(Boolean).join(', ')} onOpen={() => onOpen(i.id)} />)}
@@ -118,9 +118,9 @@ export const FromTo = ({ first, until, day }: { first: string; until?: string | 
 export const HowOften = ({ every, once = false, onChange }: { every?: number | null | undefined; once?: boolean; onChange?(v: string): void }) => <Field name="How often?"><select name="often" defaultValue={every ? 'second' : 'week'} onChange={(e) => onChange?.(e.target.value)}>{once && <option value="once">Once</option>}<option value="week">Every week</option><option value="second">Every second week</option></select></Field>;
 /** What the two above say */
 export const weeklyOf = (f: FormData) => ({ day: String(f.get('first')), until: String(f.get('until') ?? '') || undefined, every: f.get('often') === 'second' ? 2 as const : undefined });
-export function ThrowIn({ slip, ...rest }: { slip: Slip | null; areas: string[]; day: string; tz: string; send: Send; onClose(): void }) {
+export function ThrowIn({ slip, ...rest }: { slip: Slip | null; /** What is new lies in this one */ folder: string | null; areas: string[]; day: string; tz: string; send: Send; onClose(): void }) {
   const was = slip && typeof slip === 'object' ? slip : undefined;
-  return <Sheet title={was ? 'Change it' : slip === 'weekly' ? 'Every week' : slip === 'later' ? 'What should wait here?' : 'Fill it in by hand'} open={!!slip} onClose={rest.onClose}><Paper areas={rest.areas} day={rest.day} onClose={rest.onClose} weekly={slip === 'weekly'} waits={slip === 'later'} onPut={(item) => rest.send(was ? { op: 'item.update', id: was.id, item } : { op: 'item.create', item })} {...(was && { yes: 'Save it', was: { ...asSaid(was, rest.tz), area: was.area } })} /></Sheet>;
+  return <Sheet title={was ? 'Change it' : slip === 'weekly' ? 'Every week' : slip === 'later' ? 'What should wait here?' : 'Fill it in by hand'} open={!!slip} onClose={rest.onClose}><Paper areas={rest.areas} day={rest.day} onClose={rest.onClose} weekly={slip === 'weekly'} waits={slip === 'later'} onPut={(item) => rest.send(was ? { op: 'item.update', id: was.id, item } : { op: 'item.create', item: { ...item, ...(rest.folder && { folder: rest.folder }) } })} {...(was && { yes: 'Save it', was: { ...asSaid(was, rest.tz), area: was.area } })} /></Sheet>;
 }
 type PaperProps = { /** What it is now */ was?: NewItem; weekly?: boolean; waits?: boolean; /** The words on the button */ yes?: string; areas: string[]; day: string; onPut(item: NewItem): Promise<boolean>; onClose(): void };
 /** The form for one thing. It is the same for something new, for a correction, and for something that was found in a letter. */

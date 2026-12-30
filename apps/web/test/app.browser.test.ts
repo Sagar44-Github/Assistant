@@ -1,7 +1,10 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { loadConfig } from '@app/config';
-import { createChanges, createChat, createGoogle, createIdentity, createInbox, createNotifications } from '@app/core';
+import { createChanges, createChat, createGoogle, createIdentity, createInbox, createNotifications, createPapers, folderStore } from '@app/core';
 import { testDatabase } from '@app/testkit';
 import { startFakeGoogle } from '@app/testkit/google';
 import { type Browser, type BrowserContext, type Locator, type Page, chromium } from 'playwright';
@@ -25,8 +28,8 @@ let browser: Browser, end: () => Promise<void>, stopServer: () => Promise<void>,
 beforeAll(async () => {
   const [t, google] = await Promise.all([testDatabase(), startFakeGoogle([{ email: 'me@example.com', name: 'Me' }, { email: 'stranger@example.com', name: 'Stranger' }])]);
   const config = loadConfig({ PUBLIC_URL: URL_, DATABASE_URL: t.appUrl, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 's', OIDC_ISSUER: google.issuer, ALLOWED_EMAILS: 'me@example.com', TICK_SECRET: 't'.repeat(40), DATA_KEY: Buffer.alloc(32, 7).toString('base64'), VAPID_PUBLIC_KEY: 'B'.repeat(87), VAPID_PRIVATE_KEY: 'x'.repeat(43) });
-  const notifications = createNotifications({ db: t.db, now, dataKey: config.DATA_KEY, push: async () => 'sent' }), changes = createChanges({ db: t.db, now }), inbox = createInbox({ db: t.db, now, llm: reader, onError: (e) => { throw e; } }), tick = createTick({ db: t.db, changes, notifications, inbox, now, onError: () => {} });
-  const app = await buildApp({ config, db: t.db, changes, notifications, inbox, chat: createChat({ db: t.db, changes, inbox, llm: reader, now }), tick: () => {}, startedAt: now(), webRoot: fileURLToPath(new URL('../dist', import.meta.url)), logger: false, identity: createIdentity({ db: t.db, now, allowed: config.ALLOWED_EMAILS }), google: createGoogle({ issuer: google.issuer, clientId: 'id', clientSecret: 's', redirectUri: `${URL_}/v1/auth/google/callback` }) });
+  const notifications = createNotifications({ db: t.db, now, dataKey: config.DATA_KEY, push: async () => 'sent' }), changes = createChanges({ db: t.db, now }), inbox = createInbox({ db: t.db, now, llm: reader, onError: (e) => { throw e; } }), papers = createPapers({ db: t.db, now, store: folderStore(mkdtempSync(join(tmpdir(), 'papers-'))) }), tick = createTick({ db: t.db, changes, notifications, inbox, papers, now, onError: () => {} });
+  const app = await buildApp({ config, db: t.db, changes, notifications, inbox, papers, chat: createChat({ db: t.db, changes, inbox, llm: reader, now }), tick: () => {}, startedAt: now(), webRoot: fileURLToPath(new URL('../dist', import.meta.url)), logger: false, identity: createIdentity({ db: t.db, now, allowed: config.ALLOWED_EMAILS }), google: createGoogle({ issuer: google.issuer, clientId: 'id', clientSecret: 's', redirectUri: `${URL_}/v1/auth/google/callback` }) });
   let phones = 0; // one address may only load 250 files a day, and every test here is a new phone
   app.server.on('connection', (s) => Object.defineProperty(s, 'remoteAddress', { value: `10.0.0.${++phones % 250}` }));
   await app.listen({ port: PORT, host: 'localhost' });
@@ -52,8 +55,10 @@ async function open(more: { effects?: string; reducedMotion?: 'reduce'; textSize
   page.on('console', (m) => { if (m.type() === 'error' && !/401|ERR_CONNECTION_REFUSED/.test(m.text())) complaints.push(m.text()); });
   return { context, page, complaints };
 }
-async function signIn(page: Page, who = 'me@example.com') {
+async function signIn(page: Page, who = 'me@example.com', guide = false) {
   await page.goto(URL_);
+  await page.getByRole('link', { name: 'Sign in with Google' }).waitFor();
+  if (!guide) await page.evaluate(() => localStorage.setItem('first', '{"at":6}')); // the guide of the first start was here already
   await page.getByRole('link', { name: 'Sign in with Google' }).click();
   await page.getByRole('link', { name: who }).click();
 }
@@ -97,6 +102,31 @@ it('a stranger stays outside, the owner comes in, and signing out closes the doo
   await page.getByRole('dialog').getByRole('button', { name: 'Sign out' }).click();
   await page.getByRole('link', { name: 'Sign in with Google' }).waitFor();
   expect(await page.evaluate(() => localStorage.getItem('me'))).toBeNull();
+  expect(complaints).toEqual([]);
+  await context.close();
+});
+
+it('the first start: a dark building, a day, an order, and every step can wait', async () => {
+  const { page, complaints, context } = await open();
+  await signIn(page, undefined, true);
+  await page.getByRole('heading', { name: 'This building is yours' }).waitFor();
+  await page.getByRole('button', { name: 'Go on' }).click();
+  await healthy(page);
+  await page.getByRole('group', { name: 'At the weekend' }).getByLabel('I get up').fill('10:30');
+  await page.getByRole('button', { name: 'That is my day' }).click();
+  await page.getByRole('heading', { name: /What comes first/ }).waitFor();
+  await page.getByRole('button', { name: 'Undo' }).click(); // the other tests want the usual day
+  await healthy(page);
+  await page.getByRole('button', { name: 'Like this' }).click();
+  await page.getByRole('button', { name: 'I have none' }).click();
+  await page.getByRole('heading', { name: 'What is on your mind?' }).waitFor();
+  await page.getByRole('button', { name: 'Later' }).click();
+  await page.getByRole('button', { name: 'Later' }).click();
+  await page.getByText('Three floors have light.').waitFor();
+  await healthy(page);
+  await page.getByRole('button', { name: 'Do not show this again' }).click();
+  await page.getByRole('heading', { name: 'An empty building' }).waitFor();
+  expect(await page.getByRole('button', { name: /Getting started/ }).count()).toBe(0);
   expect(complaints).toEqual([]);
   await context.close();
 });
@@ -568,8 +598,72 @@ it('a timetable is checked as a week, corrected in it, and kept with one yes', a
   await page.getByRole('button', { name: 'Yes, every week' }).click();
   await agree(page, page.getByRole('heading', { name: /^(Nothing|1 letter) to look through$/ })); // the test before leaves one letter
   await page.goto(`${URL_}/routine`);
-  await page.getByRole('button', { name: /^Classes and all that comes every week 3 things/ }).click();
+  await page.getByRole('button', { name: /^Classes and all that comes every week \d things/ }).click(); // an earlier test may have left one. Each of these three is there once.
   for (const name of [/^Maths Every Monday and Wednesday, 9\sAM/, /^Physics Every Tuesday, 11\sAM/, /^Art Every Tuesday, 2\sPM/]) await page.getByRole('dialog').getByRole('button', { name }).waitFor();
+  expect(complaints).toEqual([]);
+  await context.close();
+});
+
+it('Folders: a paper, a thing to do and your own page lie together, a letter goes in, and deleting can be taken back', { timeout: 90_000 }, async () => {
+  const { page, complaints, context } = await open({ timezoneId: morning() });
+  await signIn(page);
+  await page.getByRole('link', { name: 'Folders' }).click();
+  await page.getByRole('button', { name: 'New folder' }).click();
+  await page.getByRole('dialog').getByRole('textbox').fill('Observatory');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('heading', { name: 'Observatory' }).waitFor();
+  await page.getByRole('button', { name: 'Put something in' }).click();
+  await page.locator('dialog[open] input[multiple], dialog[open] input[type=file]').last().setInputFiles({ name: 'Star map.pdf', mimeType: 'application/pdf', buffer: Buffer.from(PDF) });
+  await page.getByRole('button', { name: 'Put it into Observatory' }).click();
+  await page.locator('.list').getByRole('button', { name: /Star map/ }).click();
+  await page.getByRole('dialog').getByText('Lies in').waitFor();
+  await healthy(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('button', { name: 'Yes, do it' }).click();
+  await page.locator('.list').getByRole('button', { name: /Star map/ }).waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.locator('.list').getByRole('button', { name: /Star map/ }).waitFor();
+
+  await page.getByRole('button', { name: /^To do/ }).click();
+  await page.getByRole('button', { name: 'New task in here' }).click();
+  await page.getByLabel('What is it called?').fill('Count the comets');
+  await page.getByRole('button', { name: 'Put it in my plan' }).click();
+  await page.locator('.list').getByRole('button', { name: /Count the comets/ }).waitFor();
+
+  await page.getByRole('button', { name: 'Your page' }).click();
+  await page.getByRole('textbox', { name: 'Your page in Observatory' }).click();
+  await page.keyboard.type('/ti');
+  await page.getByRole('button', { name: /Tick box/ }).waitFor();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Bring a red lamp');
+  await healthy(page);
+  await page.getByRole('button', { name: /^Papers/ }).click();
+  await page.waitForTimeout(500);
+  await page.reload();
+  await page.getByRole('button', { name: 'Your page' }).click();
+  await page.getByRole('checkbox', { name: /Bring a red lamp/ }).waitFor();
+
+  // Found again: a thing in the plan, a line on the page, and words inside the PDF
+  await page.keyboard.press('Control+k');
+  const hunt = page.getByRole('combobox', { name: 'What are you looking for?' }), found = page.getByRole('option');
+  await hunt.fill('comets');
+  await found.filter({ hasText: 'Count the comets' }).waitFor();
+  await hunt.fill('red lamp');
+  await found.filter({ hasText: 'Your page in Observatory' }).waitFor();
+  await healthy(page);
+  await hunt.fill('museum trip soon');
+  await found.filter({ hasText: 'Star map' }).waitFor();
+  await hunt.fill('star map');
+  await page.getByRole('option', { name: /^Star map/, selected: true }).waitFor();
+  await page.keyboard.press('Enter');
+  await page.getByRole('dialog').getByText('Lies in').waitFor();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+
+  await page.getByRole('navigation').getByRole('button', { name: 'Throw in' }).click();
+  await page.getByRole('textbox', { name: 'What is it?' }).fill('Observatory: bring the kite tomorrow');
+  await page.getByRole('button', { name: 'Read it' }).click();
+  await page.getByRole('button', { name: 'Put the letter into Observatory' }).click();
+  await page.getByText('and what you keep out of it too').waitFor();
   expect(complaints).toEqual([]);
   await context.close();
 });

@@ -186,7 +186,7 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
       const theirs = gone.length ? await tx.select({ id: items.id, area: items.area, status: items.status }).from(items).where(inArray(items.area, gone)) : [];
       for (const a of gone) await tx.update(items).set({ area: a === from ? to! : op.areas.at(-1)! }).where(eq(items.area, a));
       await tx.update(users).set({ areas: op.areas });
-      return { back: { op: 'areas.put', areas: n.areas, items: theirs.map(({ id, area }) => ({ id, area })) }, words: areaWords(n.areas, op.areas, op.renamed, theirs.some((i) => i.status === 'open' && i.area !== from)) };
+      return { back: { op: 'areas.put', areas: n.ordered ? n.areas : null, items: theirs.map(({ id, area }) => ({ id, area })) }, words: n.areas.join() === op.areas.join() ? 'This order counts now.' : areaWords(n.areas, op.areas, op.renamed, theirs.some((i) => i.status === 'open' && i.area !== from)) };
     }
     case 'areas.put':
       await tx.update(users).set({ areas: op.areas });
@@ -288,7 +288,7 @@ export function createChanges({ db, now }: { db: Db; now: () => Date }) {
       // many new things at once: how many, and which of them found too little room
       const made = ops.flatMap((o, k) => (o.op === 'item.create' ? [did[k]!.id!] : [])), many = made.length > 3, short = names(p.overflow.filter((o) => made.includes(o.itemId)).map((o) => p.items.find((i) => i.id === o.itemId)!.title));
       const summary = [...(many ? [`${made.length} things are in your plan now.${short && ` Too little room for ${short}.`}`] : []), ...did.filter((d) => !many || !made.includes(d.id ?? '')).map((d) => d.words ?? placed(p, d.id!, then)).filter(Boolean), ...(clash.length ? [`That is at the same time as ${names(clash)}.`] : []), ...also.say, ...(!also.say.length && p.entries.length && ops.some((o) => o.op === 'routine.set') ? ['Everything stays on its day.'] : []), ...(ops.some((o) => o.op === 'day.change' && o.change.kind === 'over') ? [nextDay(p, then.tz)] : [])].join(' ');
-      if (dry || (yes !== seq && (ops.some((o) => ALWAYS.has(o.op)) || clash.length || did.some((d) => d.late) || (also.big && !ops.every((o) => SMALL.has(o.op)))))) throw new Ask({ ask: summary, seq, left: p.overflow.reduce((s, o) => s + o.minutes, 0) });
+      if (dry || (yes !== seq && (ops.some((o) => ALWAYS.has(o.op) && (o.op !== 'routine.set' || p.items.length > 0)) || /* a first routine moves nothing */ clash.length || did.some((d) => d.late) || (also.big && !ops.every((o) => SMALL.has(o.op)))))) throw new Ask({ ask: summary, seq, left: p.overflow.reduce((s, o) => s + o.minutes, 0) });
 
       await tx.update(changeSets).set({ planBefore: null }).where(sql`${changeSets.planBefore} is not null`);
       const id = randomUUIDv7();

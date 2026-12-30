@@ -11,7 +11,9 @@ const fail = (env: Record<string, string | undefined>) => { try { loadConfig(env
 
 describe('settings', () => {
   it('reads good values and cleans them up', () => {
-    const c = loadConfig(good);
+    const c = loadConfig({ ...good, FILES_URL: 'https://abc.supabase.co/', FILES_KEY: 'k'.repeat(40) });
+    expect(c.FILES_URL).toBe('https://abc.supabase.co');
+    expect(fail(good)).toContain('FILES_KEY is missing'); // online, files need a place that stays
     expect(c.ALLOWED_EMAILS).toEqual(['me@example.com', 'you@example.com']);
     expect(c.PORT).toBe(3000);
     expect(c.OIDC_ISSUER).toBe('https://accounts.google.com');
