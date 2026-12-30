@@ -20,7 +20,7 @@ const results = await Promise.all(parts.map(([name, args]) => new Promise<boolea
   p.on('exit', (code) => {
     console.log(`${code === 0 ? 'ok    ' : 'FAILED'} ${name} (${((Date.now() - start) / 1000).toFixed(1)} s)`);
     if (code !== 0) console.log(Buffer.concat(out).toString());
-    if (code !== 0 && process.env['GITHUB_ACTIONS']) console.log(`::error title=${name}::${Buffer.concat(out).toString().trim().slice(-1500).replaceAll('%', '%25').replaceAll('\r', '').replaceAll('\n', '%0A')}`); // GitHub shows it next to the run
+    if (code !== 0 && process.env['GITHUB_ACTIONS']) console.log(`::error title=${name.replaceAll(',', '%2C')}::${Buffer.concat(out).toString().trim().slice(-1500).replaceAll('%', '%25').replaceAll('\r', '').replaceAll('\n', '%0A')}`); // GitHub shows it next to the run
     done(code === 0);
   });
 })));

@@ -1,9 +1,11 @@
 import { MOST, type NewLetter, type NewPage } from '@app/domain';
+import type { Original } from './outbox.ts';
+
+export type { Original };
 
 /** Said to the user as it is. */
 export class Unreadable extends Error {}
 export type Part = { kind: NewLetter['kind']; name: string; pages: NewPage[]; /** What was left out */ note?: string; /** As it is kept in a folder: a PDF as it came, a photo drawn again without its place */ file?: Original };
-export type Original = { form: 'pdf' | 'photo'; name: string; blob: Blob };
 
 const BIG = 1_400_000; // letters of a picture, a little below what the server takes
 /** Drawn again and smaller. What the camera wrote into the file, such as the place, is gone with that. */
