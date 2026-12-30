@@ -19,6 +19,8 @@ async function call(method: string, path: string, body?: unknown, headers?: Reco
   throw problem.success ? new ApiError(problem.data.code, problem.data.detail) : new ApiError(r.status >= 500 ? 'OFFLINE' : 'INTERNAL');
 }
 
+const Linked = z.object({ linked: z.boolean(), state: z.enum(['ok', 'gone']).optional(), at: z.string().optional(), count: z.int().optional() });
+
 export const api = {
   me: async () => Me.parse(await call('GET', '/me')),
   plan: async () => Plan.parse(await call('GET', '/plan')),
@@ -28,6 +30,10 @@ export const api = {
   dry: async (ops: Op[]) => Proposal.parse(await call('POST', '/changesets', { ops, dry: true }, { 'idempotency-key': crypto.randomUUID() })),
   undo: async (id: string) => Changed.parse(await call('POST', '/undo', { id })),
   /** Forwarding from WhatsApp: is it connected, the link that connects it, and the way out. */
+  calendar: async () => Linked.parse(await call('GET', '/calendar')),
+  calendarLink: async (address: string) => Linked.parse(await call('POST', '/calendar', { address })),
+  calendarLook: async () => Linked.parse(await call('POST', '/calendar/look')),
+  calendarLeave: async () => { await call('DELETE', '/calendar'); },
   whatsapp: async () => z.object({ on: z.boolean(), connected: z.boolean() }).parse(await call('GET', '/whatsapp')),
   whatsappLink: async () => z.object({ url: z.url(), words: z.string() }).parse(await call('POST', '/whatsapp')),
   whatsappLeave: async () => { await call('DELETE', '/whatsapp'); },

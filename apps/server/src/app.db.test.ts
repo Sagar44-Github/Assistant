@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { loadConfig } from '@app/config';
-import { type Changes, createChanges, createChat, createGoogle, createIdentity, createInbox, createNotifications, createPapers, createWhatsapp, folderStore } from '@app/core';
+import { type Changes, createCalendar, createChanges, createChat, createGoogle, createIdentity, createInbox, createNotifications, createPapers, createWhatsapp, folderStore } from '@app/core';
 import { addDays, Changed, Device, Plan, TestReminder } from '@app/domain';
 import { createHmac, randomUUID } from 'node:crypto';
 import { createLlm } from '@app/llm';
@@ -34,9 +34,9 @@ beforeAll(async () => {
   changes = createChanges({ db: t.db, now });
   const llm = createLlm({ models: { main: [], vision: [] } }), inbox = createInbox({ db: t.db, now, onError: () => problemsOfJobs.push('letter'), llm }); // no key: a letter is only kept
   const papers = createPapers({ db: t.db, now, store: folderStore(mkdtempSync(join(tmpdir(), 'papers-'))) });
-  tick = createTick({ db: t.db, changes, notifications, inbox, papers, now, onError: (job) => problemsOfJobs.push(job) });
+  tick = createTick({ db: t.db, changes, calendar: { lookDue: async () => {} }, notifications, inbox, papers, now, onError: (job) => problemsOfJobs.push(job) });
   app = await buildApp({
-    config, db: t.db, changes, notifications, inbox, papers, whatsapp: createWhatsapp({ db: t.db, inbox, dataKey: config.DATA_KEY, allowed: config.ALLOWED_EMAILS, now, settings: { number: '15551234567', secret: 'a'.repeat(32), word: 'a word of mine' } }), chat: createChat({ db: t.db, changes, inbox, llm, now }), tick: () => void tick.minute(), startedAt: now(), webRoot,
+    config, db: t.db, changes, notifications, inbox, papers, calendar: createCalendar({ db: t.db, changes, dataKey: config.DATA_KEY, now: () => new Date(), onError: () => {}, load: async () => ({ status: 404, text: '' }) }), whatsapp: createWhatsapp({ db: t.db, inbox, dataKey: config.DATA_KEY, allowed: config.ALLOWED_EMAILS, now, settings: { number: '15551234567', secret: 'a'.repeat(32), word: 'a word of mine' } }), chat: createChat({ db: t.db, changes, inbox, llm, now }), tick: () => void tick.minute(), startedAt: now(), webRoot,
     identity: createIdentity({ db: t.db, now, allowed: config.ALLOWED_EMAILS }), google: createGoogle({ issuer: google.issuer, clientId: 'id', clientSecret: 'secret', redirectUri: `${URL_}/v1/auth/google/callback` }),
     logger: { level: 'info', stream: new Writable({ write(chunk, _e, done) { log.push(String(chunk)); done(); } }) } as object,
   });
@@ -202,7 +202,7 @@ describe('reminders', () => {
   });
   it('the timer and the loop at the same moment still send it once', async () => {
     const u = await fresh(); await u.add(); await u.test(0);
-    const second = createTick({ db: t.db, changes, inbox: { readWaiting: async () => {} }, papers: { clean: async () => {} }, notifications: createNotifications({ db: t.db, now: clock.now, dataKey: Buffer.alloc(32, 7), push: async (to, message, { ttlS }) => { pushed.push({ to, message, ttlS }); return 'sent'; } }), now: clock.now, onError: (j) => problemsOfJobs.push(j) });
+    const second = createTick({ db: t.db, changes, calendar: { lookDue: async () => {} }, inbox: { readWaiting: async () => {} }, papers: { clean: async () => {} }, notifications: createNotifications({ db: t.db, now: clock.now, dataKey: Buffer.alloc(32, 7), push: async (to, message, { ttlS }) => { pushed.push({ to, message, ttlS }); return 'sent'; } }), now: clock.now, onError: (j) => problemsOfJobs.push(j) });
     await Promise.all([minute(), tick.reminders(), second.minute(), second.reminders()]);
     expect(pushed).toHaveLength(1);
   });

@@ -10,6 +10,7 @@ import { sound } from './sound.ts';
 import type { Send } from './changes.ts';
 import { type Calls, callMe, calls, stayQuiet } from './push.ts';
 import { useCallList, useCallRows } from './rhythm.tsx';
+import { GoogleCalendar, useCalendar } from './gcal.tsx';
 import { useWhatsapp, Whatsapp } from './whatsapp.tsx';
 import { useWrong, WrongList } from './wrong.tsx';
 
@@ -72,14 +73,14 @@ function test(t: TestReminder | null | undefined): [string, 'alarm'?] {
 }
 
 export function Settings({ me, plan, send: save, effects, onEffects, onSignedOut, say, onHole, onVisit }: Common & { onVisit(v: Visit | null): void; me: Me; plan: Plan | undefined; send: Send; effects: Effects; onEffects(v: Effects): void; onSignedOut(): void }) {
-  const [open, ask] = useState<'effects' | 'out' | 'clock' | 'copy' | 'limit' | 'size' | 'all' | 'gone' | 'wrong' | 'whatsapp' | 'pace' | null>(null), board = useRef<HTMLDivElement>(null), loud = useStored('sound') === 'on', shake = useStored('vibration') === 'on', { devices, state } = useCalls(), turn = useSwitchCalls(me, devices, state, say), q = useQueryClient();
+  const [open, ask] = useState<'effects' | 'out' | 'clock' | 'copy' | 'limit' | 'size' | 'all' | 'gone' | 'wrong' | 'whatsapp' | 'gcal' | 'pace' | null>(null), board = useRef<HTMLDivElement>(null), loud = useStored('sound') === 'on', shake = useStored('vibration') === 'on', { devices, state } = useCalls(), turn = useSwitchCalls(me, devices, state, say), q = useQueryClient();
   const health = useQuery({ queryKey: ['health'], queryFn: api.health }), h: Health | undefined = health.data;
   // asks again only while a test is on its way: every question costs a little of the free traffic
   const last = useQuery({ queryKey: ['test'], queryFn: api.lastTest, refetchInterval: (r) => (['pending', 'sending'].includes(r.state.data?.status ?? '') ? 10_000 : false) });
   const send = useMutation({ mutationFn: () => api.test(60), onSuccess: (t) => { q.setQueryData(['test'], t); say('It comes in one minute. Close the app and switch the screen off.'); }, onError: (e) => say(said(e)) });
   const out = useMutation({ mutationFn: async () => { await stayQuiet(devices).catch(() => {}); await api.signOut(); }, onSuccess: onSignedOut, onError: (e) => { ask(null); say(said(e)); } });
   const gone = useMutation({ mutationFn: async () => { await api.leave(); await stayQuiet(devices).catch(() => {}); }, onSuccess: onSignedOut, onError: (e) => { ask(null); say(said(e)); } }), [typed, type] = useState('');
-  const { rows, sheet } = useCallRows(plan, save, say), week = useCallList().data, wrong = useWrong().data, forward = useWhatsapp().data;
+  const { rows, sheet } = useCallRows(plan, save, say), week = useCallList().data, wrong = useWrong().data, forward = useWhatsapp().data, cal = useCalendar().data;
   const [words, tone] = test(last.data), late = !!h && old(h.lastTick, 3), stale = !!h?.lastBackup && old(h.lastBackup, 2 * 1440), full = !!h && h.size > 400e6, close = () => ask(null), part = (s: string): ReactNode => <li className="part"><h2>{s}</h2></li>, turnOn = (what: 'sound' | 'vibration', on: boolean) => { remember(what, on ? 'on' : null); sound('bell'); };
   useBoard(board, String(!!plan), onVisit, (rows, rest) => ({ at: 'settings', ...rest, rows: rows.map(({ data: d, ...r }) => ({ ...r, fix: d['fix'] as 'dial', on: Number(d['on']), ...(d['n'] && { n: Number(d['n']) }), bad: 'bad' in d, red: 'red' in d })) }), (r) => [r.left + 58, r.top + r.height / 2]);
   return (
@@ -95,6 +96,7 @@ export function Settings({ me, plan, send: save, effects, onEffects, onSignedOut
         {rows}
         {plan && <>{part('Your days')}
         <Row mark={fuse('days', 'push')} name="Your usual day" note="Sleep, meals, classes" onOpen={() => go('/routine')} />
+        <Row mark={fuse('gcal', 'lamp', !!cal?.linked, { bad: cal?.state === 'gone' })} name="Google Calendar" note={cal?.state === 'gone' ? 'The address does not work any more. Paste the new one' : cal?.linked ? `${cal.count} things from it. Looked at ${ago(cal.at!, '')}` : 'Not connected. I can read it and plan around it'} {...(cal?.state === 'gone' && { tone: 'alarm' as const })} onOpen={() => ask('gcal')} />
         <Row mark={fuse('limit', 'gauge', Math.min(1, plan.capacity / 600))} name="Your limit for a day" note={plan.limits ? limitWords(null, plan.limits) : `As much as fits. Today ${mins(plan.capacity)}`} onOpen={() => ask('limit')} />
         <Row mark={fuse('pace', 'gauge', Math.min(1, (plan.pace[0]?.times ?? 1) / 2))} name="How long things take you" note={plan.pace[0] ? paceWords(plan.pace[0].times) : 'I learn it when you correct my guesses'} onOpen={() => ask('pace')} />
         <Row mark={fuse('times', 'switch', plan.times)} name="Times to finish by" note={plan.times ? 'On. Every task says when it should be done' : 'Off. Only how long it takes. You choose when'} on={plan.times} onOpen={() => void save({ op: 'times.set', show: !plan.times }).catch((e) => say(said(e)))} />
@@ -123,6 +125,7 @@ export function Settings({ me, plan, send: save, effects, onEffects, onSignedOut
       <Sheet title="The copy" open={open === 'copy'} onClose={close}><p>Every night a full copy is made, locked with your password, and kept for 14 days. {h?.lastBackup ? `The last one was made ${ago(h.lastBackup, '')}.${stale ? ' That is too long ago. Look at “Backup” on GitHub.' : ''}` : 'There is none yet.'}</p><Button data-first="" onClick={close}>Good</Button></Sheet>
       <Sheet title="Room in the building" open={open === 'size'} onClose={close}><p>{full ? 'The database is nearly full. Take everything with you as a file, and tell the person who runs the building.' : 'There is enough room. What nobody needs any more goes by itself: old messages after two weeks, old changes after a month.'}</p><p className="small">Your papers have their own room, 1 GB. You see it under Folders.</p><Button data-first="" onClick={close}>Good</Button></Sheet>
       <Whatsapp open={open === 'whatsapp'} onClose={close} say={say} />
+      <GoogleCalendar open={open === 'gcal'} onClose={close} say={say} />
       <WrongList open={open === 'wrong'} onClose={close} say={say} />
       <Sheet title="Take everything with you" open={open === 'all'} onClose={close}><p>You get one zip file with all that I know about you, and your papers in their folders. Keep it safe, it is not locked.</p><div className="actions"><a className="button main" href="/v1/export" download="assistant.zip" onClick={close}>Get the file</a><Button data-first="" onClick={close}>Not now</Button></div></Sheet>
       <Sheet title="Delete my account?" open={open === 'gone'} onClose={close}><form className="form" onSubmit={(e) => { e.preventDefault(); if (typed.trim().toLowerCase() === 'delete') gone.mutate(); }}><p>Your plan, your talk, your folders and your papers are gone at once, on every device. Nobody can bring them back. In the locked copies they stay for up to 14 days.</p><Field name="Type “delete” if you are sure"><input data-first="" autoComplete="off" autoCapitalize="none" value={typed} onChange={(e) => type(e.target.value)} /></Field><div className="actions"><Button look="danger" type="submit" disabled={gone.isPending || typed.trim().toLowerCase() !== 'delete'}>Delete everything</Button><Button onClick={close}>Keep it</Button></div></form></Sheet>

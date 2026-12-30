@@ -1,9 +1,11 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { and, auditLog, changeSets, dayChanges, type Db, desc, eq, folders, inArray, inboxSources, items, ne, type PlanBefore, papers, planEntries, sql, type Tx, users } from '@app/db';
+import type { Appointment } from '@app/reader';
+import { and, auditLog, changeSets, dayChanges, type Db, desc, eq, folders, inArray, inboxSources, isNotNull, items, ne, type PlanBefore, papers, planEntries, sql, type Tx, users } from '@app/db';
 import { addDays, AppError, areaWords, callWords, type Changed, changeWords, clock, daysBetween, comesOn, dayWords, ends, type InverseOp, kindProblem, kindWhen, limitWords, mins, minuteOf, moment, names, type NewItem, nextDay, type Op, type Plan, type Proposal, rhythm, SCENES, type Scene, USUAL, usualProblem, wall } from '@app/domain';
 import { allFolders, folderOf, isMine, runFolder } from './folders.ts';
 import { dayOf, followTheDay, here, laterEnds, lock, meets, type Now, picture, putBack, replan, runtime, view } from './planning.ts';
+import { sceneOf } from './finds.ts';
 import { paced } from './pace.ts';
 import { remind } from './reminders.ts';
 
@@ -53,6 +55,8 @@ function smallWords(was: ItemRow, row: typeof items.$inferInsert, tz: string, fo
   return other.includes('scene') ? `In the window of ${row.title}: ${SCENES[row.scene as Scene]}.` : `${row.title} takes ${mins(row.effortMin!)}.`;
 }
 
+/** What comes from the calendar keeps its name and its time. Its folder, its note and its picture are ours. */
+const managed = () => new AppError('VALIDATION_FAILED', 'This comes from your Google Calendar. Change it there, and it changes here too.');
 const itemOf = async (tx: Tx, id: string) => { const [i] = await tx.select().from(items).where(eq(items.id, id)); if (!i) throw new AppError('NOT_FOUND'); return i; };
 const meanwhile = () => new AppError('CHANGED_MEANWHILE', 'This changed in the meantime. Look again.');
 const NOTHING = 'Nothing else can wait here. A longer day may help, or less work.';
@@ -90,11 +94,12 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
     case 'item.update': {
       const i = await itemOf(tx, op.id), row = newRow(await paced(tx, op.item, i), n, i), { id } = i;
       if (i.status === 'archived') throw meanwhile();
-      const folder = await intoFolder(tx, n, row.folderId, i.folderId);
+      const folder = await intoFolder(tx, n, row.folderId, i.folderId), small = smallWords(i, row, n.tz, folder);
+      if (i.feed && (!small || row.title !== i.title)) throw managed();
       // what is done already counts, also when the estimate changes. Both numbers stay in the change set, so estimates can learn from it (EFF-3).
       const leftMin = row.type === 'work' ? Math.max(0, row.effortMin! - (i.type === 'work' ? i.effortMin! - i.leftMin! : 0)) : null, over = leftMin === 0;
       await tx.update(items).set({ ...row, leftMin, status: over ? 'done' : 'open', completedAt: over ? i.completedAt ?? n.at : null }).where(eq(items.id, id));
-      return { back: { op: 'item.put', id, row: i }, id, clash: await clashes(tx, n, row), words: smallWords(i, row, n.tz, folder) ?? (over ? `${row.title} is done.` : undefined) };
+      return { back: { op: 'item.put', id, row: i }, id, clash: await clashes(tx, n, row), words: small ?? (over ? `${row.title} is done.` : undefined) };
     }
     case 'item.took': { // it stays done, only the next guess learns from it (EFF-4)
       const i = await itemOf(tx, op.id), { effortMin, guessed } = i;
@@ -333,7 +338,7 @@ export function createChanges({ db, now }: { db: Db; now: () => Date }) {
 
     /** Takes the latest change back. If nothing happened since, the plan is exactly the one from before. */
     undo: (userId: string, id: string): Promise<Changed> => locked(userId, async (tx, n) => {
-      const [c] = await tx.select().from(changeSets).where(eq(changeSets.status, 'applied')).orderBy(desc(changeSets.id)).limit(1);
+      const [c] = await tx.select().from(changeSets).where(and(eq(changeSets.status, 'applied'), eq(changeSets.proposedBy, 'ui'))).orderBy(desc(changeSets.id)).limit(1);
       if (!c || c.id !== id) throw new AppError('CHANGED_MEANWHILE', 'Something newer was changed. Only the last change can be taken back.');
       for (const op of c.inverseOps) await run(tx, n, op);
       const then = await here(tx, userId, n.at), same = (await runtime(tx))!.planSeq === c.planSeqAfter;
@@ -344,6 +349,30 @@ export function createChanges({ db, now }: { db: Db; now: () => Date }) {
       await tx.update(changeSets).set({ status: 'undone', undoneAt: n.at, planBefore: null }).where(eq(changeSets.id, c.id));
       await tx.insert(auditLog).values({ id: randomUUIDv7(), userId, action: 'undone', meta: { changeSet: c.id } });
       return { id: c.id, summary: `Taken back: “${c.summary}”`, plan: p };
+    }),
+
+    /** What the calendar of the user says now (FIX-4). The user agreed to it when they connected it. It is a change like every other, only the undo of the user goes past it. */
+    fromCalendar: (userId: string, list: Appointment[]): Promise<number> => locked(userId, async (tx, n) => {
+      const all = await tx.select().from(items).where(isNotNull(items.feed)), open = new Map(all.filter((i) => i.status === 'open').map((i) => [i.feed!.ref, i])), out = new Set(all.filter((i) => i.status === 'archived' && !i.feed!.gone).map((i) => i.feed!.ref)); // deleted here stays deleted here
+      const back: InverseOp[] = [], count = { fresh: 0, other: 0, gone: 0 };
+      for (const { ref, free, title, day, ...a } of list) {
+        const was = open.get(ref); open.delete(ref);
+        if (out.has(ref)) continue;
+        const base = { title, scene: (was?.scene as Scene | undefined) ?? sceneOf(title), day }, weekly = a.weekdays && { weekdays: a.weekdays, ...(a.every && { every: a.every }), ...(a.until && { until: a.until }) }, item: NewItem = a.from && a.to && a.from !== a.to ? { type: 'fixed', ...base, from: a.from, to: a.to, ...weekly } : { type: 'event', ...base };
+        let row; try { row = { ...newRow(item, n, was), feed: { ref, ...(free && { free: true as const }) } }; } catch { continue; } // it is over, or further away than the plan looks
+        if (!was) { await tx.insert(items).values(row); back.push({ op: 'item.archive', id: row.id }); count.fresh++; continue; }
+        const minute = (d: Date | null | undefined) => d && wall(d, n.tz).minute, same = was.type === row.type && was.title === title && isDeepStrictEqual(was.feed, row.feed) && (row.weekdays ? isDeepStrictEqual([was.weekdays, was.every, was.until, minute(was.startAt), minute(was.endAt)], [row.weekdays, row.every, row.until, minute(row.startAt), minute(row.endAt)]) : isDeepStrictEqual([was.weekdays, was.day, was.startAt, was.endAt], [null, row.day, row.startAt, row.endAt]));
+        if (same) continue;
+        await tx.update(items).set(row).where(eq(items.id, was.id)); back.push({ op: 'item.put', id: was.id, row: was }); count.other++;
+      }
+      for (const i of open.values()) if (i.weekdays || dayOf(i, n) >= n.today) { await tx.update(items).set({ status: 'archived', feed: { ...i.feed!, gone: true } }).where(eq(items.id, i.id)); back.push({ op: 'item.put', id: i.id, row: { status: 'open', feed: i.feed } }); count.gone++; }
+      const sum = count.fresh + count.other + count.gone;
+      if (!sum) return 0;
+      const r = await replan(tx, n), id = randomUUIDv7(), summary = `From your calendar: ${[count.fresh && `${count.fresh} new`, count.other && `${count.other} changed`, count.gone && `${count.gone} gone`].filter(Boolean).join(', ')}.`;
+      await remind(tx, n, await view(tx, n));
+      await tx.insert(changeSets).values({ id, userId, proposedBy: 'calendar', idempotencyKey: id, ops: [], inverseOps: back.reverse(), summary, planSeqAfter: r.planSeq, createdAt: n.at });
+      await tx.insert(auditLog).values({ id: randomUUIDv7(), userId, action: 'changed', meta: { changeSet: id, what: 'calendar' } });
+      return sum;
     }),
 
     /** Called every minute: whose new day has begun? */

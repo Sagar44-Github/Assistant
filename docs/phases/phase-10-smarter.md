@@ -8,7 +8,7 @@ The app is already finished. These are improvements, each one on its own. Pick w
 - [x] 10.1 Learn your pace from your corrections (EFF-4, PLN-9)
 - [x] 10.2 Notice your real habits and suggest routine changes, never without asking (RTN-4, TRU-7)
 - [x] 10.3 More kinds of days: class day, exam weeks, holidays (RTN-5, RTN-6)
-- [ ] 10.4 Read-only Google Calendar (FIX-4). Check first whether Google's rules allow it without paying for a review.
+- [x] 10.4 Read-only Google Calendar (FIX-4, D50), through its secret address. *Open: a real calendar.*
 - [ ] 10.5 Ticks while offline
 - [ ] 10.6 Richer project status (MEM-3), better reading of long documents
 - [ ] 10.7 Month and board views

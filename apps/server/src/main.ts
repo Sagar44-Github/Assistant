@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { ConfigError, loadConfig } from '@app/config';
-import { createChanges, createChat, createGoogle, createIdentity, createInbox, createNotifications, createPapers, createWhatsapp, folderStore, supabaseStore } from '@app/core';
+import { createCalendar, createChanges, createChat, createGoogle, createIdentity, createInbox, createNotifications, createPapers, createWhatsapp, folderStore, supabaseStore } from '@app/core';
 import { createDb } from '@app/db';
 import { createLlm, freeModels } from '@app/llm';
 import { createPusher } from '@app/notify';
@@ -29,9 +29,10 @@ const inbox = createInbox({ db, now, onError: (e) => failed('letter', e), llm })
 const papers = createPapers({ db, now, store: config.FILES_URL && config.FILES_KEY ? supabaseStore({ url: config.FILES_URL, key: config.FILES_KEY }) : folderStore(config.FILES_DIR ?? fileURLToPath(new URL('../../../.cache/files', import.meta.url))) });
 const { WHATSAPP_NUMBER: number, WHATSAPP_SECRET: secret, WHATSAPP_WORD: word } = config;
 const whatsapp = createWhatsapp({ db, inbox, dataKey: config.DATA_KEY, allowed: config.ALLOWED_EMAILS, now, settings: number && secret && word ? { number, secret, word } : undefined });
-const tick = createTick({ db, changes, notifications, inbox, papers, now, onError: failed });
+const calendar = createCalendar({ db, changes, dataKey: config.DATA_KEY, now, onError: (e) => failed('calendar', e) });
+const tick = createTick({ db, changes, calendar, notifications, inbox, papers, now, onError: failed });
 const app = await buildApp({
-  config, db, changes, notifications, inbox, chat, papers, whatsapp, startedAt: now(), tick: () => void tick.minute(),
+  config, db, changes, notifications, inbox, chat, papers, whatsapp, calendar, startedAt: now(), tick: () => void tick.minute(),
   identity: createIdentity({ db, now, allowed: config.ALLOWED_EMAILS }),
   google: createGoogle({ issuer: config.OIDC_ISSUER, clientId: config.GOOGLE_CLIENT_ID, clientSecret: config.GOOGLE_CLIENT_SECRET, redirectUri: `${config.PUBLIC_URL}/v1/auth/google/callback` }),
   webRoot: fileURLToPath(new URL('../../web/dist', import.meta.url)), logger: { level: 'info' },

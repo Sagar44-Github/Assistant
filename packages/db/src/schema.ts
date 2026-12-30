@@ -28,6 +28,8 @@ export const users = pgTable('users', {
   missedOnTop: boolean('missed_on_top').notNull().default(true), // what was missed comes on top of the next day, also when it is full (D47)
   finishTimes: boolean('finish_times').notNull().default(true), // off: only how long things take, not when they have to be done (D48)
   keepLetters: boolean('keep_letters').notNull().default(false), // the words of a letter stay after it was sorted
+  /** The secret address of the Google Calendar, encrypted. `at`: last looked at. `mark`: so nothing is done twice */
+  calendar: jsonb().$type<{ address: string; at: string; state: 'ok' | 'gone'; count: number; mark: string }>(),
   hints: jsonb().$type<Hints>(), // what the app said or asked by itself, and when the user last answered it
   limits: jsonb().$type<Limits>(), // the most work a day may hold, Sunday first. Empty: as much as fits.
   createdAt: created(),
@@ -155,6 +157,7 @@ export const items = pgTable('items', {
   notes: text(),
   area: text(), // a line of users.areas
   folderId: uuid('folder_id').references(() => folders.id, { onDelete: 'set null' }),
+  feed: jsonb().$type<{ ref: string; /** It takes no time */ free?: true; /** It is no longer in the calendar */ gone?: true }>(), // it comes from the calendar of the user and is only changed there
   status: text({ enum: ['open', 'done', 'archived'] }).notNull().default('open'),
   completedAt: time('completed_at'),
   createdAt: created(),
@@ -216,7 +219,7 @@ export type PlanBefore = Pick<typeof userRuntime.$inferSelect, 'planDay' | 'capa
 export const changeSets = pgTable('change_sets', {
   id: uuid().primaryKey(),
   userId: user(),
-  proposedBy: text('proposed_by', { enum: ['ui'] }).notNull(),
+  proposedBy: text('proposed_by', { enum: ['ui', 'calendar'] }).notNull(),
   status: text({ enum: ['applied', 'undone'] }).notNull().default('applied'),
   idempotencyKey: uuid('idempotency_key').notNull(),
   ops: jsonb().$type<Op[]>().notNull(),
