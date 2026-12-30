@@ -26,6 +26,7 @@ export const users = pgTable('users', {
   calls: jsonb().$type<Calls>(), // when and how the app may call. Empty: USUAL_CALLS.
   areas: jsonb().$type<string[]>(), // the letter board, the first line wins. Empty: AREAS.
   missedOnTop: boolean('missed_on_top').notNull().default(true), // what was missed comes on top of the next day, also when it is full (D47)
+  finishTimes: boolean('finish_times').notNull().default(true), // off: only how long things take, not when they have to be done (D48)
   keepLetters: boolean('keep_letters').notNull().default(false), // the words of a letter stay after it was sorted
   limits: jsonb().$type<Limits>(), // the most work a day may hold, Sunday first. Empty: as much as fits.
   createdAt: created(),

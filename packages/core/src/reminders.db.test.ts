@@ -44,6 +44,14 @@ it('a normal day: morning, before the end, at the end, the evening before, and t
   expect(u.rang[0]!.body).toBe('One fixed thing and one task today. The first one should be done by 5 PM. Fishing is tomorrow.');
   expect(u.rang[5]!.body).toBe('Essay is still open. What stays open comes on top of tomorrow.');
 });
+it('without finish-by times: only before a real end, and once in the evening (D48)', async () => {
+  const u = await person();
+  await u.add(work('Form', '2026-12-29', 60, '17:00')); await u.add(work('Essay', '2026-12-29', 90)); await u.send({ op: 'times.set', show: false });
+  await u.until('2026-12-29T23:00:00Z');
+  expect(u.heard().map((h) => h.replaceAll('\u00a0', ' '))).toEqual(['07:30 Good morning', '16:15 Form', '21:00 2 h 30 min of work is still open']);
+  expect(u.rang[1]!.body.replaceAll('\u00a0', ' ')).toBe('It has to be done by 5 PM. It takes 1 h.');
+  expect(u.rang[2]!.body).toBe('Form and Essay. Finish them today, or they come on top of tomorrow.');
+});
 it('what is done is never mentioned again, and the evening knows it', async () => {
   const u = await person(), { plan } = await u.add(work('Essay', '2026-12-29', 60, '17:00'));
   await u.until('2026-12-29T16:30:00Z'); await u.done(plan, 'Essay'); await u.until('2026-12-29T22:00:00Z');

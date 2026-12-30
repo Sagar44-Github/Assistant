@@ -22,7 +22,8 @@ function wishes(p: Plan, n: Now, told: ReadonlySet<string>): Wish[] {
 
   if (on('finish')) for (const e of open) if (e.by) {
     const by = new Date(e.by), to = { title: title(e.itemId), tag: `entry:${e.id}`, url: `/items/${e.itemId}`, entryId: e.id }, last = item.get(e.itemId)!.day <= day ? ' It is due today.' : '';
-    add('pre_deadline', `pre:${e.id}`, 0, plus(by, -Math.max(45, Math.ceil(e.minutes * 0.15))), by, { ...to, body: `${say({ gentle: `I planned it until ${t(e.by)}.`, normal: `It should be done by ${t(e.by)}.`, firm: `Finish it by ${t(e.by)}.${last}` })} It takes ${mins(e.minutes)}.` });
+    add('pre_deadline', `pre:${e.id}`, 0, plus(by, -Math.max(45, Math.ceil(e.minutes * 0.15))), by, { ...to, body: `${!p.times ? `It has to be done by ${t(e.by)}.` : say({ gentle: `I planned it until ${t(e.by)}.`, normal: `It should be done by ${t(e.by)}.`, firm: `Finish it by ${t(e.by)}.${last}` })} It takes ${mins(e.minutes)}.` });
+    if (!p.times) continue; // without finish-by times only a real end is said, once
     add('due', `due:${e.id}`, 1, by, plus(by, 60), { ...to, body: say({ gentle: 'The time I planned for it is over. Is it done, or do you need a little more?', normal: 'It should be done now. Is it, or do you need more time?', firm: `Its time is over.${last} Finish it, or tell me that you need more time.` }) });
     if (c.tone === 'firm') add('due', `again:${e.id}`, 1, plus(by, 60), plus(by, 120), { ...to, body: `Still open after an hour.${last} Finish it, or tell me that you need more time.` });
   }
@@ -35,7 +36,8 @@ function wishes(p: Plan, n: Now, told: ReadonlySet<string>): Wish[] {
 
   // On a day without work there is nothing to ask (NTF-6)
   if (on('evening') && tasks.length) add('checkin', `checkin:${day}`, 0, at(sleep - c.evening), at(sleep - c.evening + 120), {
-    ...(open.length ? { title: 'How did today go?', body: `${tasks.length === 1 ? `${title(open[0]!.itemId)} is still open.` : `${open.length} of ${tasks.length} ${open.length === 1 ? 'is' : 'are'} still open.`} ${p.onTop ? 'What stays open comes on top of tomorrow.' : 'Tell me, and I plan the rest again.'}` } : { title: 'All lights are off', body: `Everything is done. ${nextDay(p, tz)}` }), tag: 'checkin', url: '/evening',
+    ...(open.length && !p.times ? { title: `${mins(open.reduce((s, e) => s + e.minutes, 0))} of work is still open`, body: `${open.length > 3 ? `${open.length} things` : names([...new Set(open.map((e) => title(e.itemId)))])}. Finish ${open.length === 1 ? 'it' : 'them'} today${p.onTop ? `, or ${open.length === 1 ? 'it comes' : 'they come'} on top of tomorrow` : ''}.` }
+      : open.length ? { title: 'How did today go?', body: `${tasks.length === 1 ? `${title(open[0]!.itemId)} is still open.` : `${open.length} of ${tasks.length} ${open.length === 1 ? 'is' : 'are'} still open.`} ${p.onTop ? 'What stays open comes on top of tomorrow.' : 'Tell me, and I plan the rest again.'}` } : { title: 'All lights are off', body: `Everything is done. ${nextDay(p, tz)}` }), tag: 'checkin', url: '/evening',
   });
 
   if (on('behind')) {

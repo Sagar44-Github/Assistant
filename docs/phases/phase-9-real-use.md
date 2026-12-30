@@ -14,6 +14,7 @@
 - [ ] 9.2 Every wrong plan becomes a planner fixture first, then a fix
 - [ ] 9.3 Every misunderstood message becomes an evaluation case first, then a fix
 - [x] 9.2a Missed work comes on top of the next day, with a switch (wish of the user, D47)
+- [x] 9.2b A version without finish-by times, with a switch (wish of the user, D48)
 - [ ] 9.4 Planner numbers tuned one at a time (07, section 8)
 - [ ] 9.5 Reminders: remove the ones you always ignore, add the ones you missed
 - [ ] 9.6 The small things that annoy you, in your order

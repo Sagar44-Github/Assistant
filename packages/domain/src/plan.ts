@@ -114,6 +114,8 @@ export const Op = z.discriminatedUnion('op', [
   /** The whole board in its new order. `renamed`: this line has another name now. */
   z.strictObject({ op: z.literal('areas.set'), areas: Areas, renamed: z.tuple([area, area]).optional() }),
   z.strictObject({ op: z.literal('limits.set'), limits: Limits.nullable() }),
+  /** Tasks have a time to finish by, or only a length */
+  z.strictObject({ op: z.literal('times.set'), show: z.boolean() }),
   /** What was missed comes on top of the next day, or goes to a day with more room */
   z.strictObject({ op: z.literal('missed.set'), top: z.boolean() }),
   /** The words of a letter stay after it was sorted: from now on for all of them, or for one */
@@ -136,7 +138,7 @@ export const Op = z.discriminatedUnion('op', [
 ]);
 export type Op = z.infer<typeof Op>;
 /** The way back. Made from what was there before, never sent by anybody. */
-export type InverseOp = Extract<Op, { op: 'item.archive' | 'entry.done' | 'day.back' | 'settings.update' | 'calls.set' | 'limits.set' | 'missed.set' | 'letters.keep' | 'letter.keep' }> | { op: 'item.restore'; id: string; status: 'open' | 'done' }
+export type InverseOp = Extract<Op, { op: 'item.archive' | 'entry.done' | 'day.back' | 'settings.update' | 'calls.set' | 'limits.set' | 'missed.set' | 'times.set' | 'letters.keep' | 'letter.keep' }> | { op: 'item.restore'; id: string; status: 'open' | 'done' }
   | { op: 'item.put' | 'entry.put' | 'day.put'; id: string; row: Record<string, unknown> } | { op: 'routine.put'; routine: Routine | null } | { op: 'areas.put'; /** null: no order was chosen yet */ areas: string[] | null; items: { id: string; area: string | null }[] } | { op: 'letter.put'; id: string; states: ('open' | 'kept' | 'gone')[] }
   | Extract<Op, { op: 'folders.sort' | 'paper.drop' }> | { op: 'folder.put' | 'paper.put'; id: string; row: Record<string, unknown> } | { op: 'folder.gone'; id: string } | { op: 'folder.back'; id: string; items: string[]; folders: string[]; papers: string[] };
 /** `yes` is the number of the plan the user saw when they agreed. It counts for no other plan. */
@@ -146,7 +148,7 @@ export const NewChange = z.strictObject({ ops: z.array(Op).min(1).max(61), yes: 
 /** `day` is the waking day it belongs to. */
 export const Item = z.object({ id: z.uuid(), type: z.enum(['work', 'event', 'fixed', 'goal', 'later']), kind: z.enum(KINDS).nullable(), area: z.string().nullable(), folder: z.uuid().nullable().default(null), /** 0 fine, 1 one day left, 2 tight, 3 does not fit */ risk: z.int(), title: z.string(), scene, day, at: when.nullable(), end: when.nullable(), /** It comes every week on these days. `day`, `at` and `end` are the next time. */ weekdays: z.array(z.int()).nullable(), until: day.nullable().default(null), /** 2: every second week */ every: z.int().nullable().default(null), minutes: z.int().nullable(), left: z.int().nullable(), guessed: z.boolean(), notes: z.string().nullable(), /** Days since something of it was done, or since it was thrown in */ waited: z.int() });
 export type Item = z.infer<typeof Item>;
-/** `by` is empty when it should be done as soon as possible. */
+/** `by` is empty when it should be done as soon as possible, or when the user wants no times (D48). */
 export const Entry = z.object({ id: z.uuid(), itemId: z.uuid(), day, minutes: z.int(), by: when.nullable(), done: z.boolean(), part: z.int(), parts: z.int(), kind: z.enum(['work', 'revision', 'goal']), pinned: z.boolean(), reason: z.string() });
 export type Entry = z.infer<typeof Entry>;
 export const Plan = z.object({
@@ -156,11 +158,13 @@ export const Plan = z.object({
   /** Too much: longer days that would help, and if they are enough. `choose`: only things with a hard end are left. */
   overload: z.object({ days: z.array(z.object({ day, minutes: z.int() })), enough: z.boolean(), choose: z.boolean() }).nullable(),
   /** Minutes that were not done in the last three days, when it is too much to catch up by itself. Otherwise 0. */ behind: z.int(), /** When and how the app may call */ calls: Calls,
-  /** The letter board, the first one wins */ areas: z.array(z.string()), /** The user said yes to this order */ ordered: z.boolean().default(false), /** The most work a day may hold, if the user said so */ limits: Limits.nullable(), /** Letters stay after they were sorted */ keep: z.boolean().default(false), /** Missed work comes on top of the next day */ onTop: z.boolean().default(true), /** Minutes the limit of today grew by, because of that */ longer: z.int().default(0), folders: z.array(Folder).default([]),
+  /** The letter board, the first one wins */ areas: z.array(z.string()), /** The user said yes to this order */ ordered: z.boolean().default(false), /** The most work a day may hold, if the user said so */ limits: Limits.nullable(), /** Letters stay after they were sorted */ keep: z.boolean().default(false), /** Missed work comes on top of the next day */ onTop: z.boolean().default(true), /** Tasks have a time to finish by. Off: `by` is only a real end */ times: z.boolean().default(true), /** Minutes the limit of today grew by, because of that */ longer: z.int().default(0), folders: z.array(Folder).default([]),
   /** Empty until the user said how their days are. Then USUAL counts. */ routine: Routine.nullable(),
   changes: z.array(z.object({ id: z.uuid(), change: DayChange })), /** Not done on the days before, and planned again */ missed: z.array(z.uuid()), /** Everything is done early: this part could come today */ offer: z.uuid().nullable(),
 });
 export type Plan = z.infer<typeof Plan>;
+/** To sort by the time to finish by. Without a time it is already late and comes first, unless the user wants no times: then real ends come first. */
+export const endOfPart = (e: Entry, p: Plan) => e.by ?? (p.times === false ? '9' : '0');
 export const Changed = z.object({ id: z.uuid(), summary: z.string(), plan: Plan });
 export type Changed = z.infer<typeof Changed>;
 /** Too big to happen without a yes. Nothing was changed yet. */

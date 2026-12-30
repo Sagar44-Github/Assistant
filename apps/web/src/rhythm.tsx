@@ -1,4 +1,4 @@
-import { CALLS, type Call, type CallKind, type Calls, clock, dayWords, type Entry, glance, inDanger, longDay, mins, nextDay, type Op, type Plan, TONES, USUAL, usual, wall, watch, hhmm } from '@app/domain';
+import { CALLS, type Call, type CallKind, type Calls, clock, dayWords, endOfPart, type Entry, glance, inDanger, longDay, mins, nextDay, type Op, type Plan, TONES, USUAL, usual, wall, watch, hhmm } from '@app/domain';
 import { Button, Page, Row, Sheet, Steps } from '@app/ui';
 import type { Visit } from '@app/ui/stage';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,14 +8,14 @@ import { fuse, useBoard } from './board.ts';
 import type { Agree, Send } from './changes.ts';
 import { back, go } from './device.ts';
 import { Choose, type Common, hello, Offline, said } from './pages.tsx';
-import { cap, span, time } from './today.tsx';
+import { cap, span, time, until } from './today.tsx';
 
 // The rhythm of a day: how it begins, how it ends, and what the app said in between.
 
 // ---------- good morning (NTF-2) ----------
 export function Morning({ plan, tz, now, onHole, onOpen, onLife }: Common & { plan: Plan; tz: string; now: number; onOpen(id: string): void; onLife(): void }) {
   const { fixed, open, item, words } = glance(plan, tz), note = watch(plan), bad = plan.overflow.length > 0 || plan.behind > 0 || inDanger(plan).length > 0;
-  const rows = [...fixed.map((i) => ({ key: i.id, id: i.id, at: i.at ?? '', name: i.title, note: span(i, tz) || 'Today' })), ...open.map((e) => ({ key: e.id, id: e.itemId, at: e.by ?? '~', name: item.get(e.itemId)!.title, note: `${e.by ? `by ${time(e.by, tz)}` : 'as soon as you can'}, ${mins(e.minutes)}` }))].sort((a, b) => a.at.localeCompare(b.at));
+  const rows = [...fixed.map((i) => ({ key: i.id, id: i.id, at: i.at ?? '', name: i.title, note: span(i, tz) || 'Today' })), ...open.map((e) => ({ key: e.id, id: e.itemId, at: endOfPart(e, plan), name: item.get(e.itemId)!.title, note: `${mins(e.minutes)}${until(e, plan, tz)}` }))].sort((a, b) => a.at.localeCompare(b.at));
   return (
     <Page look="scene" onHole={onHole} head={<><p className="date">{longDay(plan.day)}, {clock(now)}</p><h1>{hello(now)}</h1><p className="small">{words}</p>{note && <p className={bad ? 'alarm' : 'small'}>{note}</p>}<Offline />
       <div className="actions"><Button look="main" onClick={() => go('/today', true)}>Looks good</Button>{plan.overflow.length ? <Button look="other" onClick={() => go('/today/full')}>See options</Button> : <Button onClick={onLife}>Something changed?</Button>}</div></>}>
@@ -93,7 +93,7 @@ export function useCallRows(plan: Plan | undefined, send: Send, say: Common['say
       <Row mark={fuse('morning', 'dial', off('morning') ? 5 : [0, 15, 30, 60, 120].indexOf(c.morning), { n: 6 })} name={CALLS.morning} note={off('morning') ? 'Off' : clock(wake + c.morning)} onOpen={() => ask('morning')} />
       <Row mark={fuse('evening', 'dial', off('evening') ? 4 : [60, 90, 120, 180].indexOf(c.evening), { n: 5 })} name={CALLS.evening} note={off('evening') ? 'Off' : clock(sleep - c.evening)} onOpen={() => ask('evening')} />
       <Row mark={fuse('event', 'dial', off('event') ? 5 : [0, 15, 30, 60, 120].indexOf(c.lead), { n: 6 })} name={CALLS.event} note={off('event') ? 'Off' : c.lead ? `The evening before, and ${mins(c.lead)} before` : 'Only the evening before'} onOpen={() => ask('event')} />
-      {flip('finish', 'I tell you in time')}
+      {flip('finish', plan.times === false ? 'Only before a real end, such as 5 PM' : 'I tell you in time')}
       {flip('behind', 'I tell you, with what it means')}
       <Row mark={fuse('quiet', 'switch', c.quiet)} name="Quiet while I sleep" note={c.quiet ? 'Only what is urgent comes' : 'Everything comes'} on={c.quiet} onOpen={() => set({ quiet: !c.quiet })} />
       <Row mark={fuse('tone', 'dial', ['gentle', 'normal', 'firm'].indexOf(c.tone), { n: 3 })} name="How I talk to you" note={TONES[c.tone]} onOpen={() => ask('tone')} />

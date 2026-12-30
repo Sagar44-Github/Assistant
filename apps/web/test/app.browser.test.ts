@@ -389,6 +389,11 @@ it('Priorities, No date yet, Month, a changed day and the limit: all by hand, an
   await more(page, 'Settings');
   const top = (on: boolean) => page.getByRole('switch', { name: 'Missed work goes on top', checked: on });
   await top(true).click(); await top(false).waitFor(); await page.getByRole('button', { name: 'Undo' }).click(); await top(true).waitFor();
+  const times = (on: boolean) => page.getByRole('switch', { name: 'Times to finish by', checked: on });
+  await times(true).click(); await times(false).waitFor();
+  await page.getByRole('link', { name: 'Today' }).click(); await page.getByRole('heading', { level: 1 }).waitFor(); await healthy(page);
+  expect(await page.getByRole('main').innerText()).not.toMatch(/as soon as you can|\d(?: min| h), by \d/); await page.screenshot({ path: '.cache/today-without-times.png' });
+  await more(page, 'Settings'); await times(false).click(); await times(true).waitFor();
   await page.getByRole('button', { name: /^Your limit for a day/ }).click(); await page.getByRole('button', { name: 'Monday, less' }).click(); await healthy(page);
   await page.getByRole('button', { name: 'Save it' }).click();
   const sure = page.getByRole('button', { name: 'Yes, do it' }); await sure.or(page.getByRole('button', { name: 'Undo' })).first().waitFor(); if (await sure.isVisible()) await sure.click();

@@ -1,4 +1,4 @@
-import { type Item, minuteOf, names, type Plan, type UsualDay } from './plan.ts';
+import { endOfPart, type Item, minuteOf, names, type Plan, type UsualDay } from './plan.ts';
 import { addDays, clock, dayWords, mins, wall } from './time.ts';
 
 // How the day looks in one glance. The message on the phone and the page say the same.
@@ -9,7 +9,7 @@ const byDay = (a: Item, b: Item) => a.day.localeCompare(b.day);
 export function glance(p: Plan, tz: string) {
   const item = new Map(p.items.map((i) => [i.id, i])), at = (iso: string) => clock(wall(new Date(iso), tz).minute);
   const fixed = p.items.filter((i) => i.day === p.day && (i.type === 'event' || i.type === 'fixed')).sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''));
-  const tasks = p.entries.filter((e) => e.day === p.day && e.kind !== 'goal').sort((a, b) => (a.by ?? '~').localeCompare(b.by ?? '~')), open = tasks.filter((e) => !e.done), first = open.find((e) => e.by);
+  const tasks = p.entries.filter((e) => e.day === p.day && e.kind !== 'goal').sort((a, b) => endOfPart(a, p).localeCompare(endOfPart(b, p))), open = tasks.filter((e) => !e.done), first = open.find((e) => e.by);
   const what = [...(fixed.length ? [count(fixed.length, 'fixed thing', 'fixed things')] : []), ...(open.length ? [count(open.length, 'task', 'tasks')] : [])];
   return { fixed, tasks, open, item, words: `${what.length ? `${cap(what.join(' and '))} today.` : 'Nothing has to be done today.'}${first ? ` The first one should be done by ${at(first.by!)}.` : ''}` };
 }

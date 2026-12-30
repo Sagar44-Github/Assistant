@@ -5,7 +5,7 @@ import type { Send } from './changes.ts';
 import { back } from './device.ts';
 import { FolderPick } from './folders.tsx';
 import { Choose, type Common, Offline, said } from './pages.tsx';
-import { cap, due, FIRMNESS, GUESS, LONG, span, time, WeekDays, FromTo, HowOften, weeklyOf } from './today.tsx';
+import { cap, due, FIRMNESS, GUESS, LONG, span, time, until, WeekDays, FromTo, HowOften, weeklyOf } from './today.tsx';
 
 type What = 'name' | 'area' | 'folder' | 'give' | 'due' | 'move' | 'minutes' | 'firm' | 'scene' | 'notes' | 'day' | 'time';
 type Props = Common & { plan: Plan; id: string; tz: string; send: Send; /** Everything at once, also what kind of thing it is */ onChange(i: Item): void };
@@ -18,7 +18,7 @@ export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
   const change = (op: Op, then?: () => void) => { ask(null); void send(op).then((ok) => { if (ok) then?.(); }).catch((e) => say(said(e))); }, edit = (more: object) => change({ op: 'item.update', id: i.id, item: { ...asSaid(i, tz), ...more } as NewItem });
   const day = plan.day, work = i.type === 'work', mine = plan.entries.filter((e) => e.itemId === i.id && e.kind !== 'goal'), next = mine.find((e) => !e.done), last = mine.findLast((e) => e.done && e.day === day), not = plan.notToday.find((x) => x.itemId === i.id), none = plan.overflow.find((o) => o.itemId === i.id);
   const percent = work ? Math.round((1 - i.left! / i.minutes!) * 100) : 0, on = (d: string) => cap(dayWords(d, day).replace(/^on /, '')), at = i.at ? hhmm(wall(new Date(i.at), tz).minute) : '';
-  const state = work ? (!i.left ? 'Done, the light is off.' : !next ? 'It has no place in the plan yet.' : next.day === day ? `${mins(next.minutes)} today, ${next.by ? `finish by ${time(next.by, tz)}` : 'as soon as you can'}.` : `${mins(next.minutes)}, planned ${dayWords(next.day, day)}. Until then the light is off.`)
+  const state = work ? (!i.left ? 'Done, the light is off.' : !next ? 'It has no place in the plan yet.' : next.day === day ? `${mins(next.minutes)} today${until(next, plan, tz, 'finish by')}.` : `${mins(next.minutes)}, planned ${dayWords(next.day, day)}. Until then the light is off.`)
     : i.type === 'later' ? `It waits without a date${i.waited ? `, since ${i.waited === 1 ? 'yesterday' : `${i.waited} days`}` : ''}.` : i.type === 'goal' ? 'A little of it, on every day that has time left. It never pushes anything away.' : i.type === 'fixed' ? 'It has a fixed time. I never move it.' : 'It is one thing on its day.';
   const because = [not && `Not today: ${whyNotToday(not, plan)}`, ...new Set(mine.filter((e) => !e.done).map(why))].filter(Boolean);
   return (

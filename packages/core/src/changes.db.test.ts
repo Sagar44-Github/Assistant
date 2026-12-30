@@ -339,6 +339,19 @@ describe('when life changes', () => {
       const { plan } = await u.send({ op: 'day.change', change: { kind: 'less', from: '2026-12-30', to: '2026-12-30', percent: 30, ease: 0 } });
       expect(plan.longer).toBe(0); expect(plan.entries.filter((e) => e.day === plan.day).reduce((s, e) => s + e.minutes, 0)).toBeLessThanOrEqual(60);
     });
+    it('without finish-by times: today stays today until the night, and only a real end has a time (D48)', async () => {
+      const u = await full(), shown = (p: Plan) => p.entries.filter((e) => e.day === p.day).map((e) => e.by?.slice(11, 16) ?? null), off = await u.send({ op: 'times.set', show: false });
+      expect(shown(off.plan)).toEqual([null]); expect(off.plan.times).toBe(false);
+      await u.send({ op: 'limits.set', limits: null }); const { plan } = await u.add(work('Form', '2026-12-29', 60, '17:00'));
+      expect(shown(plan)).toContain('17:00');
+      const today = on(plan, '2026-12-29'); u.clock.add({ hours: 15, minutes: 20 }); // 11:20 PM, nothing is done
+      const late = await u.add(work('Later', '2027-01-20', 60));
+      expect(plain(late.summary)).not.toContain('as soon as'); expect(on(late.plan, '2026-12-29')).toEqual(today);
+      u.clock.add({ hours: 8 }); await u.minute(); // now it is missed, and comes on top. What had its real end yesterday too
+      expect(on(await u.plan(), '2026-12-30')).toEqual(expect.arrayContaining(today));
+      const before = await u.all(), again = await u.send({ op: 'times.set', show: true }); expect(shown(again.plan)).not.toContain(null);
+      await u.undo(again); expect(await u.all()).toEqual(before);
+    });
     it('with the switch off it goes to a day with room, and undo puts the switch back', async () => {
       const u = await full(); u.clock.add({ hours: 20 }); await u.minute();
       const before = await u.all(), off = await u.send({ op: 'missed.set', top: false });

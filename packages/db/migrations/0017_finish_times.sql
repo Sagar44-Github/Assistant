@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "finish_times" boolean DEFAULT true NOT NULL;

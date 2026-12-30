@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { type DayChange, type Item, type Op, type Plan, USUAL, usual } from './plan.ts';
+import { type DayChange, endOfPart, type Item, type Op, type Plan, USUAL, usual } from './plan.ts';
 import { addDays, dayWords, hhmm } from './time.ts';
 import { timeOf, whenOf } from './when.ts';
 
@@ -46,7 +46,7 @@ export function find(words: string, plan: Plan, from: Item[] = plan.items): Item
 }
 export const which = (l: Item[], plan: Plan, act: (i: Item) => Act, words = 'Which one do you mean?'): Act => (l.length === 1 ? act(l[0]!) : { do: 'ask', words, picks: l.slice(0, 6).map((i) => ({ label: l.some((x) => x !== i && x.title === i.title) ? `${i.title}, ${dayWords(i.day, plan.day)}` : i.title, act: act(i) })) });
 /** What is still open today, or else what comes next */
-export const openNow = (p: Plan) => { const l = p.entries.filter((e) => !e.done && e.kind !== 'goal').sort((a, b) => a.day.localeCompare(b.day) || (a.by ?? '~').localeCompare(b.by ?? '~')), today = l.filter((e) => e.day === p.day); return [...new Set((today.length ? today : l.slice(0, 4)).map((e) => e.itemId))].flatMap((id) => p.items.find((i) => i.id === id) ?? []); };
+export const openNow = (p: Plan) => { const l = p.entries.filter((e) => !e.done && e.kind !== 'goal').sort((a, b) => a.day.localeCompare(b.day) || endOfPart(a, p).localeCompare(endOfPart(b, p))), today = l.filter((e) => e.day === p.day); return [...new Set((today.length ? today : l.slice(0, 4)).map((e) => e.itemId))].flatMap((id) => p.items.find((i) => i.id === id) ?? []); };
 
 // ---------- life changes ----------
 export const bedtime = (p: Plan, day: string) => hhmm(usual(p.routine ?? USUAL, day).sleep % 1440);

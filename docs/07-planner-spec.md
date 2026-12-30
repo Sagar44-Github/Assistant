@@ -272,6 +272,16 @@ There are two ways, and the user has one switch for them (`users.missed_on_top`)
 
 Without `CARRIED` and `spread` nothing changes, so every example and fixture stays as it is.
 
+### 3.15 Without finish-by times (added in version 1.4, decision D48)
+
+The user can switch the finish-by times off (`users.finish_times`). The planner still calculates them, because the order of the day comes from them. The server only does not show them: `by` is then empty, except on the day of a real end with a time ("hand in by 5 PM").
+
+**Today stays today.** With times, a new plan in the evening moves away what no longer fits before the night. Without times the user chooses when, so the clock may not do that. The caller passes every open part of today with the reason `HELD`, and `least` for day 0: the minutes that stay there whatever the clock says, at most what the whole day could hold. A held part keeps its day and its old reason. The limit does not grow by it, only up to what is used, so nothing new is put on top late in the evening. Relief may still move it when something more urgent needs the place. That a held part could not be finished before the night is no risk, unless it is due that day.
+
+`HELD` is also used with times: for the rest of today once a part is late (3.14). What today cannot hold any more then goes on top of tomorrow as `CARRIED`.
+
+Nothing is held after the user called it a day, or on a day with less time.
+
 ## 4. Worked examples
 
 Every example uses the example configuration. "Free" is minutes of free time per day before the load factor. With free = 500: loadCap 400, hardCap 500.

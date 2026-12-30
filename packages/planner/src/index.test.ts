@@ -104,6 +104,13 @@ describe('what was missed (3.14)', () => {
     expect(on(r, 1)).toEqual([['missed', 60]]);
     expect(r.entries.find((e) => e.itemId === 'missed')!.reason).toBe('CARRIED');
   });
+  it('what is held stays on a day whose time is nearly over, takes no more room than it needs, and is no alarm (3.15)', () => {
+    const items = [task({ id: 'old', remaining: 240, deadlineDay: 5 }), task({ id: 'new', remaining: 40, deadlineDay: 5 })], days = Array.from({ length: 7 }, (_, i) => (i ? day({}, i) : { ...day({ free: 50 }, i), least: 240 }));
+    const r = plan({ days, items, config: CONFIG, frozen: [0, 1].map((ordinal) => ({ itemId: 'old', day: 0, kind: 'work' as const, ordinal, minutes: 120, reason: 'HELD' })) });
+    expect(on(r, 0)).toEqual([['old', 120], ['old', 120]]);
+    expect(r.loads[0]).toMatchObject({ used: 240, loadCap: 240 });
+    expect(r.risks['old']).toBe(0);
+  });
   it('the gentle way: it leaves a day that is too full, but never too late', () => {
     const tight = { free: 200 };
     expect(on(run(full(), tight), 0)).toEqual([['missed', 60], ['today', 120]]);

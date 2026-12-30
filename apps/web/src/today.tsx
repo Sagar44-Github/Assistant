@@ -1,4 +1,4 @@
-import { addDays, asSaid, clock, dayWords, type Entry, type Item, KINDS as FIRM, longDay, mins, missedWords, names, type NewItem, nextDay, type Op, type Plan, SCENES, type Scene, USUAL, usual, wall } from '@app/domain';
+import { addDays, asSaid, clock, dayWords, endOfPart, type Entry, type Item, KINDS as FIRM, longDay, mins, missedWords, names, type NewItem, nextDay, type Op, type Plan, SCENES, type Scene, USUAL, usual, wall } from '@app/domain';
 import { Button, Field, Page, Picks, Row, Sheet, Steps, type Swipe } from '@app/ui';
 import type { Day } from '@app/ui/stage';
 import { type FormEvent, type ReactNode, type Ref, useState } from 'react';
@@ -8,14 +8,17 @@ import { type Common, hello, Offline, said } from './pages.tsx';
 
 export const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 export const time = (iso: string, tz: string) => clock(wall(new Date(iso), tz).minute), passed = (iso: string | null) => !!iso && Date.parse(iso) <= Date.now(), over = (e: Entry) => !e.done && passed(e.by);
-const first = (a: Entry, b: Entry) => (a.by ?? '').localeCompare(b.by ?? '') || a.part - b.part;
+/** Without finish-by times: real ends first, then the order the server gave */
+const first = (p: Plan) => (a: Entry, b: Entry) => endOfPart(a, p).localeCompare(endOfPart(b, p)) || (p.times === false ? 0 : a.part - b.part);
+/** When it has to be done, with the words before it. Nothing when the user wants no times. */
+export const until = (e: Entry, p: Plan, tz: string, words = 'by') => (e.by ? `, ${words} ${time(e.by, tz)}` : p.times === false ? '' : ', as soon as you can');
 /** 4 PM to 5 PM, or nothing when it has no time */
 export const span = (i: Item, tz: string) => (i.at && i.end ? `${time(i.at, tz)} to ${time(i.end, tz)}` : '');
 export const due = (i: Item, day: string, tz: string) => `due ${dayWords(i.day, day)}${i.at ? `, ${time(i.at, tz)}` : ''}`;
 
 /** The plan as everything on the page needs it. */
 function look(p: Plan) {
-  const item = new Map(p.items.map((i) => [i.id, i])), all = p.entries.filter((e) => e.day === p.day), today = all.filter((e) => e.kind !== 'goal').sort(first), open = today.filter((e) => !e.done), busy = new Set(open.map((e) => e.itemId));
+  const item = new Map(p.items.map((i) => [i.id, i])), all = p.entries.filter((e) => e.day === p.day), today = all.filter((e) => e.kind !== 'goal').sort(first(p)), open = today.filter((e) => !e.done), busy = new Set(open.map((e) => e.itemId));
   const things = p.items.filter((i) => i.type === 'event' || i.type === 'fixed').sort((a, b) => a.day.localeCompare(b.day) || (a.at ?? '').localeCompare(b.at ?? ''));
   const next = new Map<string, Entry>(); // the first part on another day, for what is not in today's list
   for (const e of p.entries) if (e.day > p.day && e.kind !== 'goal' && !busy.has(e.itemId) && !next.has(e.itemId)) next.set(e.itemId, e);
@@ -56,14 +59,14 @@ export function Today({ plan, tz, now, steps, limitRef, onHole, say, send, onOpe
     : night ? ['The day is over', nextDay(plan, tz), <Button key="x" look="other" onClick={() => change({ op: 'day.back', id: night.id })}>The day goes on</Button>]
     : lead && over(lead) ? ['You are falling behind', `${name(lead)} should have been done by ${time(lead.by!, tz)}.`, <Button key="x" look="other" onClick={onLife}>Something changed?</Button>]
     : less ? ['You have less time today', open.length ? `Only ${names([...new Set(open.map(name))])} could not wait.` : 'Everything could wait. Take care.', <Button key="x" look="other" onClick={() => change({ op: 'day.back', id: less.id })}>I have time again</Button>]
-    : lead ? [`${mins(minutes(open))} of work left`, risk ?? `${made ? `You made today ${mins(made)} longer. ` : ''}${free > 0 ? `${mins(free)} ${free === 1 ? 'is' : 'are'} free${both ? `, ${mins(both)} of it for ${names(extra.map(name))}` : ''}.` : 'The day is full to the line.'}`, risk && look2]
+    : lead ? [`${mins(minutes(open))} of work left`, risk ?? `${made ? `You made today ${mins(made)} longer. ` : ''}${plan.times === false ? `In any order, until your day ends at ${clock(usual(plan.routine ?? USUAL, day).sleep)}.` : free > 0 ? `${mins(free)} ${free === 1 ? 'is' : 'are'} free${both ? `, ${mins(both)} of it for ${names(extra.map(name))}` : ''}.` : 'The day is full to the line.'}`, risk && look2]
     : off.length ? [extra.length ? 'Today is done' : 'All lights are off', risk ?? 'Nothing is left for today.', risk && look2] : ['All clear for today', risk ?? 'Nothing has to be done.', risk && look2];
 
   const row = (e: Entry) => {
     const i = item.get(e.itemId)!, part = e.parts > 1 ? `, part ${e.part} of ${e.parts}` : '', goal = e.kind === 'goal', next = addDays(day, 1), percent = Math.round((1 - (i.left ?? 0) / (i.minutes || 1)) * 100);
     const swipe: Swipe = { right: [e.done ? 'Light on' : 'Light off', () => tick(e, !e.done)], ...(!e.done && !goal && { ...((i.kind === 'task' || i.day >= next) && { left: ['Tomorrow', () => change({ op: 'entry.move', id: e.id, day: next })] as const }), hold: () => hold(held === i.id ? null : i.id) }) };
     return (
-      <Row key={e.id} name={i.title} note={e.done ? `Done, the light is off${part}` : goal ? `${mins(e.minutes)}, if there is time` : `${mins(e.minutes)}${part}, ${e.by ? `${over(e) ? 'should be over since' : 'by'} ${time(e.by, tz)}` : 'as soon as you can'}`} done={e.done} {...(over(e) && { tone: 'alarm' as const })} onDone={(yes) => tick(e, yes)} onOpen={() => onOpen(i.id)} swipe={swipe}>
+      <Row key={e.id} name={i.title} note={e.done ? `Done, the light is off${part}` : goal ? `${mins(e.minutes)}, if there is time` : `${mins(e.minutes)}${part}${until(e, plan, tz, over(e) ? 'should be over since' : 'by')}`} done={e.done} {...(over(e) && { tone: 'alarm' as const })} onDone={(yes) => tick(e, yes)} onOpen={() => onOpen(i.id)} swipe={swipe}>
         {held === i.id && !e.done && !goal && <Steps percent={percent} onChoose={(p) => { if (Math.abs(p - percent) < 3) return hold(null); if (p === 100) hold(null); change({ op: 'item.progress', id: i.id, percent: p }); }} />}
       </Row>
     );

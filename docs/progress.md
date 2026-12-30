@@ -31,11 +31,17 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 
 ## Log
 
+### Without finish-by times (30 December 2026)
+
+- Wish of the user, D48 and 07, section 3.15. The switch is in Settings, "Times to finish by" (`times.set`, migration 0017). It is on until the user turns it off.
+- `view` in `planning.ts` is the only place that hides the times. What is on today stays on today until the night (`HELD`).
+- Found on the way: things without a time were sorted before things with a real end. Now `endOfPart` in `packages/domain` decides that everywhere.
+- Not proved: a real day with it on the phone.
+
 ### Missed work comes on top of the next day (30 December 2026)
 
 - Wish of the user, D47 and 07, section 3.14. The switch is in Settings, "Missed work goes on top" (`missed.set`, migration 0016). The parts carry the reason `CARRIED`.
 - Closing the day early, or a change late in the evening, is no way around it. Who has less time or is ill does not have to catch up.
-- **Next wish, not built:** a version of the app without finish-by times, only how long something takes, also with a switch.
 
 ### Slice 9.1, the button "This was wrong" (30 December 2026)
 

@@ -7,7 +7,7 @@ export const CONFIG = {
 };
 
 /** All times are whole minutes from the start of that waking day. For today, minute 0 is now. */
-export type DayInput = { day: number; wakeLen: number; blocks: number; fixed: { start: number; end: number }[]; events: { id: string; penalty?: number }[]; exceptionFactor: number; stretch: number; /** The user said: never more than this */ limit?: number };
+export type DayInput = { day: number; wakeLen: number; blocks: number; fixed: { start: number; end: number }[]; events: { id: string; penalty?: number }[]; exceptionFactor: number; stretch: number; /** The user said: never more than this */ limit?: number; /** So much stays on this day, whatever the clock says (3.15) */ least?: number };
 export type ItemInput = {
   id: string; kind: 'exam' | 'deadline' | 'task' | 'goal'; remaining: number; deadlineDay: number; deadlineMin?: number;
   categoryRank: number; categoriesTotal: number; daysSinceProgress: number; missedMin7d?: number; /** It was missed and may wait: it leaves a day that is too full (3.14) */ spread?: boolean;
@@ -16,7 +16,7 @@ export type ItemInput = {
   /** The first day that may be used, when the deadline allows it. */
   notBefore?: number;
 };
-export type Reason = 'GUARANTEE_SLICE' | 'BALANCING' | 'OVERFLOW_DEFERRED' | 'NEW_HIGHER_PRIORITY' | 'STRETCH_ACCEPTED' | 'TASK_MISSED' | 'CARRIED' | 'CAPACITY_REDUCED' | 'DEADLINE_CHANGED' | 'IS_EVENT';
+export type Reason = 'GUARANTEE_SLICE' | 'BALANCING' | 'OVERFLOW_DEFERRED' | 'NEW_HIGHER_PRIORITY' | 'STRETCH_ACCEPTED' | 'TASK_MISSED' | 'CARRIED' | 'HELD' | 'CAPACITY_REDUCED' | 'DEADLINE_CHANGED' | 'IS_EVENT';
 /** One part on one day. `itemId`, `kind` and `ordinal` stay the same from plan to plan. `piece`: a part that was cut because of accepted extra time. */
 export type Placed = { itemId: string; day: number; kind: 'work' | 'revision' | 'goal' | 'event'; ordinal: number; minutes: number; piece?: number; reason?: string };
 export type Entry = Placed & { finishBy: number | null; stage: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G'; reason: string; unreachable?: true };
@@ -80,17 +80,20 @@ type Load = PlanResult['loads'][number];
 export const plan = (input: PlanInput): PlanResult => solve(input, true);
 
 function solve(input: PlanInput, report: boolean): PlanResult {
-  const { days, items, config: c, previous } = input, given = input.frozen ?? [], frozen = given.filter((f) => f.reason !== 'CARRIED'), loads: Load[] = days.map((d) => ({ day: d.day, used: 0, ...caps(d, c) })), last = days.length - 1;
+  const { days, items, config: c, previous } = input, given = input.frozen ?? [], stays = (e: { reason?: string }) => e.reason === 'CARRIED' || e.reason === 'HELD', frozen = given.filter((f) => !stays(f)), loads: Load[] = days.map((d) => ({ day: d.day, used: 0, ...caps(d, c) })), last = days.length - 1;
   const placed: Entry[] = [], fixedByUser = new Set<Entry>();
   for (const f of frozen) if (loads[f.day]) { const e: Entry = { ...f, finishBy: null, stage: 'A', reason: f.reason ?? 'BALANCING' }; loads[f.day]!.used += f.minutes; placed.push(e); fixedByUser.add(e); }
   // 3.14: what was left over comes on top of its day. The limit grows by it, up to the time that is really there. Is there none, the next day takes it.
+  // HELD is what was on this day already: it stays, and the limit does not grow by it.
   const normal = loads.map((l) => l.loadCap), itemOf = new Map(items.map((i) => [i.id, i]));
-  for (const f of given.filter((x) => x.reason === 'CARRIED').sort((a, b) => byUrgency(itemOf.get(a.itemId)!, itemOf.get(b.itemId)!) || a.ordinal - b.ordinal || text(a.kind, b.kind))) {
-    const { deadlineDay, kind } = itemOf.get(f.itemId)!, real = (l: Load) => caps({ ...days[l.day]!, limit: Infinity }, c).hardCap;
+  for (const f of given.filter(stays).sort((a, b) => +(b.reason === 'HELD') - +(a.reason === 'HELD') || byUrgency(itemOf.get(a.itemId)!, itemOf.get(b.itemId)!) || a.ordinal - b.ordinal || text(a.kind, b.kind))) {
+    const { deadlineDay, kind } = itemOf.get(f.itemId)!, real = (l: Load) => Math.max(days[l.day]!.least ?? 0, caps({ ...days[l.day]!, limit: Infinity }, c).hardCap);
     const l = loads.slice(f.day, Math.max(0, deadlineDay) + (kind === 'task' ? c.maxSlipDays : 0) + 1).find((x) => x.used + f.minutes <= real(x));
     if (!l) continue; // planned like everything else
-    l.used += f.minutes; l.loadCap = Math.min(real(l), l.loadCap + f.minutes); l.hardCap = Math.min(real(l), l.hardCap + f.minutes);
-    placed.push({ ...f, day: l.day, finishBy: null, stage: 'A', reason: 'CARRIED' }); frozen.push({ ...f, day: l.day });
+    const held = f.reason === 'HELD' && l.day === f.day;
+    l.used += f.minutes;
+    for (const cap of ['loadCap', 'hardCap'] as const) l[cap] = held ? Math.max(l[cap], l.used) : Math.min(real(l), l[cap] + f.minutes);
+    placed.push({ ...f, day: l.day, finishBy: null, stage: 'A', reason: held ? 'HELD' : 'CARRIED' }); frozen.push({ ...f, day: l.day });
   }
 
   // 3.2 the days of each item, 3.3 its slices, 3.4 the order
@@ -189,7 +192,7 @@ function solve(input: PlanInput, report: boolean): PlanResult {
   const before = new Map(previous?.map((e) => [keyOf(e), e])), stayed = new Set<string>();
   for (const e of placed) {
     const p = before.get(keyOf(e)), w = byId.get(e.itemId);
-    if (!p || !w || p.day === e.day || e.piece !== undefined || e.reason === 'CARRIED' || fixedByUser.has(e) || p.day < (e.kind === 'revision' ? w.revStart : w.first) || p.day > (e.kind === 'work' ? Math.min(w.finishDay, w.revStart - 1) : w.finishDay)) continue;
+    if (!p || !w || p.day === e.day || e.piece !== undefined || stays(e) || fixedByUser.has(e) || p.day < (e.kind === 'revision' ? w.revStart : w.first) || p.day > (e.kind === 'work' ? Math.min(w.finishDay, w.revStart - 1) : w.finishDay)) continue;
     const to = loads[p.day]!, from = loads[e.day]!, a = to.used + e.minutes, b = from.used - e.minutes;
     if (a > to.loadCap || (a * from.loadCap - b * to.loadCap) * 20 > to.loadCap * from.loadCap) continue;
     if (e.day === 0) stayed.add(e.itemId);
@@ -240,7 +243,7 @@ function solve(input: PlanInput, report: boolean): PlanResult {
 
   const risks = Object.fromEntries(work.map(({ item, left }) => {
     const mine = entries.filter((e) => e.itemId === item.id), slack = item.deadlineDay - Math.max(-1, ...mine.map((e) => e.day));
-    return [item.id, left.length || item.deadlineDay < 0 || mine.some((e) => e.unreachable) ? 3 : slack <= 0 || item.missedMin7d ? 2 : slack === 1 ? 1 : 0] as const;
+    return [item.id, left.length || item.deadlineDay < 0 || mine.some((e) => e.unreachable && (e.reason !== 'HELD' || item.deadlineDay <= e.day)) ? 3 : slack <= 0 || item.missedMin7d ? 2 : slack === 1 ? 1 : 0] as const;
   }));
   return { entries, overflow, loads, risks, overload, notToday };
 }

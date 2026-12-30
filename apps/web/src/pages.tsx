@@ -95,6 +95,7 @@ export function Settings({ me, plan, send: save, effects, onEffects, onSignedOut
         {plan && <>{part('Your days')}
         <Row mark={fuse('days', 'push')} name="Your usual day" note="Sleep, meals, classes" onOpen={() => go('/routine')} />
         <Row mark={fuse('limit', 'gauge', Math.min(1, plan.capacity / 600))} name="Your limit for a day" note={plan.limits ? limitWords(null, plan.limits) : `As much as fits. Today ${mins(plan.capacity)}`} onOpen={() => ask('limit')} />
+        <Row mark={fuse('times', 'switch', plan.times)} name="Times to finish by" note={plan.times ? 'On. Every task says when it should be done' : 'Off. Only how long it takes. You choose when'} on={plan.times} onOpen={() => void save({ op: 'times.set', show: !plan.times }).catch((e) => say(said(e)))} />
         <Row mark={fuse('ontop', 'switch', plan.onTop)} name="Missed work goes on top" note={plan.onTop ? 'On. The next day takes it, even when it is full' : 'Off. It goes to a day with more room'} on={plan.onTop} onOpen={() => void save({ op: 'missed.set', top: !plan.onTop }).catch((e) => say(said(e)))} />
         <Row mark={fuse('prio', 'push')} name="What comes first" note={plan.areas.join(', ')} onOpen={() => go('/priorities')} /></>}
         {plan && <>{part('Your letters')}

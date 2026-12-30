@@ -179,6 +179,9 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
     case 'limits.set':
       await tx.update(users).set({ limits: op.limits });
       return { back: { op: 'limits.set', limits: n.limits }, words: limitWords(n.limits, op.limits) || 'Nothing changed.' };
+    case 'times.set':
+      await tx.update(users).set({ finishTimes: op.show });
+      return { back: { op: 'times.set', show: n.times }, words: op.show ? 'Every task has a time to finish by again.' : 'No more times to finish by. You choose when, as long as it is done today.' };
     case 'missed.set':
       await tx.update(users).set({ missedOnTop: op.top });
       return { back: { op: 'missed.set', top: n.onTop }, words: op.top ? 'From now on missed work comes on top of the next day, also when it is full.' : 'From now on missed work goes to a day with more room.' };
@@ -236,7 +239,7 @@ function placed(p: Plan, id: string, n: Now) {
   if (i.type === 'fixed') return `${i.title} is ${i.weekdays ? rhythm(i) : on(i.day)}, ${at(new Date(i.at!), n.tz)} to ${at(new Date(i.end!), n.tz)}${ends(i)}.`;
   const late = none ? `${mins(none.minutes)} of ${i.title} found no room in time.` : '';
   if (!first) return late;
-  const by = first.by ? `, by ${at(new Date(first.by), n.tz)}` : ', as soon as you can';
+  const by = first.by ? `, by ${at(new Date(first.by), n.tz)}` : n.times ? ', as soon as you can' : '';
   return `${parts.length > 1 ? `${i.title} is in ${parts.length} parts, the first ${on(first.day)}` : `${i.title} is ${on(first.day)}`}${by}.${late && ` ${late}`}`;
 }
 
@@ -259,9 +262,9 @@ function effects(before: PlanBefore | null, p: Plan, full: string[], mine: Set<s
 /** Thrown to take everything back: nothing may stay before the user said yes. */
 class Ask extends Error { proposal: Proposal; constructor(p: Proposal) { super('needs a yes'); this.proposal = p; } }
 const FOLDERS: Op['op'][] = ['folder.create', 'folder.update', 'folders.sort', 'folder.write', 'folder.drop', 'paper.link', 'paper.set', 'paper.drop', 'letter.file'];
-const ALWAYS = new Set<Op['op']>(['item.archive', 'folder.drop', 'paper.drop', 'day.change', 'day.back', 'routine.set', 'ends.later']), SMALL = new Set<Op['op']>(['entry.done', 'missed.set', 'item.progress', 'settings.update', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
+const ALWAYS = new Set<Op['op']>(['item.archive', 'folder.drop', 'paper.drop', 'day.change', 'day.back', 'routine.set', 'ends.later']), SMALL = new Set<Op['op']>(['entry.done', 'missed.set', 'times.set', 'item.progress', 'settings.update', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
 /** The plan stays as it is */
-const STILL = new Set<Op['op']>(['entry.done', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
+const STILL = new Set<Op['op']>(['entry.done', 'times.set', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
 
 export function createChanges({ db, now }: { db: Db; now: () => Date }) {
   const locked = <T>(userId: string, work: (tx: Tx, n: Now) => Promise<T>) => db.asUser(userId, async (tx) => {
