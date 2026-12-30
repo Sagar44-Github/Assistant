@@ -9,7 +9,7 @@ import { timeOf, whenOf } from './when.ts';
 
 /** What a sentence asks for. Every word, day and number of the answer is made from the plan, never by the AI. */
 export type Act =
-  | { do: 'done'; id: string; /** Not only the part of today */ all?: boolean } | { do: 'progress'; id: string; percent: number } | { do: 'undo' | 'fits' | 'more' | 'well' } | { do: 'letter' | 'find'; text: string } | { do: 'why' | 'when'; id: string }
+  | { do: 'done'; id: string; /** Not only the part of today */ all?: boolean } | { do: 'progress'; id: string; percent: number } | { do: 'undo' | 'fits' | 'more' | 'well' | /** What did I miss? */ 'gone' } | { do: 'letter' | 'find'; text: string } | { do: 'why' | 'when'; id: string }
   | { do: 'day'; day: string; days: number } | /** What fits into this time, right now? */ { do: 'gap'; minutes: number } | /** How does this project stand? */ { do: 'folder'; id: string }
   /** `yes`: the number of the plan the user agreed to */
   | { do: 'ops'; ops: Op[]; yes?: number; /** Said when it is done */ and?: string }
@@ -133,6 +133,7 @@ export function understand(text: string, plan: Plan, topic?: string): Act | null
   if (/^(?:when|what day|which day)\b/.test(s)) { const l = meant(s.replace(/\b(?:when|what day|which day|do|does|i|have|must|should|will|be|due|planned|start|again|next|am)\b|'s\b/g, ' ').trim(), plan.items); return l.length ? which(l, plan, (i) => ({ do: 'when', id: i.id })) : null; }
 
   if (/^(?:(?:this|it) is |it's )?(?:way )?too (?:much|full)$|^i (?:can't|cannot) do (?:it |this |that )?all(?: of (?:it|this|that))?$|^what (?:do|should|can) i do now$|^does (?:it|everything|this) (?:all )?fit$|^i'm (?:completely |totally |so |really )?(?:overwhelmed|stressed)$|^help(?: me)?$/.test(s)) return { do: 'fits' };
+  if (/^what (?:did i|have i|did we) miss(?:ed)?(?: .*)?$|^(?:what|anything|did anything) (?:happened|happen|new|changed)(?: here)? (?:while|when) i was (?:gone|away|out|on holiday|on vacation|sick|ill)$/.test(s)) return { do: 'gone' };
   if (/^(?:i (?:have|got) |i've (?:got )?)?(?:some |more |free )*time left$|^i have (?:some |more )?free time$|^what else(?: can i do)?$|^i'm (?:bored|ahead)$/.test(s)) return { do: 'more' };
   m = /^(?:i(?:'ve| have)?(?: got)?(?: only)?(?: have)?|what (?:fits|can i do) in(?:to)?)(?: only| just| about)? ((?:\d+|an?|one|two|three|half an) ?(?:h|hrs?|hours?|m|mins?|minutes?)(?: and a half)?)(?: (?:left|free|now|right now|to spare|of time|time))*$/.exec(s);
   const gap = m && minutesOf(m[1]!);

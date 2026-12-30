@@ -1,8 +1,9 @@
 import { and, changeSets, type Db, desc, eq, messages } from '@app/db';
-import { type Act, answers, AppError, bare, type Changed, fits, type Line, mins, names, type NewLine, type Op, type Choice, type Plan, projectOf, tellDay, tellDays, tellWhen, tellWhy, understand } from '@app/domain';
+import { type Act, answers, AppError, bare, type Changed, fits, goneWords, type Line, mins, names, type NewLine, type Op, type Choice, type Plan, projectOf, tellDay, tellDays, tellWhen, tellWhy, understand } from '@app/domain';
 import { type Llm, promptOf } from '@app/llm';
 import type { Changes } from './changes.ts';
 import { doneBelow } from './folders.ts';
+import { goneOf } from './gone.ts';
 import type { Inbox } from './inbox.ts';
 import { actsOf, around, Meant } from './meaning.ts';
 import { notesFor, search } from './memory.ts';
@@ -106,6 +107,7 @@ export function createChat({ db, changes, inbox, llm, now }: { db: Db; changes: 
         else { out.items.push(i.id); said.push(`Today is done. ${i.title} comes next, ${mins(e.minutes)}. Do you want to take it now?`); offer([{ label: 'Yes, take it', is: 'yes', act: { do: 'ops', ops: [{ op: 'entry.move', id: e.id, day: plan.day }] } }, { label: 'No, enough', is: 'no', act: { do: 'say', words: 'Good. The time is yours.' } }]); }
         break;
       }
+      case 'gone': { const g = await db.asUser(userId, async (tx) => goneOf(tx, await here(tx, userId, now()))); said.push(...goneWords(g, plan.day)); out.items.push(...g.things.filter((t) => !t.done).map((t) => t.id)); if (g.things.length) offer([{ label: 'Go through it', act: { do: 'say', words: '' }, go: '/missed' }]); break; }
       case 'gap': {
         const l = fits(plan, a.minutes), HOW = { whole: 'all of it', bit: 'a piece of it', early: 'from another day', goal: 'a little of it' };
         said.push(l.length ? `This fits into ${mins(a.minutes)}.` : `Nothing in your plan fits into ${mins(a.minutes)}. The time is yours.`); out.items.push(...l.map((f) => f.item.id));

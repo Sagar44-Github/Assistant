@@ -27,6 +27,7 @@ export const users = pgTable('users', {
   areas: jsonb().$type<string[]>(), // the letter board, the first line wins. Empty: AREAS.
   missedOnTop: boolean('missed_on_top').notNull().default(true), // what was missed comes on top of the next day, also when it is full (D47)
   finishTimes: boolean('finish_times').notNull().default(true), // off: only how long things take, not when they have to be done (D48)
+  away: jsonb().$type<{ from: string; to: string }>(), // the last time the user was not here for two days or more: last seen, and back again (REC-1)
   city: jsonb().$type<City>(), // whose weather is outside the window (WEA-1), only about where
   fresh: jsonb().$type<Fresh>(), // when the head is fresh, for hard work (PLN-11). Empty: not said.
   keepLetters: boolean('keep_letters').notNull().default(false), // the words of a letter stay after it was sorted

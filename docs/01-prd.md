@@ -190,6 +190,7 @@ When the work does not fit in the available time, the app follows this ladder:
 | SUD-2 | The app judges the impact and its duration, asking one short question only if unclear. | V1 |
 | SUD-3 | It drops or shrinks the affected time, flags anything urgent that cannot wait, and redistributes the rest using the normal rules. | V1 |
 | SUD-4 | After an illness or similar disruption, it eases the user back in with lighter days before returning to normal load. | V1 |
+| REC-1 | **What did I miss?** After two whole days or more without the app, Today says so once and leads to a page: what was planned and not ticked, what is over, what waits, how it goes on. What was done after all can be ticked there. It blames nobody. | V1.5 |
 | TRY-1 | **Try it first.** The user sees what would move or not fit before anything changes. | V1.5 |
 
 ### 7.11 Finishing early

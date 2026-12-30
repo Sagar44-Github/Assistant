@@ -124,6 +124,7 @@ export async function buildApp({ config, db, identity, google, changes, notifica
     v1.post('/inbox/:id/read', few, async (req, reply) => { await inbox.again(me(req).userId, read(id, req.params).id); return reply.code(204).send(); });
     // ---------- forwarding from WhatsApp: is it connected, how to connect it, and the way out ----------
     v1.get('/done', (req) => history.finished(me(req).userId));
+    v1.get('/gone', (req) => history.gone(me(req).userId));
     v1.get('/kept', (req) => history.kept(me(req).userId));
     v1.get('/review', (req) => history.review(me(req).userId, read(z.strictObject({ back: z.coerce.number().int().min(0).max(52) }), req.query).back));
     v1.get('/weather', async (req) => ({ sky: await weather.sky(me(req).userId) }));

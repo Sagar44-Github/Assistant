@@ -10,6 +10,7 @@ export * from './again.ts';
 export * from './compare.ts';
 export * from './gap.ts';
 export * from './glance.ts';
+export * from './gone.ts';
 export * from './habit.ts';
 export * from './inbox.ts';
 export * from './pace.ts';

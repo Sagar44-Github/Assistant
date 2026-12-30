@@ -16,7 +16,7 @@ Claude: read this at the start of a session and update it after every finished s
 
 6. **The reading engine** (slices 6.15 to 6.24) is built. It needs: a try on the real phone, 5 to 10 photos of real handwriting in `.cache/samples` (never in git), and valid AI keys. Then Claude measures handwriting with the photo model (`prompts/lines/v1`) and marks the finds inside the text for the AI (a new prompt version).
 
-**Phase 10 has begun** (30 December 2026, wish of the user). 10.0 WhatsApp is built and needs the user's Meta account: `docs/08-free-setup.md`, section 7. 10.1 is built. 10.2 to 10.19 and 10.21 are built, on this computer only (14 commits not pushed). **Next slice: 10.20,** the last one. Then: a production build, the browser tests once, push.
+**Phase 10 has begun** (30 December 2026, wish of the user). 10.0 WhatsApp is built and needs the user's Meta account: `docs/08-free-setup.md`, section 7. 10.1 is built. 10.2 to 10.21 are all built, on this computer only (15 commits not pushed). **Next step:** a production build, the browser tests once, then push (ask first).
 
 **Phase 9, real use, goes on** beside it. 9.1 is built. For 9.2 and 9.3 the user copies the notes from Settings, "What was wrong", into the chat. A plan note holds the whole planner input, so `plan(data.input)` makes the same day again: that becomes the fixture. A chat note becomes a sentence in `prompts/chat/cases.json`, with made-up names.
 
@@ -32,6 +32,13 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 - Name of the app
 
 ## Log
+
+### Slice 10.20, what did I miss? (31 December 2026)
+
+- After two whole days or more without the app: "Welcome back" on Today, once, and the page `/missed` with the street of the last seven days. How it is noticed: 03, section 15.6 (`users.away`, migration 0027). In the chat: "what did I miss?".
+- An exam whose day has passed is called over, not late. Only the newest absence is kept.
+- Looked at on this computer at phone size, with made-up days. Not proved: a real absence on the phone, the browser tests since 10.7.
+- Seen on the way, not changed: on "Your week" the name and the day of finished things may run together (`className="line"` in `review.tsx`). The new page uses `Row` instead.
 
 ### Slices 10.15 to 10.19 (31 December 2026)
 

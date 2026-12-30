@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUIDv7 } from 'node:crypto';
-import { auditLog, authIdentities, type Db, eq, sessions, users } from '@app/db';
+import { auditLog, authIdentities, type Db, desc, eq, sessions, type Tx, users } from '@app/db';
 import { AppError } from '@app/domain';
 
 const DAY = 86_400_000, SLIDING = 30 * DAY, LONGEST = 90 * DAY, HOUR = 3_600_000;
@@ -7,6 +7,13 @@ const hash = (token: string) => createHash('sha256').update(token).digest();
 
 export type Person = { provider: string; subject: string; email: string; emailVerified: boolean; name: string };
 export type Session = { userId: string; sessionId: string; email: string; name: string; timezone: string; expiresAt: Date };
+
+/** The user is here. After two days or more without them it is noted when they left and when they came back (REC-1). On any device: the last one counts.
+ *  shortcut: only the newest absence is kept, a list when somebody goes away twice in a few days and misses the first one. */
+async function back(tx: Tx, userId: string, at: Date) {
+  const [last] = await tx.select({ at: sessions.lastSeenAt }).from(sessions).orderBy(desc(sessions.lastSeenAt)).limit(1);
+  if (last && at.getTime() - last.at.getTime() > 2 * DAY) await tx.update(users).set({ away: { from: last.at.toISOString(), to: at.toISOString() } }).where(eq(users.id, userId));
+}
 
 export function createIdentity({ db, now, allowed }: { db: Db; now: () => Date; allowed: string[] }) {
   const may = (email: string) => allowed.includes(email.toLowerCase());
@@ -19,7 +26,7 @@ export function createIdentity({ db, now, allowed }: { db: Db; now: () => Date; 
       const at = now(), token = randomBytes(32).toString('base64url'), expiresAt = end(at, at);
       const known = await db.system.identityUser(p.provider, p.subject), userId = known ?? randomUUIDv7();
       await db.asUser(userId, async (tx) => {
-        if (known) await tx.update(users).set({ email: p.email, displayName: p.name }).where(eq(users.id, userId));
+        if (known) { await tx.update(users).set({ email: p.email, displayName: p.name }).where(eq(users.id, userId)); await back(tx, userId, at); }
         else {
           await tx.insert(users).values({ id: userId, email: p.email, displayName: p.name });
           await tx.insert(authIdentities).values({ id: randomUUIDv7(), userId, provider: p.provider, subject: p.subject });
@@ -40,7 +47,7 @@ export function createIdentity({ db, now, allowed }: { db: Db; now: () => Date; 
         if (!s || !may(s.email)) return null;
         let { expiresAt } = s;
         if (at.getTime() - s.lastSeenAt.getTime() > HOUR) { // once an hour is enough, every write costs traffic
-          expiresAt = end(s.createdAt, at);
+          expiresAt = end(s.createdAt, at); await back(tx, userId, at);
           await tx.update(sessions).set({ lastSeenAt: at, expiresAt }).where(eq(sessions.id, s.id));
         }
         return { userId, sessionId: s.id, email: s.email, name: s.name, timezone: s.timezone, expiresAt };

@@ -4,7 +4,7 @@ import type { Changed, NewItem, Op, Plan, Proposal } from '@app/domain';
 import { addDays, askNow, compare, missedWords, reviewWords, whyNotToday } from '@app/domain';
 import { fakeClock, testDatabase } from '@app/testkit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createChanges, createHistory, createNotifications, createWeather } from './index.ts';
+import { createChanges, createHistory, createIdentity, createNotifications, createWeather } from './index.ts';
 import { seal } from './seal.ts';
 
 let t: Awaited<ReturnType<typeof testDatabase>>;
@@ -556,5 +556,19 @@ describe('when life changes', () => {
     down = true; u.clock.add({ minutes: 61 }); expect(await box.sky(u.id)).toBeNull(); expect(await box.sky(u.id)).toBeNull(); expect(asked).toHaveLength(4); // not again for five minutes
     await expect(box.places('Berlin')).rejects.toThrow('NOT_READY');
     await u.undo(r); expect((await u.plan()).city).toBeNull();
+  });
+  it('notes that nobody was here, and says once what was missed (REC-1)', async () => {
+    const u = await person(), door = createIdentity({ db: t.db, now: u.clock.now, allowed: ['back@example.com'] }), who = { provider: 'test', subject: u.id, email: 'back@example.com', emailVerified: true, name: 'B' };
+    const { token } = await door.signIn(who, 'phone'), id = (await door.session(token))!.userId, changes = createChanges({ db: t.db, now: u.clock.now }), box = createHistory({ db: t.db, now: u.clock.now });
+    const send = async (...ops: Op[]) => (await changes.apply(id, randomUUIDv7(), ops)) as Changed, essay = (await send({ op: 'item.create', item: work('Essay', '2027-01-08', 300) })).plan.items[0]!;
+    await send({ op: 'item.create', item: work('Form', '2026-12-31', 30) }); await send({ op: 'item.create', item: { type: 'event', title: 'Birthday', scene: 'friends', day: '2026-12-30' } as NewItem });
+    u.clock.add({ days: 1 }); await door.session(token); expect((await changes.plan(id)).away).toBeNull(); // one day is nothing
+    u.clock.add({ days: 4 }); await door.session(token); const plan = await changes.plan(id); // the 30th to the 3rd: four nights, three whole days
+    expect(plan.away).toEqual({ from: '2026-12-30', to: '2027-01-03', days: 3 });
+    const g = await box.gone(id); expect(g.things.map((x) => [x.title, x.day, x.done])).toEqual([['Form', '2026-12-31', false], ['Essay', '2027-01-08', false]]); expect(g.over.map((x) => x.title)).toEqual(['Birthday']); expect(g.days).toHaveLength(7);
+    expect(g.things[1]!.planned).toBeLessThanOrEqual(300); expect(g.things[1]!.planned).toBeGreaterThan(0);
+    await send({ op: 'item.progress', id: essay.id, percent: 100 }); expect((await box.gone(id)).things.find((x) => x.id === essay.id)).toMatchObject({ done: true, left: 0 }); // it stays in the list with its light off
+    const seen = await send({ op: 'hint.seen', what: 'away' }); expect(seen.plan.away).toBeNull(); expect((await changes.undo(id, seen.id)).plan.away).not.toBeNull();
+    u.clock.add({ days: 3 }); await door.session(token); expect((await changes.plan(id)).away?.from).toBe('2027-01-03'); // away again: a new one
   });
 });

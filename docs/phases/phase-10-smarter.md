@@ -27,5 +27,5 @@ The app is already finished. These are improvements, each one on its own. Pick w
 - [x] 10.17 Hard and easy hours: heavy work goes where the head is fresh (PLN-11)
 - [x] 10.18 The building remembers what was finished (MEM-4)
 - [x] 10.19 Real weather and seasons outside the window, for the city the user names (WEA-1)
-- [ ] 10.20 "What did I miss?" after some days away (REC-1)
+- [x] 10.20 "What did I miss?" after some days away (REC-1)
 - [x] 10.21 Exams: several study sessions with days between them, the last one right before the exam (PLN-12, D52)

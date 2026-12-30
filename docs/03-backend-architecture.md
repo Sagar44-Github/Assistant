@@ -824,7 +824,13 @@ The system records the time of the last tick on each day. Tick times show when t
 - `POST /v1/weather/places` looks for a city. A POST, so the name is in no address and in no log.
 - `skyOf` in `packages/domain` turns the numbers into rain, snow, clouds, fog and the season. The stage only draws them. The planner knows nothing about it.
 
-### 15.6 Later
+### 15.6 Some days away (REC-1)
+
+- Every visit moves `sessions.last_seen_at`. When the newest one of all devices is more than two days old, `identity.ts` writes both moments to `users.away` (last seen, back again) before it moves on. Nothing else is stored.
+- `goneNow` in `planning.ts` decides if it is still news: at least two whole days between, for three days, and until the user says "I have seen it" (`hint.seen`, `away`).
+- `goneOf` in `packages/core/src/gone.ts` counts everything fresh from the plan (`GET /v1/gone`). Without an absence it answers for the last seven days, so the page `/missed` and "what did I miss?" in the chat always work.
+
+### 15.7 Later
 
 Two-way calendar sync needs the write scope and conflict rules. Voice input is a client capability that arrives as ordinary chat text.
 

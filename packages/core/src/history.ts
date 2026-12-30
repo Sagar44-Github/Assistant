@@ -1,6 +1,7 @@
 import { and, asc, between, type Db, desc, eq, inArray, isNotNull, items, ne, planEntries } from '@app/db';
-import { addDays, type Finished, type Kept, mondayOf, remember, type Review } from '@app/domain';
+import { addDays, type Finished, type Gone, type Kept, mondayOf, remember, type Review } from '@app/domain';
 import { allFolders } from './folders.ts';
+import { goneOf } from './gone.ts';
 import { here, wakingDay } from './planning.ts';
 
 // What was done, long after it left the plan: for the board of all work, the look back at a week, and what the building remembers.
@@ -19,6 +20,8 @@ export function createHistory({ db, now }: { db: Db; now: () => Date }) {
       const done = await finished(userId);
       return db.asUser(userId, async (tx) => remember(await allFolders(tx), (await tx.select({ folder: items.folderId }).from(items).where(and(eq(items.status, 'open'), inArray(items.type, ['work', 'later', 'goal']), isNotNull(items.folderId)))).map((i) => i.folder), done));
     },
+    /** What the user missed while they were away (REC-1) */
+    gone: (userId: string): Promise<Gone> => db.asUser(userId, async (tx) => goneOf(tx, await here(tx, userId, now()))),
     /** `back`: how many weeks ago. A week begins on Monday. */
     async review(userId: string, back: number): Promise<Review> {
       const all = await finished(userId);
