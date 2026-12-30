@@ -2,9 +2,9 @@ import { randomUUIDv7 } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { Appointment } from '@app/reader';
 import { and, auditLog, changeSets, dayChanges, type Db, desc, eq, folders, inArray, inboxSources, isNotNull, items, ne, type PlanBefore, papers, planEntries, sql, type Tx, users } from '@app/db';
-import { addDays, AppError, areaWords, callWords, type Changed, changeWords, clock, daysBetween, comesOn, dayWords, ends, type InverseOp, kindProblem, kindWhen, limitWords, mins, minuteOf, moment, names, type NewItem, nextDay, type Op, type Plan, type Proposal, rhythm, SCENES, type Scene, USUAL, usualProblem, wall } from '@app/domain';
+import { addDays, againWords, AppError, type Chain, nextOne, areaWords, callWords, type Changed, changeWords, clock, daysBetween, comesOn, dayWords, ends, type InverseOp, type Item, kindProblem, kindWhen, limitWords, mins, minuteOf, moment, names, type NewItem, nextDay, type Op, type Plan, type Proposal, rhythm, SCENES, type Scene, USUAL, usualProblem, wall } from '@app/domain';
 import { allFolders, folderOf, isMine, runFolder } from './folders.ts';
-import { dayOf, followTheDay, here, laterEnds, lock, meets, type Now, picture, putBack, replan, runtime, view } from './planning.ts';
+import { dayOf, followTheDay, nowOf, here, laterEnds, lock, meets, type Now, picture, putBack, replan, runtime, view } from './planning.ts';
 import { sceneOf } from './finds.ts';
 import { paced } from './pace.ts';
 import { remind } from './reminders.ts';
@@ -15,7 +15,7 @@ const FAR = 730, at = (d: Date, tz: string) => clock(wall(d, tz).minute);
 const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
 type ItemRow = typeof items.$inferSelect;
-const EMPTY = { kind: null, day: null, dueAt: null, startAt: null, endAt: null, weekdays: null, until: null, every: null, effortMin: null, leftMin: null, guessed: false, firstGuess: null };
+const EMPTY = { kind: null, day: null, dueAt: null, startAt: null, endAt: null, weekdays: null, until: null, every: null, again: null, effortMin: null, leftMin: null, guessed: false, firstGuess: null };
 /** `was`: the same thing before it was corrected. An end that is over already may stay as it is. */
 function newRow(i: NewItem, n: Now, was?: ItemRow, weekly = false): typeof items.$inferInsert {
   const row = { ...EMPTY, id: was?.id ?? randomUUIDv7(), userId: n.userId, type: i.type, title: i.title, scene: i.scene, notes: (i.notes ?? was?.notes) || null, area: i.area === undefined ? was?.area ?? null : i.area, folderId: i.folder === undefined ? was?.folderId ?? null : i.folder, createdAt: was?.createdAt ?? n.at };
@@ -31,23 +31,25 @@ function newRow(i: NewItem, n: Now, was?: ItemRow, weekly = false): typeof items
   const when = (t: string) => moment(i.day, minuteOf(t), n.tz), same = !!was && i.day === (was.day ?? wall((was.dueAt ?? was.startAt)!, n.tz).day);
   if (i.day > addDays(n.today, FAR)) throw new AppError('VALIDATION_FAILED', 'That is more than two years away.');
   if (i.day < n.today && !same) throw new AppError('VALIDATION_FAILED', 'That day is already over.');
-  if (i.type === 'event') return { ...row, day: i.day };
+  const old = was?.again, again: Chain | null = !i.again ? null : { ...i.again, first: old && same && old.n === i.again.n && old.unit === i.again.unit ? old.first : i.day, ...(old?.last && { last: old.last }) };
+  if (i.type === 'event') return { ...row, day: i.day, again };
   if (i.type === 'work') {
     const dueAt = i.time ? when(i.time) : null;
     if (dueAt && dueAt <= n.at && dueAt.getTime() !== was?.dueAt?.getTime()) throw new AppError('VALIDATION_FAILED', 'That time is already over.');
-    return { ...row, kind: i.kind ?? 'deadline', ...(dueAt ? { dueAt } : { day: i.day }), effortMin: i.minutes, leftMin: i.minutes, guessed: !!i.guessed, firstGuess: i.guess ?? (was?.type === 'work' ? was.firstGuess ?? (was.guessed ? was.effortMin : null) : null) };
+    return { ...row, again, kind: i.kind ?? 'deadline', ...(dueAt ? { dueAt } : { day: i.day }), effortMin: i.minutes, leftMin: i.minutes, guessed: !!i.guessed, firstGuess: i.guess ?? (was?.type === 'work' ? was.firstGuess ?? (was.guessed ? was.effortMin : null) : null) };
   }
   if (i.from === i.to) throw new AppError('VALIDATION_FAILED', 'It starts and ends at the same time.');
   const endAt = i.to > i.from ? when(i.to) : moment(i.day, minuteOf(i.to) + 1440, n.tz); // until after midnight
   if (endAt <= n.at && !same && !weekly) throw new AppError('VALIDATION_FAILED', 'That time is already over.');
-  return { ...row, startAt: when(i.from), endAt };
+  return { ...row, startAt: when(i.from), endAt, again };
 }
 
 /** Only its name, its note or its picture changed: then the plan is not worth a word. */
 function smallWords(was: ItemRow, row: typeof items.$inferInsert, tz: string, folder?: string) {
   const same = (k: string, a: unknown, b: unknown) => k === 'leftMin' || isDeepStrictEqual(a, b) || (!!row.weekdays && a instanceof Date && b instanceof Date && wall(a, tz).minute === wall(b, tz).minute); // every week: another first day is no news
   const other = Object.entries(row).filter(([k, v]) => !same(k, v, was[k as keyof ItemRow])).map(([k]) => k);
-  if (!other.length || other.some((k) => !['title', 'notes', 'scene', 'area', 'folderId', 'guessed'].includes(k))) return undefined;
+  if (!other.length || other.some((k) => !['title', 'notes', 'scene', 'area', 'folderId', 'guessed', 'again'].includes(k))) return undefined;
+  if (other.includes('again')) return row.again ? `${row.title} comes ${againWords(row.again)} now.` : `${row.title} does not come again.`;
   if (other.includes('title')) return `${was.title} is called ${row.title} now.`;
   if (other.includes('notes')) return row.notes ? `The note on ${row.title} is saved.` : `The note on ${row.title} is gone.`;
   if (other.includes('area')) return row.area ? `${row.title} belongs to ${row.area} now.` : `${row.title} belongs to no line of your board now.`;
@@ -68,7 +70,7 @@ const real = (row: Record<string, unknown>) => Object.fromEntries(Object.entries
 /** Two fixed things at once, or a fixed thing on the day of an event: never without a question (UND-6). */
 async function clashes(tx: Tx, n: Now, row: typeof items.$inferInsert) {
   if (row.type !== 'fixed' && row.type !== 'event') return [];
-  const others = await tx.select().from(items).where(and(eq(items.status, 'open'), inArray(items.type, ['fixed', 'event']), ne(items.id, row.id))), mine = row as ItemRow;
+  const others = (await tx.select().from(items).where(and(eq(items.status, 'open'), inArray(items.type, ['fixed', 'event']), ne(items.id, row.id)))).map((o) => nowOf(o, n)), mine = row as ItemRow;
   const day = (i: ItemRow) => wall(i.startAt!, n.tz).day, on = (i: ItemRow, days: string[]) => (i.weekdays ? days.flatMap((d) => meets(i, d, n.tz) ?? []) : [i]);
   return others.filter((o) => {
     if (o.type !== mine.type) { const [e, f] = o.type === 'event' ? [o, mine] : [mine, o]; return f.weekdays ? !!meets(f, e.day!, n.tz) : dayOf(e, n) === dayOf(f, n); }
@@ -82,6 +84,20 @@ async function clashes(tx: Tx, n: Now, row: typeof items.$inferInsert) {
 /** The folder of a thing must be there, and it counts as used now */
 const intoFolder = async (tx: Tx, n: Now, id: string | null | undefined, was?: string | null) => { if (!id || id === was) return id ? (await allFolders(tx)).find((f) => f.id === id)?.name : undefined; const f = await folderOf(tx, id); await tx.update(folders).set({ usedAt: n.at }).where(eq(folders.id, id)); return f.name; };
 
+/** Something that comes again is done: its next one is made. It is open again: the next one goes, if nobody worked on it (RPT-1). */
+async function follow(tx: Tx, n: Now): Promise<Did[]> {
+  const f = sql`from items f where f.again->>'last' = ${items.id}::text`, out: Did[] = [];
+  for (const i of await tx.select().from(items).where(and(eq(items.status, 'done'), eq(items.type, 'work'), eq(items.completedAt, n.at), isNotNull(items.again), sql`not exists (select 1 ${f} and f.status <> 'archived')`))) {
+    const was = dayOf(i, n), day = nextOne(i.again!, was, n.today), id = randomUUIDv7();
+    if (!day) { out.push({ back: [], words: `That was the last ${i.title}.` }); continue; }
+    await tx.insert(items).values({ ...i, id, status: 'open', completedAt: null, leftMin: i.effortMin, createdAt: n.at, updatedAt: n.at, again: { ...i.again!, last: i.id }, ...(i.dueAt ? { dueAt: moment(day, wall(i.dueAt, n.tz).minute, n.tz) } : { day }) });
+    out.push({ back: { op: 'item.archive', id }, words: `The next time is ${dayWords(day, n.today)}.` });
+  }
+  const next = await tx.select({ id: items.id }).from(items).where(and(eq(items.status, 'open'), eq(items.leftMin, items.effortMin), sql`exists (select 1 from items p where p.id::text = ${items.again}->>'last' and p.status = 'open')`));
+  for (const { id } of next) { await tx.update(items).set({ status: 'archived' }).where(eq(items.id, id)); out.push({ back: { op: 'item.restore', id, status: 'open' }, words: '' }); }
+  return out;
+}
+
 async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
   if (isMine(op)) return runFolder(tx, n, op);
   switch (op.op) {
@@ -92,20 +108,22 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
       return { back: { op: 'item.archive', id: row.id }, id: row.id, clash: await clashes(tx, n, row) };
     }
     case 'item.update': {
-      const i = await itemOf(tx, op.id), row = newRow(await paced(tx, op.item, i), n, i), { id } = i;
+      const was = await itemOf(tx, op.id), i = nowOf(was, n), row = newRow(await paced(tx, op.item, i), n, i), { id } = i;
       if (i.status === 'archived') throw meanwhile();
       const folder = await intoFolder(tx, n, row.folderId, i.folderId), small = smallWords(i, row, n.tz, folder);
       if (i.feed && (!small || row.title !== i.title)) throw managed();
       // what is done already counts, also when the estimate changes. Both numbers stay in the change set, so estimates can learn from it (EFF-3).
       const leftMin = row.type === 'work' ? Math.max(0, row.effortMin! - (i.type === 'work' ? i.effortMin! - i.leftMin! : 0)) : null, over = leftMin === 0;
       await tx.update(items).set({ ...row, leftMin, status: over ? 'done' : 'open', completedAt: over ? i.completedAt ?? n.at : null }).where(eq(items.id, id));
-      return { back: { op: 'item.put', id, row: i }, id, clash: await clashes(tx, n, row), words: small ?? (over ? `${row.title} is done.` : undefined) };
+      return { back: { op: 'item.put', id, row: was }, id, clash: await clashes(tx, n, row), words: small ?? (over ? `${row.title} is done.` : undefined) };
     }
     case 'item.took': { // it stays done, only the next guess learns from it (EFF-4)
       const i = await itemOf(tx, op.id), { effortMin, guessed } = i;
       if (i.type !== 'work' || i.status !== 'done') throw meanwhile();
       await tx.update(items).set({ effortMin: op.minutes, guessed: false }).where(eq(items.id, i.id));
-      return { back: { op: 'item.put', id: i.id, row: { effortMin, guessed } }, words: `${i.title} took ${mins(op.minutes)}. I guess better next time.` };
+      const [next] = await tx.select().from(items).where(and(eq(items.status, 'open'), eq(items.leftMin, items.effortMin), sql`${items.again}->>'last' = ${i.id}`)); // the next one takes as long
+      if (next) await tx.update(items).set({ effortMin: op.minutes, leftMin: op.minutes, guessed: false }).where(eq(items.id, next.id));
+      return { back: [{ op: 'item.put', id: i.id, row: { effortMin, guessed } }, ...(next ? [{ op: 'item.put' as const, id: next.id, row: { effortMin: next.effortMin, leftMin: next.leftMin, guessed: next.guessed } }] : [])], words: `${i.title} took ${mins(op.minutes)}. I guess better next time.` };
     }
     case 'item.progress': {
       const i = await itemOf(tx, op.id), { leftMin, status, completedAt } = i;
@@ -121,7 +139,7 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
       const i = await itemOf(tx, op.id);
       if (i.status === 'archived') throw meanwhile();
       await tx.update(items).set({ status: 'archived' }).where(eq(items.id, i.id));
-      return { back: { op: 'item.restore', id: i.id, status: i.status }, words: `${i.title} is deleted${i.weekdays ? ', for every week' : ''}.` };
+      return { back: { op: 'item.restore', id: i.id, status: i.status }, words: `${i.title} is deleted${i.weekdays ? ', for every week' : i.again ? ', and it does not come again' : ''}.` };
     }
     case 'item.restore':
       await tx.update(items).set({ status: op.status }).where(eq(items.id, op.id));
@@ -276,7 +294,11 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
 
 /** Where did the new thing go? With days and numbers from the plan. */
 function placed(p: Plan, id: string, n: Now) {
-  const i = p.items.find((x) => x.id === id)!, parts = p.entries.filter((e) => e.itemId === id), first = parts[0], none = p.overflow.find((o) => o.itemId === id), on = (day: string) => dayWords(day, p.day);
+  const i = p.items.find((x) => x.id === id)!, words = where(p, i, n);
+  return i.again ? `${words} It comes ${againWords(i.again)}.` : words;
+}
+function where(p: Plan, i: Item, n: Now) {
+  const { id } = i, parts = p.entries.filter((e) => e.itemId === id), first = parts[0], none = p.overflow.find((o) => o.itemId === id), on = (day: string) => dayWords(day, p.day);
   if (i.type === 'goal') return parts.length ? `${i.title} gets ${mins(parts[0]!.minutes)} on days with time left.` : `${i.title} waits for a day with time left.`;
   if (i.type === 'later') return `${i.title} waits without a date.`;
   if (i.type === 'event') return `${i.title} is ${on(i.day)}.`;
@@ -329,8 +351,9 @@ export function createChanges({ db, now }: { db: Db; now: () => Date }) {
 
       const planBefore = await picture(tx, n.today), seq = (await runtime(tx))?.planSeq ?? 0, did: Did[] = [];
       for (const op of ops) did.push(await run(tx, n, op));
+      const next = await follow(tx, n); did.push(...next);
       // A tick moves nothing else: what is left keeps its time. Everything else makes the plan new.
-      const plans = ops.some((o) => !STILL.has(o.op)), then = await here(tx, userId, n.at), r = (!plans && (await runtime(tx))) || (await replan(tx, then));
+      const plans = next.some((d) => d.back instanceof Array ? d.back.length : true) || ops.some((o) => !STILL.has(o.op)), then = await here(tx, userId, n.at), r = (!plans && (await runtime(tx))) || (await replan(tx, then));
       if (!dry && did.some((d) => d.words === NOTHING)) throw new AppError('VALIDATION_FAILED', NOTHING);
       const p = await view(tx, then);
       await remind(tx, then, p);

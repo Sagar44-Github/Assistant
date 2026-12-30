@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, it, test } from 'vitest';
 import type { Item, Plan } from './plan.ts';
 import { answers, find, understand } from './talk.ts';
 
@@ -30,5 +30,15 @@ describe('simple sentences, without AI (7.1)', () => {
     const picks = [{ label: 'Yes, do it', is: 'yes' as const, act: { do: 'undo' as const } }, { label: 'Leave it', is: 'no' as const, act: { do: 'say' as const, words: '' } }];
     expect([answers('yes', picks), answers('ok, do it', picks), answers("Nah. Actually I'm going out from 8", picks), answers('leave it', picks), answers('what is tomorrow', picks), answers('nothing planned', picks)]).toEqual([{ n: 0, rest: '' }, { n: 0, rest: '' }, { n: 1, rest: "I'm going out from 8" }, { n: 1, rest: '' }, null, null]);
     expect(answers('report', [{ label: 'Maths', act: { do: 'undo' } }, { label: 'Chemistry report', act: { do: 'undo' } }])).toEqual({ n: 1, rest: '' });
+  });
+});
+
+describe('what comes again, said in one line (RPT-1)', () => {
+  const plan = { day: '2026-12-29', items: [], entries: [], folders: [], areas: [], missed: [], overflow: [] } as unknown as Plan, made = (t: string) => { const a = understand(t, plan); return a?.do === 'ops' && a.ops[0]?.op === 'item.create' ? a.ops[0].item : null; };
+  it('makes it without the AI when it is simple, and leaves the rest alone', () => {
+    expect(made('laundry every 10 days')).toMatchObject({ type: 'work', title: 'Laundry', day: '2026-12-30', again: { n: 10, unit: 'day' } });
+    expect(made('Pay the rent every month on the 1st.')).toMatchObject({ title: 'Pay the rent', day: '2027-01-01', again: { n: 1, unit: 'month' } });
+    expect(made('Birthday of A every year on 5 March')).toMatchObject({ type: 'event', day: '2027-03-05', again: { n: 1, unit: 'year' } });
+    for (const t of ['what do I do every day?', 'pay the rent every month', 'I am ill every month until May', 'gym every Monday']) expect(made(t), t).toBeNull();
   });
 });

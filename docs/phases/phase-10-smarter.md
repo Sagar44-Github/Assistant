@@ -18,7 +18,7 @@ The app is already finished. These are improvements, each one on its own. Pick w
 
 **Ten more, wish of the user (31 December 2026).** In this order, after 10.10.
 
-- [ ] 10.11 Tasks that come again: every 10 days, every month, every year. When one is done, the next plans itself (RPT-1, D51)
+- [x] 10.11 Tasks that come again: every 10 days, every month, every year. When one is done, the next plans itself (RPT-1, D51)
 - [ ] 10.12 Focus room: the window of one task fills the screen, the time runs, and the light goes out at the end (FOC-1)
 - [ ] 10.13 Waiting for someone: it leaves the day, and the app asks again after some days (WAI-1)
 - [ ] 10.14 First this, then that: the planner knows what has to come before (PLN-10)

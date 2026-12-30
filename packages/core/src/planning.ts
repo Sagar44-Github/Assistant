@@ -1,6 +1,6 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { and, asc, dayChanges, eq, gte, inArray, items, lt, max, ne, or, type PlanBefore, planEntries, type Report, sql, type Tx, userRuntime, users } from '@app/db';
-import { addDays, AREAS, type Calls, comesOn, daysBetween, endedAt, type Entry, type Hints, type Item, kindOn, type Limits, minuteOf, moment, NIGHT, type Plan, rank, type Routine, USUAL, USUAL_CALLS, usual, wall } from '@app/domain';
+import { addDays, Again, AREAS, type Calls, comes, comesOn, early, daysBetween, endedAt, type Entry, type Hints, type Item, kindOn, type Limits, minuteOf, moment, NIGHT, type Plan, rank, type Routine, USUAL, USUAL_CALLS, usual, wall } from '@app/domain';
 import { caps, CONFIG, type ItemInput, type Placed, plan } from '@app/planner';
 import { allFolders } from './folders.ts';
 import { habitNow } from './habit.ts';
@@ -33,6 +33,13 @@ export function meets(i: ItemRow, day: string, tz: string) {
   const s = wall(i.startAt!, tz);
   return !comesOn(i, s.day, day) ? null : { startAt: moment(day, s.minute, tz), endAt: moment(day, s.minute + (i.endAt!.getTime() - i.startAt!.getTime()) / 60_000, tz) };
 }
+/** A birthday, or a date every month: always its next time (RPT-1). What is to do stays as it is, its next one comes when it is done. */
+export function nowOf(i: ItemRow, n: Pick<Now, 'tz' | 'today' | 'routine'>): ItemRow {
+  if (!i.again || (i.type !== 'event' && i.type !== 'fixed')) return i;
+  if (i.type === 'event') return { ...i, day: comes(i.again, n.today) };
+  const { minute } = wall(i.startAt!, n.tz), len = (i.endAt!.getTime() - i.startAt!.getTime()) / 60_000, on = (day: string) => ({ ...i, startAt: moment(day, minute, n.tz), endAt: moment(day, minute + len, n.tz) }), next = on(comes(i.again, n.today));
+  return wakingDay(next.startAt, n).day >= n.today ? next : on(comes(i.again, addDays(n.today, 1))); // at 1 AM it still belongs to the day before
+}
 /** Start and end. Of what comes every week: today's, or the next one, or the last one when it is over. */
 function times(i: ItemRow, n: Pick<Now, 'tz' | 'today' | 'routine'>) {
   if (!i.weekdays) return i;
@@ -59,7 +66,7 @@ async function think(tx: Tx, n: Now, more = 0, slipped: Slipped[] = []) {
     return after > c.ease ? f : (f * (c.percent + ((100 - c.percent) * after) / (c.ease + 1))) / 100;
   }, 1));
   const calm = factor(today) === 1, strict = n.onTop && calm; // whoever is ill or has less time does not have to catch up (3.14)
-  const open = await tx.select().from(items).where(eq(items.status, 'open')).orderBy(asc(items.id));
+  const open = (await tx.select().from(items).where(eq(items.status, 'open')).orderBy(asc(items.id))).map((i) => nowOf(i, n));
   const past = new Map((await tx.select({
     id: planEntries.itemId, slice: max(planEntries.sliceIdx), doneOn: sql<string | null>`max(${planEntries.planDate}) filter (where ${planEntries.status} = 'done')`,
     doneToday: sql<number>`coalesce(sum(${planEntries.plannedMin}) filter (where ${planEntries.status} = 'done' and ${planEntries.planDate} = ${today}), 0)::int`,
@@ -76,6 +83,7 @@ async function think(tx: Tx, n: Now, more = 0, slipped: Slipped[] = []) {
     return {
       id: i.id, kind: i.kind!, remaining: Math.ceil(i.leftMin! / 5) * 5, deadlineDay, ...(i.dueAt && { deadlineMin: Math.max(0, minuteIn(i.dueAt, deadlineDay)) }),
       ...place(i), daysSinceProgress: Math.max(0, daysBetween(p?.doneOn ?? wakingDay(i.createdAt, n).day, today)), missedMin7d: p?.missed ?? 0, ...(!strict && p?.missed && { spread: true }),
+      ...(i.again?.last && { notBefore: Math.max(0, deadlineDay - early(i.again, i.leftMin!)) }), // the one before was done just now
       ...(p?.doneOn === today && { notBefore: 1 }), // its part of today is done. More of it is offered, never forced (EAR-1).
     };
   }, work = open.filter((i) => i.type === 'work').map(asWork);
@@ -167,7 +175,7 @@ export async function replan(tx: Tx, n: Now) {
   const slipped = await tx.update(planEntries).set({ status: 'missed' }).where(and(lt(planEntries.planDate, today), eq(planEntries.status, 'planned'))).returning({ itemId: planEntries.itemId, kind: planEntries.kind, sliceIdx: planEntries.sliceIdx, plannedMin: planEntries.plannedMin });
   const before = await runtime(tx), still = new Set((await tx.selectDistinct({ id: planEntries.itemId }).from(planEntries).where(and(eq(planEntries.status, 'missed'), gte(planEntries.planDate, addDays(today, -60))))).map((e) => e.id)), missed = before?.planDay === today ? before.report.missed.filter((id) => still.has(id)) /* one that was done after all is not missed */ : [...new Set(slipped.filter((e) => e.kind !== 'goal').map((e) => e.itemId))];
   const { old, past, base, start, frozen, goals, known, work, all, far, usually } = await think(tx, n, 0, slipped), stretched = await longerBefore(tx, today);
-  const days = all.slice(0, far), result = plan({ days, items: [...work, ...goals], config: RULES, stretched, frozen, previous: old.filter((e) => e.kind !== 'goal').map(known) });
+  const soon = new Set(work.filter((w) => (w.notBefore ?? 0) > 0 && past.get(w.id)?.doneOn !== today).map((w) => w.id)), days = all.slice(0, far), result = plan({ days, items: [...work, ...goals], config: RULES, stretched, frozen, previous: old.filter((e) => e.kind !== 'goal').map(known) });
   const entries = result.entries.filter((e) => e.kind !== 'event' && !(e.kind === 'goal' && e.day === 0 && past.get(e.itemId)?.doneOn === today));
 
   await tx.delete(planEntries).where(eq(planEntries.status, 'planned'));
@@ -184,7 +192,7 @@ export async function replan(tx: Tx, n: Now) {
   const date = (d: number) => addDays(today, d), report: Report = {
     caps: all.slice(0, 62).map((d) => (result.loads[d.day] ?? caps(d, CONFIG)).loadCap + (d.day ? 0 : done!.min)),
     risks: result.risks, missed, longer: Math.max(0, Math.min(onTop, done!.min + result.loads[0]!.used - usually)), full: result.loads.filter((l) => l.used > l.hardCap && l.used > 0).map((l) => date(l.day)),
-    notToday: result.notToday.filter((x) => past.get(x.itemId)?.doneOn !== today).map((x) => ({ itemId: x.itemId, code: x.code, day: x.nextDay === null ? null : date(x.nextDay), by: x.blockedBy })),
+    notToday: result.notToday.filter((x) => past.get(x.itemId)?.doneOn !== today).map((x) => ({ itemId: x.itemId, code: soon.has(x.itemId) ? 'AGAIN' : x.code, day: x.nextDay === null ? null : date(x.nextDay), by: x.blockedBy })),
     overload: result.overload && { days: result.overload.stretchPlan.map((s) => ({ day: date(s.day), minutes: s.extra })), enough: result.overload.stretchSufficient, choose: result.overload.allDeadlines, ...(result.overload.resting && { rest: true }) },
   };
   const row = { report, planDay: today, capacityMin: done!.min + result.loads[0]!.loadCap, overflow: result.overflow.map(({ itemId, minutes }) => ({ itemId, minutes })), nextRolloverAt: moment(addDays(today, 1), turn(n.routine, addDays(today, 1)), tz) };
@@ -220,7 +228,7 @@ export async function view(tx: Tx, n: Now): Promise<Plan> {
   const r = await runtime(tx), doneToday = tx.select({ id: planEntries.itemId }).from(planEntries).where(and(eq(planEntries.status, 'done'), gte(planEntries.planDate, n.today)));
   const [said] = await tx.select({ routine: users.routine }).from(users);
   const rows = (await tx.select().from(items).where(or(eq(items.status, 'open'), and(eq(items.status, 'done'), inArray(items.id, doneToday)))).orderBy(asc(items.id)))
-    .map((i) => ({ i, day: dayOf(i, n), t: i.type === 'fixed' ? times(i, n) : i })).filter(({ i, day }) => i.type === 'work' || i.type === 'goal' || i.type === 'later' || day >= n.today);
+    .map((row) => nowOf(row, n)).map((i) => ({ i, day: dayOf(i, n), t: i.type === 'fixed' ? times(i, n) : i })).filter(({ i, day }) => i.type === 'work' || i.type === 'goal' || i.type === 'later' || day >= n.today);
   const ids = rows.map((x) => x.i.id), parts = new Map<string, number>(), iso = (d: Date | null) => d?.toISOString() ?? null;
   const all = ids.length ? await tx.select().from(planEntries).where(and(inArray(planEntries.itemId, ids), ne(planEntries.status, 'missed'))).orderBy(asc(planEntries.planDate), asc(planEntries.sliceIdx), asc(planEntries.id)) : [];
   const doneOn = new Map(all.filter((e) => e.status === 'done').map((e) => [e.itemId, e.planDate])); // the last one wins, they are in order
@@ -238,7 +246,7 @@ export async function view(tx: Tx, n: Now): Promise<Plan> {
     missed: rows.filter((x) => x.i.status === 'open' && report?.missed.includes(x.i.id)).map((x) => x.i.id),
     behind: slow!.min > week.reduce((s, m) => s + m, 0) / Math.max(1, week.length) / 4 ? slow!.min : 0, calls: n.calls, areas: n.areas, ordered: n.ordered, limits: n.limits, keep: n.keep, onTop: n.onTop, times: n.times, pace: await paceNow(tx), longer: report?.longer ?? 0, folders: (await allFolders(tx)).map(({ id, up, name, away, page, usedAt }) => ({ id, up, name, away, page, quiet: Math.max(0, Math.floor((n.at.getTime() - usedAt.getTime()) / 86_400_000)) })),
     habit: said!.routine && (await habitNow(tx, n)), day: n.today, routine: said!.routine, capacity: r?.capacityMin ?? 0, caps: report?.caps ?? [], overflow: r?.overflow ?? [],
-    items: rows.map(({ i, day, t }): Item => ({ id: i.id, type: i.type, kind: i.kind, area: i.area, folder: i.folderId, risk: report?.risks[i.id] ?? 0, title: i.title, scene: i.scene as Item['scene'], day, at: iso(i.dueAt ?? t.startAt), end: iso(t.endAt), weekdays: i.weekdays, until: i.until, every: i.every, minutes: i.effortMin, left: i.leftMin, guessed: i.guessed, guess: i.firstGuess, notes: i.notes, feed: !!i.feed, waited: Math.max(0, daysBetween(doneOn.get(i.id) ?? wakingDay(i.createdAt, n).day, n.today)) })),
+    items: rows.map(({ i, day, t }): Item => ({ id: i.id, type: i.type, kind: i.kind, area: i.area, folder: i.folderId, risk: report?.risks[i.id] ?? 0, title: i.title, scene: i.scene as Item['scene'], day, at: iso(i.dueAt ?? t.startAt), end: iso(t.endAt), weekdays: i.weekdays, until: i.until, every: i.every, again: i.again && Again.parse({ n: i.again.n, unit: i.again.unit, after: i.again.after, until: i.again.until }), minutes: i.effortMin, left: i.leftMin, guessed: i.guessed, guess: i.firstGuess, notes: i.notes, feed: !!i.feed, waited: Math.max(0, daysBetween(doneOn.get(i.id) ?? wakingDay(i.createdAt, n).day, n.today)) })),
     // Without finish-by times only a real end with a time is shown. The order still is the one the planner would take.
     entries: counted.filter(({ e }) => e.planDate >= n.today).sort((a, b) => (n.times ? 0 : a.e.planDate.localeCompare(b.e.planDate) || (a.e.finishBy?.getTime() ?? 0) - (b.e.finishBy?.getTime() ?? 0))).map(({ e, part }): Entry => ({ id: e.id, itemId: e.itemId, day: e.planDate, minutes: e.plannedMin, by: iso(n.times ? e.finishBy : ends.get(`${e.itemId} ${e.planDate}`) ?? null), done: e.status === 'done', kind: e.kind, pinned: e.pinned, reason: e.reason, ...(e.kind === 'goal' ? { part: 1, parts: 1 } : { part, parts: parts.get(e.itemId)! }) })),
   };

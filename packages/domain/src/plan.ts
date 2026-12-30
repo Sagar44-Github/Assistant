@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Again, againWords } from './again.ts';
 import { Areas, area, Limits, ORDER, share } from './board.ts';
 import { Calls } from './calls.ts';
 import { Folder, folderName, link, OwnPage, paperKind, paperName, paperUse } from './folders.ts';
@@ -22,14 +23,14 @@ const notes = z.string().trim().max(600).optional();
 /** Which line of the letter board it belongs to. Left out: as it was. null: none of them. */
 const part = area.nullable().optional();
 /** The folder it lies in. Left out: as it was. null: in none. */
-const folder = z.uuid().nullable().optional();
+const folder = z.uuid().nullable().optional(), again = Again.optional();
 /** One thing, the way the user says it: with days and times on the wall. */
 export const NewItem = z.discriminatedUnion('type', [
   /** exam: study before it, with revision at the end. deadline: must be done by then. task: may wait a little when there is no room. */
-  z.strictObject({ type: z.literal('work'), kind: z.enum(KINDS).optional(), title, scene, minutes: z.int().min(5).max(6000).multipleOf(5), /** Nobody said yet that the minutes are right */ guessed: z.boolean().optional(), /** What the app guessed before it looked at the pace of the user */ guess: z.int().min(5).max(6000).multipleOf(5).optional(), day, time: time.optional(), area: part, folder, notes }),
-  z.strictObject({ type: z.literal('event'), title, scene, day, area: part, folder, notes }),
+  z.strictObject({ type: z.literal('work'), kind: z.enum(KINDS).optional(), title, scene, minutes: z.int().min(5).max(6000).multipleOf(5), /** Nobody said yet that the minutes are right */ guessed: z.boolean().optional(), /** What the app guessed before it looked at the pace of the user */ guess: z.int().min(5).max(6000).multipleOf(5).optional(), day, time: time.optional(), again, area: part, folder, notes }),
+  z.strictObject({ type: z.literal('event'), title, scene, day, again, area: part, folder, notes }),
   /** `weekdays`: every week on these days, 0 is Sunday. `day` is then the first day it can be on, `until` the last one. `every`: 2 is every second week, counted from the week of `day`. */
-  z.strictObject({ type: z.literal('fixed'), title, scene, day, from: time, to: time, weekdays: z.array(z.int().min(0).max(6)).min(1).max(7).optional(), until: day.optional(), every: z.literal(2).optional(), area: part, folder, notes }),
+  z.strictObject({ type: z.literal('fixed'), title, scene, day, from: time, to: time, weekdays: z.array(z.int().min(0).max(6)).min(1).max(7).optional(), until: day.optional(), every: z.literal(2).optional(), /** Not together with `weekdays` */ again, area: part, folder, notes }),
   z.strictObject({ type: z.literal('goal'), title, scene, area: part, folder, notes }),
   /** No date yet (VEW-3). It waits, and the planner does not know it. */
   z.strictObject({ type: z.literal('later'), title, scene, area: part, folder, notes }),
@@ -174,7 +175,7 @@ export const NewChange = z.strictObject({ ops: z.array(Op).min(1).max(61), yes: 
 
 // ---------- the plan as the app sees it ----------
 /** `day` is the waking day it belongs to. */
-export const Item = z.object({ id: z.uuid(), /** It comes from the Google Calendar and is only changed there */ feed: z.boolean().default(false), type: z.enum(['work', 'event', 'fixed', 'goal', 'later']), kind: z.enum(KINDS).nullable(), area: z.string().nullable(), folder: z.uuid().nullable().default(null), /** 0 fine, 1 one day left, 2 tight, 3 does not fit */ risk: z.int(), title: z.string(), scene, day, at: when.nullable(), end: when.nullable(), /** It comes every week on these days. `day`, `at` and `end` are the next time. */ weekdays: z.array(z.int()).nullable(), until: day.nullable().default(null), /** 2: every second week */ every: z.int().nullable().default(null), minutes: z.int().nullable(), left: z.int().nullable(), guessed: z.boolean(), /** The first guess of the app */ guess: z.int().nullable().default(null), notes: z.string().nullable(), /** Days since something of it was done, or since it was thrown in */ waited: z.int() });
+export const Item = z.object({ id: z.uuid(), /** It comes again (RPT-1) */ again: Again.nullable().default(null), /** It comes from the Google Calendar and is only changed there */ feed: z.boolean().default(false), type: z.enum(['work', 'event', 'fixed', 'goal', 'later']), kind: z.enum(KINDS).nullable(), area: z.string().nullable(), folder: z.uuid().nullable().default(null), /** 0 fine, 1 one day left, 2 tight, 3 does not fit */ risk: z.int(), title: z.string(), scene, day, at: when.nullable(), end: when.nullable(), /** It comes every week on these days. `day`, `at` and `end` are the next time. */ weekdays: z.array(z.int()).nullable(), until: day.nullable().default(null), /** 2: every second week */ every: z.int().nullable().default(null), minutes: z.int().nullable(), left: z.int().nullable(), guessed: z.boolean(), /** The first guess of the app */ guess: z.int().nullable().default(null), notes: z.string().nullable(), /** Days since something of it was done, or since it was thrown in */ waited: z.int() });
 export type Item = z.infer<typeof Item>;
 /** `by` is empty when it should be done as soon as possible, or when the user wants no times (D48). */
 export const Entry = z.object({ id: z.uuid(), itemId: z.uuid(), day, minutes: z.int(), by: when.nullable(), done: z.boolean(), part: z.int(), parts: z.int(), kind: z.enum(['work', 'revision', 'goal']), pinned: z.boolean(), reason: z.string() });
@@ -212,9 +213,10 @@ const WHY: Record<string, string> = {
 export const why = (e: Entry) => (e.pinned && e.reason !== 'PULLED_FORWARD' ? WHY['PINNED']! : e.kind === 'goal' ? 'Only when there is time left.' : e.kind === 'revision' ? 'Revision, close to the end.' : WHY[e.reason] ?? '');
 export function whyNotToday(x: Plan['notToday'][number], p: Plan) {
   const by = names(x.by.flatMap((id) => p.items.find((i) => i.id === id)?.title ?? [])), on = x.day ? dayWords(x.day, p.day) : '';
-  const part = Math.min(...p.entries.filter((e) => e.itemId === x.itemId && !e.done).map((e) => e.minutes)), free = p.capacity - p.entries.reduce((s, e) => s + (e.day === p.day && e.kind !== 'goal' ? e.minutes : 0), 0);
+  const item = p.items.find((i) => i.id === x.itemId), part = Math.min(...p.entries.filter((e) => e.itemId === x.itemId && !e.done).map((e) => e.minutes)), free = p.capacity - p.entries.reduce((s, e) => s + (e.day === p.day && e.kind !== 'goal' ? e.minutes : 0), 0);
   return ({
     NO_ROOM: 'There is no room for it before its end.', PINNED: `You moved it to ${on.replace(/^on /, '')}.`, MADE_ROOM: `It made room today for ${by || 'something more urgent'}.`, STAYED: `It already had its place ${on}.`, REVISION: `Its revision begins ${on}.`,
+    AGAIN: `It comes ${item?.again ? againWords(item.again) : 'again'}, so it is not time for it yet.`,
     FULL: free > 0 && part > free ? `The next part takes ${mins(part)}, and ${by ? `after ${by} ` : ''}only ${mins(free)} ${free === 1 ? 'is' : 'are'} left today.` : by ? `Today is full with ${by}.` : 'Today has no room left.', EMPTIER_DAY: `There is more room ${on}.`,
   } as Record<string, string>)[x.code] ?? '';
 }
@@ -246,8 +248,8 @@ export function changeWords(c: DayChange, today: string) {
 }
 /** One thing the way the user would say it, so one fact of it can be changed. */
 export function asSaid(i: Item, tz: string): NewItem {
-  const at = i.at ? wall(new Date(i.at), tz) : null, day = at?.day ?? i.day, base = { title: i.title, scene: i.scene };
+  const at = i.at ? wall(new Date(i.at), tz) : null, day = at?.day ?? i.day, base = { title: i.title, scene: i.scene }, again = i.again && { again: i.again };
   if (i.type === 'goal' || i.type === 'later') return { type: i.type, ...base };
-  if (i.type === 'work') return { type: 'work', kind: i.kind ?? 'deadline', ...base, day, minutes: i.minutes!, guessed: i.guessed, ...(at && { time: hhmm(at.minute) }) };
-  return i.type === 'event' ? { type: 'event', ...base, day } : { type: 'fixed', ...base, day, from: hhmm(at!.minute), to: hhmm(wall(new Date(i.end!), tz).minute), ...(i.weekdays && { weekdays: i.weekdays, ...(i.until && { until: i.until }), ...(i.every === 2 && { every: 2 as const }) }) };
+  if (i.type === 'work') return { type: 'work', kind: i.kind ?? 'deadline', ...base, day, minutes: i.minutes!, guessed: i.guessed, ...(at && { time: hhmm(at.minute) }), ...again };
+  return i.type === 'event' ? { type: 'event', ...base, day, ...again } : { type: 'fixed', ...base, day, ...again, from: hhmm(at!.minute), to: hhmm(wall(new Date(i.end!), tz).minute), ...(i.weekdays && { weekdays: i.weekdays, ...(i.until && { until: i.until }), ...(i.every === 2 && { every: 2 as const }) }) };
 }

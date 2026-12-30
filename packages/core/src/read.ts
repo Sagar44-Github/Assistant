@@ -1,6 +1,6 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { type Db, llmCalls } from '@app/db';
-import { addDays, type Candidate, copied, endOf, longDay, minuteOf, NewItem, orderOf, atPace, type Order, type Pace, type Question, said, SCENES, type Scene, startOf, timeOf, weekdaysOf, whenOf, worthReading, wroteOn } from '@app/domain';
+import { addDays, againOf, againWords, type Candidate, copied, endOf, longDay, minuteOf, NewItem, orderOf, atPace, type Order, type Pace, type Question, said, SCENES, type Scene, startOf, timeOf, weekdaysOf, whenOf, worthReading, wroteOn } from '@app/domain';
 import { type Answer, type Book, type Llm, outside, promptOf } from '@app/llm';
 import { z } from 'zod';
 import { findsIn, type Thing } from './finds.ts';
@@ -52,25 +52,31 @@ export function candidatesOf({ things }: { things: Thing[] }, { text, today, are
       const end = Math.min(minuteOf(from!.time) + 60, 1439);
       return { from: from!.time, to: `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}` };
     };
-    const happens = t.kind === 'event' || t.kind === 'appointment';
+    const happens = t.kind === 'event' || t.kind === 'appointment', feast = happens && /\b(?:birthday|anniversary)\b/i.test(title);
+    // "every 10 days", "monthly" (RPT-1). A birthday comes every year.
+    const rep = t.kind === 'goal' || t.exact || !there(t.quote) ? null : againOf(`${t.day_words ?? ''} ${t.quote}`) ?? (feast ? { n: 1, unit: 'year' as const } : null), again = rep && { again: rep };
     /** The thing on this day. A time that was said is never lost, whatever the AI calls it. */
     const on = (d: string, attend = happens): NewItem => {
-      if (attend) return from ? { type: 'fixed', ...base, day: d, ...span() } : { type: 'event', ...base, day: d };
+      if (attend) return from ? { type: 'fixed', ...base, day: d, ...span(), ...again } : { type: 'event', ...base, day: d, ...again };
       if (from?.check) check.add(from.check);
       const told = t.minutes_said && /\d|hour|minute|half/i.test(t.quote), guess = Math.min(6000, Math.max(5, Math.round((t.minutes ?? GUESS) / 5) * 5)), minutes = told || !pace ? guess : atPace(pace, area ?? null, guess);
-      return { type: 'work', kind: t.kind === 'exam' || t.kind === 'deadline' ? t.kind : 'task', ...base, minutes, ...(!told && { guessed: true, ...(pace && { guess }) }), day: d, ...(from && { time: from.time }) };
+      return { type: 'work', kind: t.kind === 'exam' || t.kind === 'deadline' ? t.kind : 'task', ...base, minutes, ...(!told && { guessed: true, ...(pace && { guess }) }), day: d, ...(from && { time: from.time }), ...again };
     };
 
     const item: NewItem = (() => {
       if (t.kind === 'goal') return { type: 'goal', ...base };
       if (t.kind === 'weekly') {
         const weekdays = weekdaysOf(t.day_words ?? '');
+        const each = weekdays.length === 1 ? { day: addDays(today, (weekdays[0]! - new Date(today).getUTCDay() + 7) % 7), again: { n: 1, unit: 'week' as const } } : weekdays.length === 7 ? { day: today, again: { n: 1, unit: 'day' as const } } : null;
+        if (!from && each) { check.add(`It comes ${againWords(each.again)}.`); return { ...on(each.day, false), again: each.again } as NewItem; } // to do, on no fixed time
         if (!weekdays.length || !from) return later('Which day of the week, and at what time?');
         const first = t.exact?.first ?? startOf(text, today) ?? today, until = t.exact ? t.exact.until : endOf(text, first), words = `${t.day_words} ${t.quote}`, second = /\b[Ww](?:eek|EEK) B\b/.test(words) || /\beven weeks?\b/i.test(words), every = second || /\b[Ww](?:eek|EEK) A\b/.test(words) || /\b(?:odd weeks?|every (?:second|other|2nd)|alternat\w*|fortnight\w*|bi-?weekly)\b/i.test(words);
         if (t.exact) return { type: 'fixed', ...base, day: first, weekdays, ...span(), ...(until && { until }), ...(t.exact.every && { every: t.exact.every }) };
         if (every) check.add(`It comes every second week. Is the first one in the week of ${said(addDays(first, second ? 7 : 0))}?`);
         return { type: 'fixed', ...base, day: addDays(first, second ? 7 : 0), weekdays, ...span(), ...(until && { until }), ...(every && { every: 2 as const }) };
       }
+      if (rep) check.add(`It comes ${againWords(rep)}.`);
+      if (!day && rep && (rep.unit === 'day' || rep.unit === 'week')) { check.add('The first one is tomorrow.'); return on(addDays(today, 1), false); }
       if (!day) return later();
       if (day.check) check.add(day.check);
       return on(day.day);
@@ -80,7 +86,7 @@ export function candidatesOf({ things }: { things: Thing[] }, { text, today, are
     const late = { type: 'later' as const, ...base }, none = { label: 'No date yet', item: late };
     const ask: Question | undefined = t.kind === 'weekly' ? undefined : day?.or ? { words: `Is it ${said(day.day)} or ${said(day.or)}?`, answers: [day.day, day.or].map((d) => ({ label: said(d), item: on(d) })) }
       : day && guessed && !day.check ? { words: 'Which day is it? I can only guess.', answers: [{ label: said(day.day), item }, { label: 'Another day', item, open: true }, none] }
-      : !day && (happens || t.kind === 'exam' || t.kind === 'deadline') ? { words: 'When is it?', answers: [{ label: 'Choose the day', item: on(today), open: true }, none] }
+      : !day && !rep && (happens || t.kind === 'exam' || t.kind === 'deadline') ? { words: 'When is it?', answers: [{ label: 'Choose the day', item: on(today), open: true }, none] }
       : day && t.unclear === 'kind' && t.kind !== 'goal' ? { words: `Do you have to finish it by ${said(day.day)}, or does it happen on that day?`, answers: [{ label: 'I have to do it', item: on(day.day, false) }, { label: 'It happens', item: on(day.day, true) }] } : undefined;
 
     const key = JSON.stringify([item.type, plain(title), 'day' in item && item.day, 'from' in item && item.from, 'weekdays' in item && item.weekdays]);

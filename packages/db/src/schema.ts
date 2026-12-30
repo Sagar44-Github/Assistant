@@ -1,4 +1,4 @@
-import type { Calls, Choice, DayChange, Find, Hints, InverseOp, Letter, LetterPage, Limits, Op, OwnPage, Paper, Routine } from '@app/domain';
+import type { Calls, Chain, Choice, DayChange, Find, Hints, InverseOp, Letter, LetterPage, Limits, Op, OwnPage, Paper, Routine } from '@app/domain';
 import { sql } from 'drizzle-orm';
 import { type AnyPgColumn, boolean, check, customType, date, index, integer, jsonb, pgPolicy, pgRole, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
@@ -150,6 +150,7 @@ export const items = pgTable('items', {
   weekdays: smallint().array(), // fixed: comes every week on these days, 0 is Sunday. start_at is then the first time.
   until: date({ mode: 'string' }), // the last day it can be on. Empty: it goes on.
   every: smallint(), // 2: every second week. Empty: every week.
+  again: jsonb().$type<Chain>(), // it comes every 10 days, every month (RPT-1). Not for what has weekdays.
   effortMin: integer('effort_min'),
   leftMin: integer('left_min'), // whole minutes, so nothing is lost by rounding
   guessed: boolean().notNull().default(false), // nobody said yet that the effort is right (EFF-2)

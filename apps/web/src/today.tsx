@@ -1,4 +1,4 @@
-import { addDays, asSaid, clock, dayWords, endOfPart, type Entry, type Item, KINDS as FIRM, longDay, mins, missedWords, names, type NewItem, nextDay, type Op, type Plan, SCENES, type Scene, USUAL, usual, wall } from '@app/domain';
+import { addDays, type Again, asSaid, clock, dayWords, endOfPart, type Entry, type Item, KINDS as FIRM, longDay, mins, missedWords, names, type NewItem, nextDay, type Op, type Plan, SCENES, type Scene, USUAL, usual, wall } from '@app/domain';
 import { Button, Field, Page, Picks, Row, Sheet, Steps, type Swipe } from '@app/ui';
 import type { Day } from '@app/ui/stage';
 import { type FormEvent, type ReactNode, type Ref, useState } from 'react';
@@ -128,6 +128,14 @@ export const FromTo = ({ first, until, day }: { first: string; until?: string | 
 export const HowOften = ({ every, once = false, onChange }: { every?: number | null | undefined; once?: boolean; onChange?(v: string): void }) => <Field name="How often?"><select name="often" defaultValue={every ? 'second' : 'week'} onChange={(e) => onChange?.(e.target.value)}>{once && <option value="once">Once</option>}<option value="week">Every week</option><option value="second">Every second week</option></select></Field>;
 /** What the two above say */
 export const weeklyOf = (f: FormData) => ({ day: String(f.get('first')), until: String(f.get('until') ?? '') || undefined, every: f.get('often') === 'second' ? 2 as const : undefined });
+/** Every so many days, weeks, months or years (RPT-1). `work`: it can also count from the day it was done. */
+export const AgainFields = ({ again, work, day }: { again?: Again | null | undefined; work: boolean; day: string }) => <>
+  <Field name="Every"><input name="n" type="number" inputMode="numeric" required min={1} max={365} defaultValue={again?.n ?? 1} /></Field>
+  <Field name="Days or months?"><select name="unit" defaultValue={again?.unit ?? 'month'}><option value="day">Days</option><option value="week">Weeks</option><option value="month">Months</option><option value="year">Years</option></select></Field>
+  {work && <Field name="Counted from"><select name="after" defaultValue={again?.after ? 'yes' : ''}><option value="">The day it is due</option><option value="yes">The day I did it</option></select></Field>}
+  <Field name="Last day, if it ends"><input name="stop" type="date" min={day} defaultValue={again?.until ?? ''} /></Field>
+</>;
+export const againFrom = (f: FormData): Again => ({ n: Number(f.get('n')), unit: String(f.get('unit')) as Again['unit'], ...(f.get('after') && { after: true as const }), ...(f.get('stop') && { until: String(f.get('stop')) }) });
 export function ThrowIn({ slip, ...rest }: { slip: Slip | null; /** What is new lies in this one */ folder: string | null; areas: string[]; day: string; tz: string; send: Send; onClose(): void }) {
   const was = slip && typeof slip === 'object' ? slip : undefined;
   return <Sheet title={was ? 'Change it' : slip === 'weekly' ? 'Every week' : slip === 'later' ? 'What should wait here?' : 'Fill it in by hand'} open={!!slip} onClose={rest.onClose}><Paper areas={rest.areas} day={rest.day} onClose={rest.onClose} weekly={slip === 'weekly'} waits={slip === 'later'} onPut={(item) => rest.send(was ? { op: 'item.update', id: was.id, item } : { op: 'item.create', item: { ...item, ...(rest.folder && { folder: rest.folder }) } })} {...(was && { yes: 'Save it', was: { ...asSaid(was, rest.tz), area: was.area } })} /></Sheet>;
@@ -136,7 +144,7 @@ type PaperProps = { /** What it is now */ was?: NewItem; weekly?: boolean; waits
 /** The form for one thing. It is the same for something new, for a correction, and for something that was found in a letter. */
 export function Paper({ was, weekly = false, waits = false, yes, areas, day, onPut, onClose }: PaperProps) {
   const work = was?.type === 'work' ? was : undefined, span = was?.type === 'fixed' ? was : undefined, date = was && 'day' in was ? was.day : day;
-  const [kind, choose] = useState<(typeof KINDS)[number][0]>(weekly ? 'day' : waits ? 'later' : !was || was.type === 'work' ? 'do' : was.type === 'goal' || was.type === 'later' ? was.type : 'day'), [again, repeat] = useState(weekly || !!span?.weekdays), [wrong, tell] = useState(''), [busy, wait] = useState(false);
+  const [kind, choose] = useState<(typeof KINDS)[number][0]>(weekly ? 'day' : waits ? 'later' : !was || was.type === 'work' ? 'do' : was.type === 'goal' || was.type === 'later' ? was.type : 'day'), [again, repeat] = useState(weekly || !!span?.weekdays), old = was && 'again' in was ? was.again : undefined, [rep, often] = useState(!!old), [wrong, tell] = useState(''), [busy, wait] = useState(false);
   const put = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget), v = (k: string) => String(f.get(k) ?? ''), base = { title: v('title'), scene: v('scene') as Scene, ...(kind !== 'day' && { area: v('area') || null }) }, what = { ...base, day: v('day') || day }, days = f.getAll('on').map(Number), from = v('from'), to = v('to');
@@ -145,6 +153,7 @@ export function Paper({ was, weekly = false, waits = false, yes, areas, day, onP
     if (kind === 'day' && again && !from) return tell('What comes every week needs a start and an end.');
     const { every, until, day: first } = weeklyOf(f);
     const item: NewItem = kind === 'goal' || kind === 'later' ? { type: kind, ...base } : kind === 'do' ? { type: 'work', kind: v('firm') as (typeof FIRM)[number], ...what, minutes: +v('minutes') || GUESS, guessed: !+v('minutes') || (!!work?.guessed && +v('minutes') === work.minutes), ...(work?.guess && !!+v('minutes') && { guess: work.guess }), ...(v('time') && { time: v('time') }) } : from ? { type: 'fixed', ...what, from, to, ...(again && { weekdays: days, day: first, ...(until && { until }), ...(every && { every }) }) } : { type: 'event', ...what };
+    if (rep && (item.type === 'work' || item.type === 'event' || (item.type === 'fixed' && !again))) item.again = againFrom(f);
     wait(true); tell('');
     if (was?.notes) item.notes = was.notes;
     try { if (await onPut(item)) return onClose(); } catch (x) { tell(said(x)); }
@@ -163,10 +172,13 @@ export function Paper({ was, weekly = false, waits = false, yes, areas, day, onP
           <Field name="Due at, if it has a time"><input name="time" type="time" defaultValue={work?.time} /></Field>
           <Field name="How long does it take?"><select name="minutes" defaultValue={work?.minutes ?? 30}><option value="">I do not know yet</option>{[...new Set([...LONG, work?.minutes ?? 30])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{mins(m)}</option>)}</select></Field>
           <Field name="How firm is the day?"><select name="firm" defaultValue={work?.kind ?? 'deadline'}>{Object.entries(FIRMNESS).map(([k, words]) => <option key={k} value={k}>{words}</option>)}</select></Field>
+          <Field name="Does it come again?"><select value={rep ? 'again' : 'once'} onChange={(e) => often(e.target.value === 'again')}><option value="once">No</option><option value="again">Yes</option></select></Field>
+          {rep && <AgainFields again={old} work day={day} />}
           {belongs}{window}
         </> : <>
           {window}
-          {again ? <><HowOften key="again" every={span?.every} once={!weekly} onChange={(v) => repeat(v !== 'once')} /><FromTo first={date} until={span?.until} day={day} /></> : <Field name="How often?"><select value="once" onChange={() => repeat(true)}><option value="once">Once</option><option value="week">Every week</option></select></Field>}
+          {again ? <><HowOften key="again" every={span?.every} once={!weekly} onChange={(v) => repeat(v !== 'once')} /><FromTo first={date} until={span?.until} day={day} /></> : <Field name="How often?"><select value={rep ? 'again' : 'once'} onChange={(e) => { often(e.target.value === 'again'); if (e.target.value === 'week') repeat(true); }}><option value="once">Once</option><option value="week">Every week</option><option value="again">Every month, year or some days</option></select></Field>}
+          {!again && rep && <AgainFields again={old} work={false} day={day} />}
           <Field name={again ? 'From' : 'From, if it has a time'}><input name="from" type="time" defaultValue={span?.from} /></Field>
           <Field name="Until"><input name="to" type="time" defaultValue={span?.to} /></Field>
         </>}

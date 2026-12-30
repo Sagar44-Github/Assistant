@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { belongs } from './folders.ts';
 import { type DayChange, endOfPart, type Item, type Op, type Plan, USUAL, usual } from './plan.ts';
-import { addDays, dayWords, hhmm } from './time.ts';
+import { mins, addDays, dayWords, hhmm } from './time.ts';
+import { againOf, EVERY } from './again.ts';
 import { timeOf, whenOf } from './when.ts';
 
 // Talking to the app. Simple sentences are understood here, by code. Everything else goes to the AI, which only says what is meant (D41).
@@ -94,6 +95,13 @@ export function understand(text: string, plan: Plan, topic?: string): Act | null
   if (cmd === 'progress') { const m = /^(.*?) ?(\d{1,3}) ?%?$/.exec(rest); return m ? far(m[1]!, five(m[2]!)) : { do: 'say', words: 'Say it like this: /progress report 50' }; }
   if (cmd === 'add' && !rest) return { do: 'say', words: 'Write what it is right after it: /add essay by Friday, 2 hours' };
   if (cmd && !['why', 'day'].includes(cmd)) return null;
+
+  // "laundry every 10 days", "pay the rent every month on the 1st" (RPT-1)
+  const rep = againOf(s), often = rep && !cmd && /^(?:add |remind me to |i (?:have|need) to |i must )?(.+?)[, ]+(?:(?:every|each|once an?) .+|\w+ly)$/i.exec(raw.replace(/[.!?]+$/, ''));
+  if (rep && often && !MAYBE.test(often[1]!) && !/\?|^(?:what|when|which|who|why|how|do|does|is|are|can)\b/.test(raw.toLowerCase())) {
+    const [tail = ''] = raw.slice(raw.search(EVERY)).split(EVERY).slice(-1), words = tail.replace(/[.!]+$/, '').replace(/^[ ,]*(?:on|from|starting|beginning|by)?[ ,]*(?:the )?/i, '').trim(), when = words && !minutesOf(words) ? whenOf(words, plan.day) : null, m = minutesOf(often[1]!), title = often[1]!.trim().replace(/^\p{Ll}/u, (c) => c.toUpperCase()), there = plan.items.find((i) => (i.type === 'work' || i.type === 'event') && i.title.toLowerCase() === title.toLowerCase());
+    if ((!words || (when && !when.or)) && !m && title.length <= 80 && !there) { const feast = /\b(?:birthday|anniversary)\b/i.test(title), day = when?.day ?? (rep.unit === 'day' || rep.unit === 'week' ? addDays(plan.day, 1) : null); if (day && day >= plan.day) return { do: 'ops', ops: [{ op: 'item.create', item: feast ? { type: 'event', title, scene: 'friends', day, again: rep } : { type: 'work', kind: 'task', title, scene: 'desk', day, minutes: 30, guessed: true, again: rep } }], and: feast ? undefined : `I guessed ${mins(30)} for it.` } as Act; }
+  }
 
   // what is written down somewhere (MEM-2)
   const hunt = /^(?:search|find|look (?:up|for)) (?:for )?(.+) in (?:my |the )?(?:notes?|papers?|folders?|pages?)$/.exec(s) ?? /^what (?:did i (?:write|note)(?: down)?|(?:do|does) my (?:notes?|papers?|pages?|folders?) say) (?:about|on|for) (.+)$/.exec(s) ?? /^where did i (?:write|note) (?:down )?(.+)$/.exec(s);

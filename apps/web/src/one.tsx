@@ -1,13 +1,13 @@
-import { addDays, dayWords, ends, rhythm, type Item, mins, names, type NewItem, type Op, type Plan, SCENES, type Scene, wall, why, whyNotToday, asSaid, hhmm } from '@app/domain';
+import { addDays, againWords, dayWords, ends, rhythm, type Item, mins, names, type NewItem, type Op, type Plan, SCENES, type Scene, wall, why, whyNotToday, asSaid, hhmm } from '@app/domain';
 import { Button, Calendar, Fact, Field, type Fill, Page, Sheet, Steps } from '@app/ui';
 import { type FormEvent, useState } from 'react';
 import type { Send } from './changes.ts';
 import { back } from './device.ts';
 import { FolderPick } from './folders.tsx';
 import { Choose, type Common, Offline, said } from './pages.tsx';
-import { cap, due, FIRMNESS, GUESS, LONG, span, time, until, WeekDays, FromTo, HowOften, weeklyOf } from './today.tsx';
+import { cap, due, FIRMNESS, GUESS, LONG, span, time, until, WeekDays, FromTo, HowOften, weeklyOf, AgainFields, againFrom } from './today.tsx';
 
-type What = 'name' | 'area' | 'folder' | 'give' | 'due' | 'move' | 'minutes' | 'took' | 'firm' | 'scene' | 'notes' | 'day' | 'time';
+type What = 'name' | 'again' | 'area' | 'folder' | 'give' | 'due' | 'move' | 'minutes' | 'took' | 'firm' | 'scene' | 'notes' | 'day' | 'time';
 type Props = Common & { plan: Plan; id: string; tz: string; send: Send; /** Everything at once, also what kind of thing it is */ onChange(i: Item): void };
 
 /** Everything I know about one thing. Each fact is changed right where it stands. The camera is at its window. */
@@ -37,6 +37,7 @@ export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
             {!i.left && i.guess ? <Fact name="Took" value={mins(i.minutes!)} note="tell me if it was longer or shorter" onOpen={() => ask('took')} /> : <Fact name="Takes" value={mins(i.minutes!)} note={i.guessed ? (i.guess && i.guess !== i.minutes ? 'my guess, at your pace' : 'my guess') : i.left && i.left !== i.minutes ? `${mins(i.left)} to go` : undefined} lamp={i.guessed} onOpen={() => ask('minutes')} />}
             <Fact name="How firm" value={FIRMNESS[i.kind ?? 'deadline']} onOpen={() => ask('firm')} /></>}
           {(i.type === 'event' || i.type === 'fixed') && <><Fact name="Day" value={i.weekdays ? `${cap(rhythm(i))}${ends(i)}` : on(i.day)} {...(!i.feed && { onOpen: () => ask('day') })} /><Fact name="Time" value={span(i, tz) || (i.feed ? 'The whole day' : 'No time yet')} {...(!i.feed && { onOpen: () => ask('time') })} /></>}
+          {i.type !== 'goal' && i.type !== 'later' && !i.weekdays && !i.feed && !(work && !i.left) && <Fact name="Comes again" value={i.again ? cap(againWords(i.again)) : 'No'} onOpen={() => ask('again')} />}
           {i.type !== 'event' && i.type !== 'fixed' && <Fact name="Belongs to" value={i.area ?? 'You did not say'} onOpen={() => ask('area')} />}
           <Fact name="Folder" value={folder?.name ?? 'In none'} onOpen={() => ask('folder')} />
           <Fact name="In the window" value={SCENES[i.scene]} onOpen={() => ask('scene')} />
@@ -47,6 +48,7 @@ export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
       </Page>
 
       <Sheet title="What is it called?" open={what === 'name'} onClose={() => ask(null)}><Write onLeave={() => ask(null)} onSave={(f) => edit({ title: f.get('v') })}><Field name="Name"><input name="v" required pattern=".*\S.*" maxLength={200} autoComplete="off" enterKeyHint="done" data-first="" defaultValue={i.title} /></Field></Write></Sheet>
+      <Sheet title="How often does it come?" open={what === 'again'} onClose={() => ask(null)}><Write onLeave={() => ask(null)} onSave={(f) => edit({ again: againFrom(f) })}><div className="fields"><AgainFields again={i.again} work={work} day={day} /></div>{work && <p className="small">When you finish it, the next one comes into the plan.</p>}</Write>{i.again && <Button onClick={() => edit({ again: undefined })}>It does not come again</Button>}</Sheet>
       <Sheet title="Notes" open={what === 'notes'} onClose={() => ask(null)}><Write onLeave={() => ask(null)} onSave={(f) => edit({ notes: f.get('v') })}><Field name="Only you see them"><textarea name="v" rows={5} maxLength={600} data-first="" defaultValue={i.notes ?? ''} /></Field></Write></Sheet>
       <Sheet title="How long does it take?" open={what === 'minutes'} onClose={() => ask(null)}><Choose list={[...new Set([...LONG, i.minutes ?? 30])].sort((a, b) => a - b).map((m) => [String(m), mins(m), m === i.minutes ? (i.guessed ? 'my guess, tap if it is right' : 'now') : ''])} chosen={String(i.minutes)} onChoose={(m) => (+m === i.minutes && !i.guessed ? ask(null) : edit({ minutes: +m, guessed: false }))} /></Sheet>
       <Sheet title="How long did it really take?" open={what === 'took'} onClose={() => ask(null)}><p className="small">It stays done. My next guesses learn from it.</p><Choose list={[...new Set([...LONG, i.minutes ?? 30])].sort((a, b) => a - b).map((m) => [String(m), mins(m), m === i.guess ? 'my first guess' : ''])} chosen={String(i.minutes)} onChoose={(m) => { ask(null); change({ op: 'item.took', id: i.id, minutes: +m }); }} /></Sheet>
@@ -62,7 +64,7 @@ export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
       <Sheet title="From when until when?" open={what === 'time'} onClose={() => ask(null)}><Write onLeave={() => ask(null)} onSave={(f) => {
         const from = f.get('from'), to = f.get('to');
         if (!from !== !to) return 'Give it a start and an end, or neither of them.';
-        return from ? edit({ type: 'fixed', from, to }) : i.weekdays ? 'What comes every week needs a start and an end.' : change({ op: 'item.update', id: i.id, item: { type: 'event', title: i.title, scene: i.scene, day: asDay(i, tz) } });
+        return from ? edit({ type: 'fixed', from, to }) : i.weekdays ? 'What comes every week needs a start and an end.' : change({ op: 'item.update', id: i.id, item: { type: 'event', title: i.title, scene: i.scene, day: asDay(i, tz), ...(i.again && { again: i.again }) } });
       }}><div className="fields"><Field name="From"><input name="from" type="time" data-first="" defaultValue={at} /></Field><Field name="Until"><input name="to" type="time" defaultValue={i.end ? hhmm(wall(new Date(i.end), tz).minute) : ''} /></Field></div></Write></Sheet>
       {next && <Sheet title={mine.length > 1 ? 'Do the next part on which day?' : 'Do it on which day?'} open={what === 'move'} onClose={() => ask(null)}>
         <p className="small">It is {due(i, day, tz)}.</p>

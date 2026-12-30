@@ -471,6 +471,18 @@ describe('when life changes', () => {
     const r = await box.review(u.id, 0); expect(r).toMatchObject({ from: '2026-12-28', things: [{ title: 'Essay', day: '2026-12-29', minutes: 60 }], missed: [{ title: 'Maths' }] }); expect(r.days[1]!.done).toHaveLength(1); expect(r.weeks.at(-1)).toMatchObject({ from: '2026-12-28', done: 60 });
     expect(plain(reviewWords(r)[0]!)).toBe('1 h of work done, on Tuesday.'); expect((await box.review(u.id, 1)).weeks.at(-1)!.done).toBe(0); expect((await box.finished(u.id)).map((i) => i.title)).toEqual(['Essay']);
   });
+  it('what comes again: done, and the next one is planned; open again, and it is gone (RPT-1)', async () => {
+    const u = await person(), a = (await u.add({ ...work('Laundry', '2026-12-29', 60), again: { n: 10, unit: 'day' } } as NewItem)).plan, before = await u.all(), r = await u.tick(a, 'Laundry'), next = (p: Plan) => p.items.filter((i) => i.title === 'Laundry' && i.left);
+    expect(plain(r.summary)).toBe('Laundry is done. The next time is on 8 January.'); expect(next(r.plan)).toMatchObject([{ day: '2027-01-08', left: 60, again: { n: 10, unit: 'day' } }]);
+    expect(r.plan.entries.find((e) => !e.done)!.day >= '2027-01-05').toBe(true); expect(r.plan.notToday[0]?.code).toBe('AGAIN');
+    await u.undo(r); expect(await u.all()).toEqual(before);
+    const b = await u.tick(await u.plan(), 'Laundry'), open = await u.send({ op: 'entry.done', id: b.plan.entries.find((e) => e.done)!.id, done: false }); expect(next(open.plan)).toMatchObject([{ day: '2026-12-29' }]);
+    const c = await u.tick(open.plan, 'Laundry'), took = await u.send({ op: 'item.took', id: c.plan.items.find((i) => !i.left)!.id, minutes: 90 }); expect(next(took.plan)).toMatchObject([{ left: 90 }]);
+    // a birthday is always its next time, and a date with a time every month too
+    await u.add({ type: 'event', title: 'Birthday of A', scene: 'friends', day: '2026-12-30', again: { n: 1, unit: 'year' } }); const m = (await u.add({ type: 'fixed', title: 'Haircut', scene: 'quiet', day: '2026-12-31', from: '17:00', to: '18:00', again: { n: 1, unit: 'month' } })); expect(plain(m.summary)).toContain('It comes every month.');
+    u.clock.add({ days: 4 }); const p = await u.plan(); expect(p.items.find((i) => i.title === 'Birthday of A')).toMatchObject({ day: '2027-12-30' }); expect(p.items.find((i) => i.title === 'Haircut')).toMatchObject({ day: '2027-01-31', at: '2027-01-31T17:00:00.000Z' });
+    const named = await u.send({ op: 'item.update', id: p.items.find((i) => i.title === 'Haircut')!.id, item: { type: 'fixed', title: 'Hair', scene: 'quiet', day: '2027-01-31', from: '17:00', to: '18:00', again: { n: 1, unit: 'month' } } }); expect(named.summary).toBe('Haircut is called Hair now.');
+  });
   it('any change and its undo give back exactly the same plan, in a random life', async () => {
     const u = await person(); await u.add(work('First', '2027-01-20', 120)); let seed = 11;
     const any = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n; }, day = (n: number) => `2027-01-${String(1 + any(n)).padStart(2, '0')}`;
