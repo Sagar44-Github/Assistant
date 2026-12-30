@@ -21,14 +21,18 @@ export function missedWords(p: Plan) {
   const many = p.missed.length > 1, top = p.missed.every((id) => p.entries.some((e) => e.itemId === id && e.day === p.day && e.reason === 'CARRIED')), it = many ? 'They come' : 'It comes';
   return `${names(p.missed.map((id) => p.items.find((i) => i.id === id)?.title ?? ''))} ${many ? 'were' : 'was'} not done before today. ${top ? `${it} on top of today` : `I planned ${many ? 'them' : 'it'} again`}${p.longer ? `, so today holds ${mins(p.capacity)} instead of ${mins(p.capacity - p.longer)}` : ''}.`;
 }
+/** Today I ask if it is here (WAI-1) */
+export const askNow = (p: Plan) => p.items.filter((i) => i.waiting && i.waiting.ask <= p.day);
 /** The one thing to watch today, or nothing. The first that is true wins. */
 export function watch(p: Plan) {
   const title = (id: string) => p.items.find((i) => i.id === id)?.title ?? '', none = p.overflow, tight = inDanger(p)[0], tomorrow = p.items.filter((i) => !i.weekdays && (i.type === 'event' || i.type === 'fixed') && i.day === addDays(p.day, 1));
+  const [asked] = askNow(p);
   return none.length ? `${mins(none.reduce((s, o) => s + o.minutes, 0))} of ${names(none.map((o) => title(o.itemId)))} found no room.`
     : p.longer ? missedWords(p)
     : p.behind ? `You are ${mins(p.behind)} behind.`
     : tight ? `${tight.title} is at risk, it is due ${dayWords(tight.day, p.day)}.`
     : p.missed.length ? missedWords(p)
+    : asked ? `${asked.title} waits for ${asked.waiting!.for}. Is it here?`
     : tomorrow.length ? `${names(tomorrow.map((i) => i.title))} ${tomorrow.length > 1 ? 'are' : 'is'} tomorrow.` : '';
 }
 /** What the next day has, in one line. */

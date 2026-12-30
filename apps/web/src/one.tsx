@@ -1,13 +1,14 @@
-import { addDays, againWords, dayWords, ends, rhythm, type Item, mins, names, type NewItem, type Op, type Plan, SCENES, type Scene, wall, why, whyNotToday, asSaid, hhmm } from '@app/domain';
+import { addDays, againWords, askDay, dayWords, ends, rhythm, type Item, mins, names, type NewItem, type Op, type Plan, SCENES, type Scene, wall, why, whyNotToday, asSaid, hhmm } from '@app/domain';
 import { Button, Calendar, Fact, Field, type Fill, Page, Sheet, Steps } from '@app/ui';
 import { type FormEvent, useState } from 'react';
 import type { Send } from './changes.ts';
 import { back } from './device.ts';
+import { begin } from './focus.tsx';
 import { FolderPick } from './folders.tsx';
 import { Choose, type Common, Offline, said } from './pages.tsx';
 import { cap, due, FIRMNESS, GUESS, LONG, span, time, until, WeekDays, FromTo, HowOften, weeklyOf, AgainFields, againFrom } from './today.tsx';
 
-type What = 'name' | 'again' | 'area' | 'folder' | 'give' | 'due' | 'move' | 'minutes' | 'took' | 'firm' | 'scene' | 'notes' | 'day' | 'time';
+type What = 'name' | 'again' | 'wait' | 'area' | 'folder' | 'give' | 'due' | 'move' | 'minutes' | 'took' | 'firm' | 'scene' | 'notes' | 'day' | 'time';
 type Props = Common & { plan: Plan; id: string; tz: string; send: Send; /** Everything at once, also what kind of thing it is */ onChange(i: Item): void };
 
 /** Everything I know about one thing. Each fact is changed right where it stands. The camera is at its window. */
@@ -18,15 +19,18 @@ export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
   const change = (op: Op, then?: () => void) => { ask(null); void send(op).then((ok) => { if (ok) then?.(); }).catch((e) => say(said(e))); }, edit = (more: object) => change({ op: 'item.update', id: i.id, item: { ...asSaid(i, tz), ...more } as NewItem });
   const day = plan.day, work = i.type === 'work', mine = plan.entries.filter((e) => e.itemId === i.id && e.kind !== 'goal'), next = mine.find((e) => !e.done), last = mine.findLast((e) => e.done && e.day === day), not = plan.notToday.find((x) => x.itemId === i.id), none = plan.overflow.find((o) => o.itemId === i.id);
   const percent = work ? Math.round((1 - i.left! / i.minutes!) * 100) : 0, on = (d: string) => cap(dayWords(d, day).replace(/^on /, '')), at = i.at ? hhmm(wall(new Date(i.at), tz).minute) : '';
-  const state = work ? (!i.left ? 'Done, the light is off.' : !next ? 'It has no place in the plan yet.' : next.day === day ? `${mins(next.minutes)} today${until(next, plan, tz, 'finish by')}.` : `${mins(next.minutes)}, planned ${dayWords(next.day, day)}. Until then the light is off.`)
+  const state = i.waiting ? `It waits for ${i.waiting.for}, so it is on no day. ${i.waiting.ask > day ? `I ask you ${dayWords(i.waiting.ask, day)}.` : 'Is it here?'}` : work ? (!i.left ? 'Done, the light is off.' : !next ? 'It has no place in the plan yet.' : next.day === day ? `${mins(next.minutes)} today${until(next, plan, tz, 'finish by')}.` : `${mins(next.minutes)}, planned ${dayWords(next.day, day)}. Until then the light is off.`)
     : i.type === 'later' ? `It waits without a date${i.waited ? `, since ${i.waited === 1 ? 'yesterday' : `${i.waited} days`}` : ''}.` : i.type === 'goal' ? 'A little of it, on every day that has time left. It never pushes anything away.' : i.feed ? 'It comes from your Google Calendar. Change it there, and it changes here too.' : i.type === 'fixed' ? 'It has a fixed time. I never move it.' : 'It is one thing on its day.';
   const because = [not && `Not today: ${whyNotToday(not, plan)}`, ...new Set(mine.filter((e) => !e.done).map(why))].filter(Boolean);
   return (
     <>
       <Page look="scene" onHole={onHole} head={<>{up}<h1>{i.title}</h1><p className="small">{state}</p>{folder && <a className="button" href={`/folders/${folder.id}`}>In the folder {folder.name}</a>}{none && <p className="alarm">{mins(none.minutes)} found no room before the end.</p>}<Offline /></>}>
         {work && <Steps percent={percent} onChoose={(p) => { if (Math.abs(p - percent) > 2) change({ op: 'item.progress', id: i.id, percent: p }); }} />}
-        {work && <div className="actions">
-          {next?.day === day ? <Button look="main" onClick={() => change({ op: 'entry.done', id: next.id, done: true })}>Done, light off</Button> : last ? <Button look="other" onClick={() => change({ op: 'entry.done', id: last.id, done: false })}>Turn the light on again</Button> : i.left ? <Button look="other" onClick={() => change({ op: 'item.progress', id: i.id, percent: 100 })}>Already done</Button> : null}
+        {i.waiting && <div className="actions"><Button look="main" onClick={() => change({ op: 'item.wait', id: i.id, waiting: null })}>It is here, go on</Button><Button onClick={() => change({ op: 'item.wait', id: i.id, waiting: { for: i.waiting!.for, ask: askDay(day, work ? i.day : null) } })}>Not yet, ask me again</Button></div>}
+        {work && !i.waiting && <div className="actions">
+          {next?.day === day ? <Button look="main" onClick={() => change({ op: 'entry.done', id: next.id, done: true })}>Done, light off</Button> : null}
+          {next?.day === day && <Button look="other" onClick={() => begin(i.id, send)}>Begin now</Button>}
+          {next?.day === day ? null : last ? <Button look="other" onClick={() => change({ op: 'entry.done', id: last.id, done: false })}>Turn the light on again</Button> : i.left ? <Button look="other" onClick={() => change({ op: 'item.progress', id: i.id, percent: 100 })}>Already done</Button> : null}
           {(because.length > 0 || mine.length > 1) && <Button aria-expanded={reasons} onClick={() => tell(!reasons)}>{next?.day === day ? 'Why is it here?' : 'Why then?'}</Button>}
         </div>}
         {i.type === 'later' && <div className="actions"><Button look="main" onClick={() => ask('give')}>Give it a time</Button></div>}
@@ -35,6 +39,7 @@ export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
           {work && <><Fact name="Due" value={`${on(i.day)}${i.at ? `, ${time(i.at, tz)}` : ''}`} onOpen={() => ask('due')} />
             {next && <Fact name={mine.length > 1 ? 'Next part' : 'Planned for'} value={on(next.day)} note={next.pinned ? 'you put it there' : 'I chose the day'} onOpen={() => ask('move')} />}
             {!i.left && i.guess ? <Fact name="Took" value={mins(i.minutes!)} note="tell me if it was longer or shorter" onOpen={() => ask('took')} /> : <Fact name="Takes" value={mins(i.minutes!)} note={i.guessed ? (i.guess && i.guess !== i.minutes ? 'my guess, at your pace' : 'my guess') : i.left && i.left !== i.minutes ? `${mins(i.left)} to go` : undefined} lamp={i.guessed} onOpen={() => ask('minutes')} />}
+            {i.spent > 0 && <Fact name="In the focus room" value={mins(i.spent)} />}
             <Fact name="How firm" value={FIRMNESS[i.kind ?? 'deadline']} onOpen={() => ask('firm')} /></>}
           {(i.type === 'event' || i.type === 'fixed') && <><Fact name="Day" value={i.weekdays ? `${cap(rhythm(i))}${ends(i)}` : on(i.day)} {...(!i.feed && { onOpen: () => ask('day') })} /><Fact name="Time" value={span(i, tz) || (i.feed ? 'The whole day' : 'No time yet')} {...(!i.feed && { onOpen: () => ask('time') })} /></>}
           {i.type !== 'goal' && i.type !== 'later' && !i.weekdays && !i.feed && !(work && !i.left) && <Fact name="Comes again" value={i.again ? cap(againWords(i.again)) : 'No'} onOpen={() => ask('again')} />}
@@ -44,10 +49,11 @@ export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
           <Fact name="Notes" value={i.notes ?? 'None'} onOpen={() => ask('notes')} />
           {!i.feed && <Fact name="It is" value={work ? 'Something to do' : i.type === 'goal' ? 'A goal' : i.type === 'later' ? 'Without a date' : 'Something that happens'} onOpen={() => onChange(i)} />}
         </ul>
-        <div className="actions">{i.guessed && <Button onClick={() => edit({ guessed: false })}>Your guess is right</Button>}{!i.feed && <Button onClick={() => ask('name')}>Change the name</Button>}<Button onClick={() => change({ op: 'item.archive', id: i.id }, back)}>{i.feed ? 'Leave it out here' : 'Delete'}</Button></div>
+        <div className="actions">{(i.type === 'later' || (work && !!i.left)) && !i.waiting && <Button onClick={() => ask('wait')}>I wait for somebody</Button>}{i.guessed && <Button onClick={() => edit({ guessed: false })}>Your guess is right</Button>}{!i.feed && <Button onClick={() => ask('name')}>Change the name</Button>}<Button onClick={() => change({ op: 'item.archive', id: i.id }, back)}>{i.feed ? 'Leave it out here' : 'Delete'}</Button></div>
       </Page>
 
       <Sheet title="What is it called?" open={what === 'name'} onClose={() => ask(null)}><Write onLeave={() => ask(null)} onSave={(f) => edit({ title: f.get('v') })}><Field name="Name"><input name="v" required pattern=".*\S.*" maxLength={200} autoComplete="off" enterKeyHint="done" data-first="" defaultValue={i.title} /></Field></Write></Sheet>
+      <Sheet title="What do you wait for?" open={what === 'wait'} onClose={() => ask(null)}><Write onLeave={() => ask(null)} onSave={(f) => { const who = String(f.get('v')).trim(); if (!who) return 'Say for whom or for what.'; change({ op: 'item.wait', id: i.id, waiting: { for: who, ask: String(f.get('ask')) } }); }}><Field name="For whom, or for what?"><input name="v" required maxLength={80} autoComplete="off" placeholder="The answer of Ravi" data-first="" /></Field><Field name="Ask me again on"><input name="ask" type="date" required min={addDays(day, 1)} max={addDays(day, 365)} defaultValue={askDay(day, work ? i.day : null)} /></Field><p className="small">Until then it is on no day.</p></Write></Sheet>
       <Sheet title="How often does it come?" open={what === 'again'} onClose={() => ask(null)}><Write onLeave={() => ask(null)} onSave={(f) => edit({ again: againFrom(f) })}><div className="fields"><AgainFields again={i.again} work={work} day={day} /></div>{work && <p className="small">When you finish it, the next one comes into the plan.</p>}</Write>{i.again && <Button onClick={() => edit({ again: undefined })}>It does not come again</Button>}</Sheet>
       <Sheet title="Notes" open={what === 'notes'} onClose={() => ask(null)}><Write onLeave={() => ask(null)} onSave={(f) => edit({ notes: f.get('v') })}><Field name="Only you see them"><textarea name="v" rows={5} maxLength={600} data-first="" defaultValue={i.notes ?? ''} /></Field></Write></Sheet>
       <Sheet title="How long does it take?" open={what === 'minutes'} onClose={() => ask(null)}><Choose list={[...new Set([...LONG, i.minutes ?? 30])].sort((a, b) => a - b).map((m) => [String(m), mins(m), m === i.minutes ? (i.guessed ? 'my guess, tap if it is right' : 'now') : ''])} chosen={String(i.minutes)} onChoose={(m) => (+m === i.minutes && !i.guessed ? ask(null) : edit({ minutes: +m, guessed: false }))} /></Sheet>

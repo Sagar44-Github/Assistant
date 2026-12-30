@@ -14,7 +14,7 @@ const FEW = 30;
 export const useFinished = (on = true) => useQuery({ queryKey: ['done'], queryFn: api.finished, enabled: on });
 type State = 'fresh' | 'begun' | 'waits' | 'done';
 const HEADS: [State, string, string][] = [['fresh', 'Not begun', 'Everything has begun already.'], ['begun', 'Begun', 'Nothing is half done.'], ['waits', 'Waiting', 'Nothing waits for somebody else.'], ['done', 'Done', 'Nothing is finished yet.']];
-const stateOf = (i: Item): State => (i.type === 'later' || i.left === i.minutes ? 'fresh' : 'begun');
+const stateOf = (i: Item): State => (i.waiting ? 'waits' : i.type === 'later' || i.left === i.minutes ? 'fresh' : 'begun');
 
 /** All work at once, by how far it is (VEW-6). The key hangs on its hook until you have begun. */
 export function Work({ plan, onOpen, onVisit, onHole }: Common & { plan: Plan; onOpen(id: string): void; onVisit(v: Visit | null): void }) {
@@ -22,7 +22,7 @@ export function Work({ plan, onOpen, onVisit, onHole }: Common & { plan: Plan; o
   const of = (s: State) => work.filter((i) => stateOf(i) === s).sort((a, b) => +(a.type === 'later') - +(b.type === 'later') || a.day.localeCompare(b.day)), next = (i: Item) => plan.entries.find((e) => e.itemId === i.id && !e.done), folder = (id: string | null) => plan.folders.find((f) => f.id === id)?.name;
   const at = tab === 'begun' && !of('begun').length && of('fresh').length ? 'fresh' : tab; // who has nothing half done sees what comes
   const list = at === 'done' ? (done.data ?? []).map((i) => ({ id: i.id, title: i.title, tag: '', open: false, line: [cap(dayWords(i.day, plan.day).replace(/^on /, '')), mins(i.minutes), folder(i.folder)] }))
-    : of(at).map((i) => { const e = next(i); return { id: i.id, title: i.title, tag: at === 'begun' ? '' : e ? short(e.day, plan.day) : '?', open: true, line: [i.type === 'later' ? 'No date yet' : `Due ${dayWords(i.day, plan.day)}`, i.left && i.minutes ? (at === 'begun' ? `${Math.round((100 * (i.minutes - i.left)) / i.minutes)} % done, ${mins(i.left)} to go` : mins(i.left)) : '', folder(i.folder)] }; });
+    : of(at).map((i) => { const e = next(i); return { id: i.id, title: i.title, tag: at === 'begun' ? '' : e ? short(e.day, plan.day) : '?', open: true, line: [i.waiting ? `Waits for ${i.waiting.for}, I ask ${dayWords(i.waiting.ask, plan.day)}` : i.type === 'later' ? 'No date yet' : `Due ${dayWords(i.day, plan.day)}`, i.left && i.minutes ? (at === 'begun' ? `${Math.round((100 * (i.minutes - i.left)) / i.minutes)} % done, ${mins(i.left)} to go` : mins(i.left)) : '', folder(i.folder)] }; });
   const rows = list.slice(0, more), count = (s: State) => (s === 'done' ? done.data?.length ?? 0 : of(s).length);
   useBoard(board, at + rows.map((r) => r.id + r.tag).join(), onVisit, (r, rest) => ({ at: 'why', ...rest, rows: r.map(({ data, ...x }) => ({ ...x, tag: data['tag'] ?? '', out: !data['tag'] })) }));
   return (

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { belongs } from './folders.ts';
-import { type DayChange, endOfPart, type Item, type Op, type Plan, USUAL, usual } from './plan.ts';
+import { askDay, type DayChange, endOfPart, type Item, type Op, type Plan, USUAL, usual } from './plan.ts';
 import { mins, addDays, dayWords, hhmm } from './time.ts';
 import { againOf, EVERY } from './again.ts';
 import { timeOf, whenOf } from './when.ts';
@@ -102,6 +102,10 @@ export function understand(text: string, plan: Plan, topic?: string): Act | null
     const [tail = ''] = raw.slice(raw.search(EVERY)).split(EVERY).slice(-1), words = tail.replace(/[.!]+$/, '').replace(/^[ ,]*(?:on|from|starting|beginning|by)?[ ,]*(?:the )?/i, '').trim(), when = words && !minutesOf(words) ? whenOf(words, plan.day) : null, m = minutesOf(often[1]!), title = often[1]!.trim().replace(/^\p{Ll}/u, (c) => c.toUpperCase()), there = plan.items.find((i) => (i.type === 'work' || i.type === 'event') && i.title.toLowerCase() === title.toLowerCase());
     if ((!words || (when && !when.or)) && !m && title.length <= 80 && !there) { const feast = /\b(?:birthday|anniversary)\b/i.test(title), day = when?.day ?? (rep.unit === 'day' || rep.unit === 'week' ? addDays(plan.day, 1) : null); if (day && day >= plan.day) return { do: 'ops', ops: [{ op: 'item.create', item: feast ? { type: 'event', title, scene: 'friends', day, again: rep } : { type: 'work', kind: 'task', title, scene: 'desk', day, minutes: 30, guessed: true, again: rep } }], and: feast ? undefined : `I guessed ${mins(30)} for it.` } as Act; }
   }
+
+  // "the report waits for Ravi", "waiting for Ravi on the report" (WAI-1)
+  const w = /^(?:i'm |i am |we are |we're )?waiting (?:for|on) (?<who>.+?) (?:for|about|on|with|to finish) (?<what>.+)$/i.exec(raw.replace(/[.!]+$/, '')) ?? /^(?<what>.+?) (?:waits|(?:is |am )?waiting) (?:for|on) (?<who>.+)$/i.exec(raw.replace(/[.!]+$/, ''));
+  if (w && !/^(?:what|which|who|why|when)\b/i.test(raw)) { const l = meant(w.groups!['what']!), who = w.groups!['who']!.slice(0, 80); if (l.length) return which(l, plan, (i) => ({ do: 'ops', ops: [{ op: 'item.wait', id: i.id, waiting: { for: who, ask: askDay(plan.day, i.type === 'work' ? i.day : null) } }] })); }
 
   // what is written down somewhere (MEM-2)
   const hunt = /^(?:search|find|look (?:up|for)) (?:for )?(.+) in (?:my |the )?(?:notes?|papers?|folders?|pages?)$/.exec(s) ?? /^what (?:did i (?:write|note)(?: down)?|(?:do|does) my (?:notes?|papers?|pages?|folders?) say) (?:about|on|for) (.+)$/.exec(s) ?? /^where did i (?:write|note) (?:down )?(.+)$/.exec(s);

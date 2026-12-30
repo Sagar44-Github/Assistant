@@ -1,7 +1,7 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { and, devices, eq, notifications, planEntries, users } from '@app/db';
 import type { Changed, NewItem, Op, Plan, Proposal } from '@app/domain';
-import { missedWords, reviewWords } from '@app/domain';
+import { askNow, missedWords, reviewWords } from '@app/domain';
 import { fakeClock, testDatabase } from '@app/testkit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createChanges, createHistory, createNotifications } from './index.ts';
@@ -482,6 +482,14 @@ describe('when life changes', () => {
     await u.add({ type: 'event', title: 'Birthday of A', scene: 'friends', day: '2026-12-30', again: { n: 1, unit: 'year' } }); const m = (await u.add({ type: 'fixed', title: 'Haircut', scene: 'quiet', day: '2026-12-31', from: '17:00', to: '18:00', again: { n: 1, unit: 'month' } })); expect(plain(m.summary)).toContain('It comes every month.');
     u.clock.add({ days: 4 }); const p = await u.plan(); expect(p.items.find((i) => i.title === 'Birthday of A')).toMatchObject({ day: '2027-12-30' }); expect(p.items.find((i) => i.title === 'Haircut')).toMatchObject({ day: '2027-01-31', at: '2027-01-31T17:00:00.000Z' });
     const named = await u.send({ op: 'item.update', id: p.items.find((i) => i.title === 'Haircut')!.id, item: { type: 'fixed', title: 'Hair', scene: 'quiet', day: '2027-01-31', from: '17:00', to: '18:00', again: { n: 1, unit: 'month' } } }); expect(named.summary).toBe('Haircut is called Hair now.');
+  });
+  it('waits for somebody: on no day, asked again, and back in the plan (WAI-1); the focus room only counts (FOC-1)', async () => {
+    const u = await person(), a = (await u.add(work('Report', '2027-01-08', 60))).plan, id = a.items[0]!.id, before = await u.all(), r = await u.send({ op: 'item.wait', id, waiting: { for: 'the answer of R', ask: '2027-01-01' } });
+    expect(plain(r.summary)).toBe('Report waits for the answer of R. I ask you again on Friday.'); expect(r.plan.entries).toEqual([]); expect(r.plan.overflow).toEqual([]); expect(r.plan.items[0]).toMatchObject({ waiting: { for: 'the answer of R' }, left: 60 });
+    await u.undo(r); expect(await u.all()).toEqual(before);
+    await u.send({ op: 'item.wait', id, waiting: { for: 'R', ask: '2027-01-01' } }); u.clock.add({ days: 3 }); const p = await u.plan(); expect(askNow(p).map((i) => i.title)).toEqual(['Report']); expect(p.entries).toEqual([]); expect(p.missed).toEqual([]);
+    expect((await u.send({ op: 'item.wait', id, waiting: null })).plan.entries).toMatchObject([{ minutes: 60 }]);
+    await u.send({ op: 'item.spent', id, minutes: 25 }); const t2 = await u.send({ op: 'item.spent', id, minutes: 10 }); expect(t2.plan.items[0]).toMatchObject({ spent: 35, left: 60 }); await u.undo(t2); expect((await u.plan()).items[0]!.spent).toBe(25);
   });
   it('any change and its undo give back exactly the same plan, in a random life', async () => {
     const u = await person(); await u.add(work('First', '2027-01-20', 120)); let seed = 11;

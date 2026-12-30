@@ -1,4 +1,4 @@
-import type { Calls, Chain, Choice, DayChange, Find, Hints, InverseOp, Letter, LetterPage, Limits, Op, OwnPage, Paper, Routine } from '@app/domain';
+import type { Calls, Chain, Choice, DayChange, Find, Hints, InverseOp, Letter, LetterPage, Limits, Op, OwnPage, Paper, Routine, Waiting } from '@app/domain';
 import { sql } from 'drizzle-orm';
 import { type AnyPgColumn, boolean, check, customType, date, index, integer, jsonb, pgPolicy, pgRole, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
@@ -155,6 +155,8 @@ export const items = pgTable('items', {
   leftMin: integer('left_min'), // whole minutes, so nothing is lost by rounding
   guessed: boolean().notNull().default(false), // nobody said yet that the effort is right (EFF-2)
   firstGuess: integer('first_guess'), // what the app guessed before it looked at the pace of the user (EFF-3, EFF-4)
+  spentMin: integer('spent_min').notNull().default(0), // in the focus room (FOC-1)
+  waiting: jsonb().$type<Waiting>(), // for somebody else, and when I ask again (WAI-1)
   notes: text(),
   area: text(), // a line of users.areas
   folderId: uuid('folder_id').references(() => folders.id, { onDelete: 'set null' }),

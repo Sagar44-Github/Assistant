@@ -1,9 +1,10 @@
-import { addDays, type Again, asSaid, clock, dayWords, endOfPart, type Entry, type Item, KINDS as FIRM, longDay, mins, missedWords, names, type NewItem, nextDay, type Op, type Plan, SCENES, type Scene, USUAL, usual, wall } from '@app/domain';
+import { addDays, type Again, askNow, asSaid, clock, dayWords, endOfPart, type Entry, type Item, KINDS as FIRM, longDay, mins, missedWords, names, type NewItem, nextDay, type Op, type Plan, SCENES, type Scene, USUAL, usual, wall } from '@app/domain';
 import { Button, Field, Page, Picks, Row, Sheet, Steps, type Swipe } from '@app/ui';
 import type { Day } from '@app/ui/stage';
 import { type FormEvent, type ReactNode, type Ref, useState } from 'react';
 import type { Send } from './changes.ts';
 import { go, remember, stored } from './device.ts';
+import { useRunning } from './focus.tsx';
 import { type Common, hello, Offline, said } from './pages.tsx';
 
 export const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
@@ -41,13 +42,14 @@ type Props = Common & { plan: Plan | undefined; tz: string; now: number; /** How
 const usualOf = (p: Plan, part: 'week' | 'weekend') => (p.routine ?? USUAL)[part];
 const things = (n: number) => (n === 1 ? '1 thing' : `${n} things`);
 export function Today({ plan, tz, now, steps, limitRef, onHole, say, send, onOpen, onThrow, onLife, onAgain }: Props) {
-  const [shown, fold] = useState({ done: false, later: false }), [sum, add] = useState(false), [ask, wonder] = useState(false), [held, hold] = useState<string | null>(null), [enough, stop] = useState(() => stored('enough'));
+  const [shown, fold] = useState({ done: false, later: false }), [sum, add] = useState(false), [ask, wonder] = useState(false), [held, hold] = useState<string | null>(null), run = useRunning(), [enough, stop] = useState(() => stored('enough'));
   if (!plan) return <Page onHole={onHole} head={<><h1>{onAgain ? 'I do not know your plan yet' : 'One moment'}</h1>{onAgain && <p className="small">{said('OFFLINE')}</p>}</>}>{onAgain && <Button look="main" onClick={onAgain}>Try again</Button>}</Page>;
 
   const { item, today, open, done, goals, now: fixed, later, none } = look(plan), day = plan.day, lead = open[0], name = (e: Entry) => item.get(e.itemId)!.title;
   const minutes = (l: Entry[]) => l.reduce((s, e) => s + e.minutes, 0), total = minutes(today), free = plan.capacity - total, off = [...done, ...goals.filter((e) => e.done)], extra = goals.filter((e) => !e.done);
   const past = fixed.filter((i) => passed(i.end)), ahead = fixed.filter((i) => !past.includes(i)), tomorrow = plan.items.filter((i) => (i.type === 'event' || i.type === 'fixed') && i.day === addDays(day, 1)).sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))[0];
   const change = (...ops: Op[]) => void send(...ops).catch((x) => say(said(x))), tick = (e: Entry, yes: boolean) => change({ op: 'entry.done', id: e.id, done: yes });
+  const running = run && plan.items.find((i) => i.id === run.id && i.left);
   const longer = { op: 'day.change', change: { kind: 'longer', day, minutes: 30 } } satisfies Op, offer = enough === day ? undefined : plan.entries.find((e) => e.id === plan.offer);
 
   // The one thing to know right now. The first that is true wins: too full, falling behind, a deadline at risk.
@@ -81,6 +83,8 @@ export function Today({ plan, tz, now, steps, limitRef, onHole, say, send, onOpe
           {open.map(row)}
           {none.map(({ i, minutes: m }) => <Row key={i.id} name={i.title} note={`${mins(m)} found no room, ${due(i, day, tz)}`} tone="alarm" onOpen={() => onOpen(i.id)} />)}
           {extra.map(row)}
+          {run && running && <Row name={`${running.title} is running`} note="To the focus room" tone="lamp" onOpen={() => go(`/focus/${run.id}`)} />}
+          {askNow(plan).map((i) => <Row key={i.id} name={`Is it here? ${i.title}`} note={`It waits for ${i.waiting!.for}`} tone="lamp" onOpen={() => onOpen(i.id)} />)}
           {ahead.map((i) => <Row key={i.id} name={i.title} note={`${span(i, tz) || 'Today'}${passed(i.at) ? ', now' : ''}`} onOpen={() => onOpen(i.id)} />)}
           {off.length > 0 && group('done', `${off.length === 1 ? '1 light' : `${off.length} lights`} already off`)}
           {shown.done && off.map(row)}

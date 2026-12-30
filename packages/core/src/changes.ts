@@ -90,7 +90,7 @@ async function follow(tx: Tx, n: Now): Promise<Did[]> {
   for (const i of await tx.select().from(items).where(and(eq(items.status, 'done'), eq(items.type, 'work'), eq(items.completedAt, n.at), isNotNull(items.again), sql`not exists (select 1 ${f} and f.status <> 'archived')`))) {
     const was = dayOf(i, n), day = nextOne(i.again!, was, n.today), id = randomUUIDv7();
     if (!day) { out.push({ back: [], words: `That was the last ${i.title}.` }); continue; }
-    await tx.insert(items).values({ ...i, id, status: 'open', completedAt: null, leftMin: i.effortMin, createdAt: n.at, updatedAt: n.at, again: { ...i.again!, last: i.id }, ...(i.dueAt ? { dueAt: moment(day, wall(i.dueAt, n.tz).minute, n.tz) } : { day }) });
+    await tx.insert(items).values({ ...i, id, status: 'open', completedAt: null, leftMin: i.effortMin, spentMin: 0, waiting: null, createdAt: n.at, updatedAt: n.at, again: { ...i.again!, last: i.id }, ...(i.dueAt ? { dueAt: moment(day, wall(i.dueAt, n.tz).minute, n.tz) } : { day }) });
     out.push({ back: { op: 'item.archive', id }, words: `The next time is ${dayWords(day, n.today)}.` });
   }
   const next = await tx.select({ id: items.id }).from(items).where(and(eq(items.status, 'open'), eq(items.leftMin, items.effortMin), sql`exists (select 1 from items p where p.id::text = ${items.again}->>'last' and p.status = 'open')`));
@@ -124,6 +124,20 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
       const [next] = await tx.select().from(items).where(and(eq(items.status, 'open'), eq(items.leftMin, items.effortMin), sql`${items.again}->>'last' = ${i.id}`)); // the next one takes as long
       if (next) await tx.update(items).set({ effortMin: op.minutes, leftMin: op.minutes, guessed: false }).where(eq(items.id, next.id));
       return { back: [{ op: 'item.put', id: i.id, row: { effortMin, guessed } }, ...(next ? [{ op: 'item.put' as const, id: next.id, row: { effortMin: next.effortMin, leftMin: next.leftMin, guessed: next.guessed } }] : [])], words: `${i.title} took ${mins(op.minutes)}. I guess better next time.` };
+    }
+    case 'item.spent': {
+      const i = await itemOf(tx, op.id);
+      if (i.type !== 'work' || i.status === 'archived') throw meanwhile();
+      await tx.update(items).set({ spentMin: i.spentMin + op.minutes }).where(eq(items.id, i.id));
+      return { back: { op: 'item.put', id: i.id, row: { spentMin: i.spentMin } }, words: `You worked on ${i.title} for ${mins(op.minutes)}.` };
+    }
+    case 'item.wait': {
+      const i = await itemOf(tx, op.id), { waiting: w } = op;
+      if ((i.type !== 'work' && i.type !== 'later') || i.status !== 'open') throw meanwhile();
+      if (w && w.ask <= n.today) throw new AppError('VALIDATION_FAILED', 'Choose a day after today.');
+      if (!w && !i.waiting) throw meanwhile();
+      await tx.update(items).set({ waiting: w }).where(eq(items.id, i.id));
+      return { back: { op: 'item.put', id: i.id, row: { waiting: i.waiting } }, ...(w ? { words: `${i.title} waits for ${w.for}. I ask you again ${dayWords(w.ask, n.today)}.` } : i.type === 'later' ? { words: `${i.title} waits for nobody any more.` } : { id: i.id }) };
     }
     case 'item.progress': {
       const i = await itemOf(tx, op.id), { leftMin, status, completedAt } = i;
@@ -328,9 +342,9 @@ function effects(before: PlanBefore | null, p: Plan, full: string[], mine: Set<s
 /** Thrown to take everything back: nothing may stay before the user said yes. */
 class Ask extends Error { proposal: Proposal; constructor(p: Proposal) { super('needs a yes'); this.proposal = p; } }
 const FOLDERS: Op['op'][] = ['folder.create', 'folder.update', 'folders.sort', 'folder.write', 'folder.drop', 'paper.link', 'paper.set', 'paper.drop', 'letter.file'];
-const ALWAYS = new Set<Op['op']>(['item.archive', 'folder.drop', 'paper.drop', 'day.change', 'day.back', 'routine.set', 'routine.kind', 'routine.drop', 'ends.later']), SMALL = new Set<Op['op']>(['entry.done', 'entry.late', 'hint.seen', 'item.took', 'missed.set', 'times.set', 'item.progress', 'settings.update', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
+const ALWAYS = new Set<Op['op']>(['item.archive', 'folder.drop', 'paper.drop', 'day.change', 'day.back', 'routine.set', 'routine.kind', 'routine.drop', 'ends.later']), SMALL = new Set<Op['op']>(['entry.done', 'entry.late', 'hint.seen', 'item.took', 'item.spent', 'item.wait', 'missed.set', 'times.set', 'item.progress', 'settings.update', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
 /** The plan stays as it is */
-const STILL = new Set<Op['op']>(['entry.done', 'hint.seen', 'item.took', 'times.set', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
+const STILL = new Set<Op['op']>(['entry.done', 'hint.seen', 'item.took', 'item.spent', 'times.set', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
 
 export function createChanges({ db, now }: { db: Db; now: () => Date }) {
   const locked = <T>(userId: string, work: (tx: Tx, n: Now) => Promise<T>) => db.asUser(userId, async (tx) => {

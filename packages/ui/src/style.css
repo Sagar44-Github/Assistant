@@ -380,6 +380,9 @@ blockquote { margin: 4px 0 0; padding: 2px 0 2px 12px; border-inline-start: 3px 
 .mic .lit { fill: none; }
 .mic[aria-pressed=true] .lit { fill: var(--lamp); }
 .weeks b { font: inherit; }
+.focus { text-align: center; }
+.focus .actions { justify-content: center; }
+.focus .clock { font: var(--text-title); font-size: 3.6rem; font-variant-numeric: tabular-nums; }
 [data-effects=off] .page.talk .foot { height: auto; display: block; }
 [data-effects=off] .log { overflow: visible; mask-image: none; }
 [data-effects=off] .talk :is(.say, .slashes) { position: sticky; bottom: 0; background: var(--night); }

@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 
 // ---------- where we are ----------
 const PATHS = ['/today', '/today/full', '/why', '/week', '/settings', '/start', '/routine', '/morning', '/evening', '/calls', '/priorities', '/later', '/month', '/inbox', '/share', '/chat', '/folders', '/search', '/work', '/review'];
-const known = (p: string) => PATHS.includes(p) || /^\/(items|inbox|folders)\/[\w-]{1,64}$/.test(p);
+const known = (p: string) => PATHS.includes(p) || /^\/(items|inbox|folders|focus)\/[\w-]{1,64}$/.test(p);
 const listen = (...events: string[]) => (f: () => void) => { for (const e of events) addEventListener(e, f); return () => { for (const e of events) removeEventListener(e, f); }; };
 const onMove = listen('popstate');
 export function go(to: string, replace = false) {

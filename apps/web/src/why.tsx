@@ -20,7 +20,7 @@ type Props = Common & { plan: Plan; agree: Agree; onOpen(id: string): void; /** 
 export function Why({ plan, agree, onOpen, onVisit, onHole, say }: Props) {
   const day = plan.day, board = useRef<HTMLDivElement>(null), [more, tell] = useState<string | null>(null), [wish, ask] = useState<string | null>(null), [all, showAll] = useState(false), [busy, wait] = useState(false);
   const now = (i: Item) => plan.entries.filter((e) => e.itemId === i.id && e.day === day), next = (i: Item) => plan.entries.find((e) => e.itemId === i.id && e.day > day && !e.done && e.kind !== 'goal'), none = (i: Item) => plan.overflow.find((o) => o.itemId === i.id)?.minutes ?? 0;
-  const work = plan.items.filter((i) => i.type === 'work' || i.type === 'goal' || i.type === 'later'), on = work.filter((i) => now(i).length), chosen = [...on.filter((i) => i.type === 'work'), ...on.filter((i) => i.type === 'goal')], when = (i: Item) => (i.type === 'later' ? '~' : i.type === 'goal' ? '9' : next(i)?.day ?? '0');
+  const work = plan.items.filter((i) => !i.waiting).filter((i) => i.type === 'work' || i.type === 'goal' || i.type === 'later'), on = work.filter((i) => now(i).length), chosen = [...on.filter((i) => i.type === 'work'), ...on.filter((i) => i.type === 'goal')], when = (i: Item) => (i.type === 'later' ? '~' : i.type === 'goal' ? '9' : next(i)?.day ?? '0');
   const others = work.filter((i) => !now(i).length && (i.type !== 'work' || i.left)).sort((a, b) => when(a).localeCompare(when(b)) || a.day.localeCompare(b.day)), list = all ? others : others.slice(0, FEW);
   const filled = plan.entries.filter((e) => e.day === day).reduce((s, e) => s + e.minutes, 0), tag = (i: Item) => (i.type === 'later' ? '?' : i.type === 'goal' ? 'free' : next(i) ? short(next(i)!.day, day) : '!');
 
