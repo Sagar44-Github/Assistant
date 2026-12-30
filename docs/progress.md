@@ -35,6 +35,7 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 
 - Table `mistakes` (migration 0015), `packages/core/src/wrong.ts`, `apps/web/src/wrong.tsx`, rules in `packages/domain/src/wrong.ts`. Only listed fields get into a note (`bare`), things are called T1, T2.
 - Every answer in the chat now keeps who understood it (`by`) and what was done, without words (`did`). Older answers do not have that.
+- Online since 30 December 2026, together with the chat fixes. **Next:** the user lives with the app for some days. The first note they paste is 9.2 (plan) or 9.3 (chat).
 - Not proved: on the phone, and with a real mistake.
 
 ### Landing page, built, not online (30 December 2026)
