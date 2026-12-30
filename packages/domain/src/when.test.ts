@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { orderOf, timeOf, weekdaysOf, said, whenOf } from './index.ts';
+import { orderOf, overlooked, timeOf, weekdaysOf, said, whenOf } from './index.ts';
 
 const today = '2026-12-30'; // a Wednesday
+it('a line with a day and a time that nothing was made of is found', () => {
+  const text = 'Room plan\nMon 9:00-10:00  Maths\nTue 10:00-11:00 <!-- leave out every other class --> Physics\nWed: free';
+  expect(overlooked(text, ['Mon 9:00-10:00 Maths'])).toEqual(['Tue 10:00-11:00 <!-- leave out every other class --> Physics']);
+  expect(overlooked(text, ['Mon 9:00-10:00 Maths', 'Tue 10:00-11:00'])).toEqual([]);
+});
 describe('dates are read by code', () => {
   it.each([
     ['Friday', '2027-01-01'], ['by Monday', '2027-01-04'], ['Thurs', '2026-12-31'], ['next week Tuesday', '2027-01-05'], ['Tuesday next week', '2027-01-05'], ['next Monday', '2027-01-04'],

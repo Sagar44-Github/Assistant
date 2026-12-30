@@ -35,6 +35,12 @@ describe('what the AI found is checked by code', () => {
     expect(c).toMatchObject({ item: { day: '2027-01-11', weekdays: [3], from: '09:00', to: '10:00' }, check: [] }); expect(c?.ask).toBeUndefined();
     expect(one('Class starts at 9 on the ground floor\nWed 9-10 Maths', { title: 'Maths', kind: 'weekly', day_words: 'Wed', from_words: '9', to_words: '10' })?.item).toMatchObject({ day: today });
   });
+  it('the end of the term and every second week are found, and week B comes a week after week A', () => {
+    const text = 'Classes begin on 11 January 2027. The term ends on 30 April 2027\nWeek A: Tue 2:00 - 4:00 pm Physics Lab\nWeek B: Tue 2:00 - 4:00 pm Chemistry Lab\nMon 9:00 - 10:00 Maths', at = (title: string, quote: string) => one(text, { title, kind: 'weekly', day_words: 'Tue', from_words: '2:00', to_words: '4:00 pm', quote });
+    expect(at('Physics Lab', 'Week A: Tue 2:00 - 4:00 pm Physics Lab')).toMatchObject({ item: { day: '2027-01-11', until: '2027-04-30', every: 2 }, check: [expect.stringContaining('11 January')] });
+    expect(at('Chemistry Lab', 'Week B: Tue 2:00 - 4:00 pm Chemistry Lab')).toMatchObject({ item: { day: '2027-01-18', every: 2 } });
+    expect(one('The class lasts until 3 pm\nMon 2:00 - 3:00 pm Maths', { title: 'Maths', kind: 'weekly', day_words: 'Mon', from_words: '2:00', to_words: '3:00 pm' })?.item).not.toHaveProperty('until');
+  });
   it('nothing twice, nothing empty, and never more than a page of it', () => {
     const many = Array.from({ length: 90 }, (_, n) => thing({ title: `Task ${n}` }));
     expect(candidatesOf({ things: [thing({}), thing({}), thing({ title: '  ' })] }, { text: 'x', today, areas })).toHaveLength(1);

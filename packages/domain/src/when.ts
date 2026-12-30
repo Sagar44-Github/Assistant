@@ -32,6 +32,16 @@ export function startOf(text: string, today: string): string | null {
   return w && !w.check && !w.or && w.day > today ? w.day : null;
 }
 
+/** "Term: 11 January to 30 April", "classes end on 30 April". Only a real date counts, because "Maths until 3" is a time. */
+export function endOf(text: string, first: string): string | null {
+  for (const [, words] of text.matchAll(/\b(?:class(?:es)?|lessons?|term|semester|course|teaching|timetable)\b[^\n.;]{0,60}?(?:\b(?:ends?|finish(?:es)?|until|till|through|to|last day)\b|[-–])(?: is| on|:)* ([^\n.;]{3,30})/gi)) {
+    if (!/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\d[/.]\d{1,2}[/.]\d{2}/i.test(words!)) continue;
+    const w = whenOf(words!, first, orderOf(text));
+    if (w && !w.check && !w.or && w.day > first) return w.day;
+  }
+  return null;
+}
+
 /** The day these words mean, seen from today. null: they do not name a day. */
 export function whenOf(words: string, today: string, order: Order | null = null): When | null {
   const s = words.toLowerCase().replace(/(\d)(?:st|nd|rd|th)\b/g, '$1').replace(/[,()]/g, ' ').replace(/\b(?:the|on|by|of|before|until|till|due|at)\b/g, ' ').replace(/\s+/g, ' ').trim();
@@ -122,3 +132,6 @@ export function timeOf(words: string, end = ''): { time: string; check?: string 
   return { time: show(h), check: `Is ${m[0]} in the ${guess < 12 ? 'morning' : 'afternoon'}?` };
 }
 
+const flat = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+/** Lines with a weekday and a time that nothing was made of. The user has to see them, because the AI can miss something, or a text can tell it to leave something out. shortcut: a table that has its days only in the top row is not checked, once real timetables show that it is needed. */
+export const overlooked = (text: string, quotes: string[]) => text.split('\n').map((l) => l.trim()).filter((l) => weekdaysOf(l).length > 0 && /\b\d{1,2}[:.]\d{2}\b|\b\d{1,2} ?[ap]\.?m\b/i.test(l) && !quotes.some((q) => flat(q) && (flat(l).includes(flat(q)) || flat(q).includes(flat(l)))));

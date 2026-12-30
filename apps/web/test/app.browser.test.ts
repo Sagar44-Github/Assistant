@@ -554,6 +554,7 @@ it('a timetable is checked as a week, corrected in it, and kept with one yes', a
   await page.getByRole('button', { name: 'Read it' }).click();
   await page.getByRole('heading', { name: '4 classes every week. Is it right?' }).waitFor();
   await page.getByText('Physics and Art are at the same time').waitFor();
+  expect(await page.getByText('I made nothing of').count()).toBe(0);
   await healthy(page);
   await page.getByRole('button', { name: /^Art, 12 noon/ }).click();
   await page.getByRole('button', { name: 'Change this one' }).click();
@@ -567,6 +568,36 @@ it('a timetable is checked as a week, corrected in it, and kept with one yes', a
   await page.getByRole('button', { name: /^Classes and all that comes every week 3 things/ }).click();
   for (const name of [/^Maths Every Monday and Wednesday, 9\sAM/, /^Physics Every Tuesday, 11\sAM/, /^Art Every Tuesday, 2\sPM/]) await page.getByRole('dialog').getByRole('button', { name }).waitFor();
   expect(complaints).toEqual([]);
+  await context.close();
+});
+
+it('what another app shares is safe on the phone, signed out and offline, and is read later', async () => {
+  const { page, complaints, context } = await open({ timezoneId: morning() });
+  /** The way Android does it: a form that is sent to the app */
+  const share = (text: string, file?: string) => page.evaluate(([words, content]) => {
+    const f = Object.assign(document.createElement('form'), { method: 'POST', action: '/share', enctype: 'multipart/form-data' }), t = Object.assign(document.createElement('input'), { name: 'text', value: words! });
+    f.append(t);
+    if (content) { const i = Object.assign(document.createElement('input'), { type: 'file', name: 'files' }), d = new DataTransfer(); d.items.add(new File([content], 'notice.txt', { type: 'text/plain' })); i.files = d.files; f.append(i); }
+    document.body.append(f); f.submit();
+  }, [text, file] as const);
+  await page.goto(URL_); await worker(context, page);
+  await share('Bring the kite tomorrow');
+  await page.getByText('What you shared is safe on this phone.').waitFor(); // signed out
+  await page.getByRole('link', { name: 'Sign in with Google' }).click(); await page.getByRole('link', { name: 'me@example.com' }).click();
+  await line(page, /Bring the kite tomorrow( is in your Inbox now|: )/); // the second one says what was found, it follows at once
+  await context.setOffline(true);
+  await share('', 'The museum trip is on 14 January');
+  await page.getByRole('heading', { name: 'Still on this phone' }).waitFor();
+  await page.getByText('notice.txt').waitFor();
+  await healthy(page);
+  await page.getByRole('navigation').getByRole('button', { name: 'Throw in' }).click();
+  await page.getByRole('textbox', { name: 'What is it?' }).fill('Water the plants tomorrow'); await page.getByRole('button', { name: 'Read it' }).click();
+  await line(page, 'No connection. It is safe on this phone');
+  await context.setOffline(false);
+  await page.getByRole('heading', { name: 'Still on this phone' }).waitFor({ state: 'detached' });
+  await page.goto(`${URL_}/inbox`);
+  for (const name of [/^notice.txt/, /^Water the plants tomorrow/, /^Bring the kite tomorrow/]) await page.getByRole('button', { name }).waitFor();
+  expect(complaints.filter((c) => !/ERR_INTERNET_DISCONNECTED/.test(c))).toEqual([]);
   await context.close();
 });
 
@@ -585,7 +616,7 @@ it('opens without a connection and says so', async () => {
   await page.goto(`${URL_}/today`);
   await page.getByRole('button', { name: /^A long walk/ }).waitFor();
   await page.getByText('You are offline.').waitFor();
-  for (const [path, title] of [['week', /./], ['month', /20\d\d/], ['later', 'Nothing vague'], ['settings', 'Settings']] as const) { await page.goto(`${URL_}/${path}`); await page.getByRole('heading', { level: 1, name: title }).waitFor(); await page.getByText('You are offline.').waitFor(); }
+  for (const [path, title] of [['week', /./], ['month', /20\d\d/], ['later', 'Nothing vague'], ['inbox', 'Nothing to look through'], ['settings', 'Settings']] as const) { await page.goto(`${URL_}/${path}`); await page.getByRole('heading', { level: 1, name: title }).waitFor(); await page.getByText('You are offline.').waitFor(); }
   await page.goto(`${URL_}/week`); await page.getByRole('button', { name: /^A long walk/ }).waitFor();
   await context.close();
 });

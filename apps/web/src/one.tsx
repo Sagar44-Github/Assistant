@@ -1,10 +1,10 @@
-import { addDays, dayWords, everyWeek, type Item, mins, names, type NewItem, type Op, type Plan, SCENES, type Scene, wall, why, whyNotToday } from '@app/domain';
+import { addDays, dayWords, ends, rhythm, type Item, mins, names, type NewItem, type Op, type Plan, SCENES, type Scene, wall, why, whyNotToday } from '@app/domain';
 import { Button, Calendar, Fact, Field, type Fill, Page, Sheet, Steps } from '@app/ui';
 import { type FormEvent, useState } from 'react';
 import type { Send } from './changes.ts';
 import { back } from './device.ts';
 import { Choose, type Common, Offline, said } from './pages.tsx';
-import { asSaid, cap, due, FIRMNESS, GUESS, hhmm, LONG, span, time, WeekDays } from './today.tsx';
+import { asSaid, cap, due, FIRMNESS, GUESS, hhmm, LONG, span, time, WeekDays, FromTo, HowOften, weeklyOf } from './today.tsx';
 
 type What = 'name' | 'area' | 'give' | 'due' | 'move' | 'minutes' | 'firm' | 'scene' | 'notes' | 'day' | 'time';
 type Props = Common & { plan: Plan; id: string; tz: string; send: Send; /** Everything at once, also what kind of thing it is */ onChange(i: Item): void };
@@ -34,7 +34,7 @@ export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
             {next && <Fact name={mine.length > 1 ? 'Next part' : 'Planned for'} value={on(next.day)} note={next.pinned ? 'you put it there' : 'I chose the day'} onOpen={() => ask('move')} />}
             <Fact name="Takes" value={mins(i.minutes!)} note={i.guessed ? 'my guess' : i.left && i.left !== i.minutes ? `${mins(i.left)} to go` : undefined} lamp={i.guessed} onOpen={() => ask('minutes')} />
             <Fact name="How firm" value={FIRMNESS[i.kind ?? 'deadline']} onOpen={() => ask('firm')} /></>}
-          {(i.type === 'event' || i.type === 'fixed') && <><Fact name="Day" value={i.weekdays ? cap(everyWeek(i.weekdays)) : on(i.day)} onOpen={() => ask('day')} /><Fact name="Time" value={span(i, tz) || 'No time yet'} onOpen={() => ask('time')} /></>}
+          {(i.type === 'event' || i.type === 'fixed') && <><Fact name="Day" value={i.weekdays ? `${cap(rhythm(i))}${ends(i)}` : on(i.day)} onOpen={() => ask('day')} /><Fact name="Time" value={span(i, tz) || 'No time yet'} onOpen={() => ask('time')} /></>}
           {i.type !== 'event' && i.type !== 'fixed' && <Fact name="Belongs to" value={i.area ?? 'You did not say'} onOpen={() => ask('area')} />}
           <Fact name="In the window" value={SCENES[i.scene]} onOpen={() => ask('scene')} />
           <Fact name="Notes" value={i.notes ?? 'None'} onOpen={() => ask('notes')} />
@@ -52,7 +52,7 @@ export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
       <Sheet title="What do you see in the window?" open={what === 'scene'} onClose={() => ask(null)}><Choose<Scene> list={Object.entries(SCENES).map(([k, words]) => [k as Scene, words, ''])} chosen={i.scene} onChoose={(scene) => (scene === i.scene ? ask(null) : edit({ scene }))} /></Sheet>
       <Sheet title="Due on which day?" open={what === 'due'} onClose={() => ask(null)}><Dated plan={plan} me={i} day={asDay(i, tz)} last={addDays(day, 730)} time={at} yes="That day" onLeave={() => ask(null)} onSave={(d, t) => edit({ day: d, time: t || undefined })} /></Sheet>
       <Sheet title="Which day?" open={what === 'day'} onClose={() => ask(null)}>{i.weekdays
-        ? <Write onLeave={() => ask(null)} onSave={(f) => { const days = f.getAll('on').map(Number); return days.length ? edit({ weekdays: days }) : 'Choose at least one day of the week.'; }}><WeekDays days={i.weekdays} /></Write>
+        ? <Write onLeave={() => ask(null)} onSave={(f) => { const days = f.getAll('on').map(Number); return days.length ? edit({ weekdays: days, ...weeklyOf(f) }) : 'Choose at least one day of the week.'; }}><WeekDays days={i.weekdays} /><div className="fields"><HowOften every={i.every} /><FromTo first={i.day} until={i.until} day={day} /></div></Write>
         : <Dated plan={plan} me={i} day={asDay(i, tz)} last={addDays(day, 730)} yes="That day" onLeave={() => ask(null)} onSave={(d) => edit({ day: d })} />}</Sheet>
       <Sheet title="From when until when?" open={what === 'time'} onClose={() => ask(null)}><Write onLeave={() => ask(null)} onSave={(f) => {
         const from = f.get('from'), to = f.get('to');

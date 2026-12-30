@@ -1,18 +1,22 @@
-import { addDays, clock, dayWords, daysBetween, everyWeek, type Find, isReading, type Letter, LETTERS, longDay, minuteOf, mins, type NewItem, type Op, type Plan, unsure } from '@app/domain';
+import { addDays, clock, comesOn, dayWords, daysBetween, ends, everyWeek, type Find, isReading, type KeptLetter, type Letter, LETTERS, longDay, minuteOf, mins, NewItem, overlooked, type Op, type Plan, rhythm, unsure } from '@app/domain';
 import { Button, Page, Sheet } from '@app/ui';
 import type { Visit } from '@app/ui/stage';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type CSSProperties, type RefObject, useEffect, useRef, useState } from 'react';
 import { api } from './api.ts';
 import type { Send } from './changes.ts';
-import { go } from './device.ts';
+import { weekday } from './days.tsx';
+import { fixes, go } from './device.ts';
+import { outbox, type Waiting } from './outbox.ts';
 import { type Common, Offline, said } from './pages.tsx';
 import { sound } from './sound.ts';
 import { cap, Paper } from './today.tsx';
 
-/** What the user corrected in a timetable, before all of it is kept. It survives going to another page. */
-const mine = new Map<string, NewItem>();
-const KEY = ['inbox'], open = (l: Letter) => l.finds.flatMap((f, n) => { const own = mine.get(`${l.id}/${n}`); return f.state !== 'open' ? [] : [own ? { item: own, check: [], quote: f.quote, unclear: 'no' as const, state: f.state, n } : { ...f, n }]; });
+/** What the user corrected in a timetable, before all of it is kept. It stays on this phone, also when the page is loaded again. */
+let mine: Record<string, NewItem> | undefined;
+const fixed = () => (mine ??= Object.fromEntries(Object.entries(fixes.read() ?? {}).flatMap(([k, v]) => { const r = NewItem.safeParse(v); return r.success ? [[k, r.data]] : []; })));
+const fix = (key: string, item: NewItem) => { mine = Object.fromEntries([...Object.entries({ ...fixed(), [key]: item })].slice(-100)); fixes.write(mine); };
+const KEY = ['inbox'], open = (l: Letter) => l.finds.flatMap((f, n) => { const own = fixed()[`${l.id}/${n}`]; return f.state !== 'open' ? [] : [own ? { item: own, check: [], quote: f.quote, unclear: 'no' as const, state: f.state, n } : { ...f, n }]; });
 type Open = ReturnType<typeof open>[number];
 type Class = Open & { item: Extract<NewItem, { type: 'fixed' }> & { weekdays: number[] } };
 const isClass = (f: Open): f is Class => f.item.type === 'fixed' && !!f.item.weekdays;
@@ -43,7 +47,7 @@ export function says(i: NewItem, today: string): string {
   if (i.type === 'goal') return 'A goal. It gets time on days that have some left.';
   if (i.type === 'later') return 'No date yet. It waits until you give it one.';
   if (i.type === 'event') return `${on(i.day)}.`;
-  if (i.type === 'fixed') return `${i.weekdays ? cap(everyWeek(i.weekdays)) : on(i.day)}, ${clock(minuteOf(i.from))} to ${clock(minuteOf(i.to))}.`;
+  if (i.type === 'fixed') return `${i.weekdays ? cap(rhythm(i)) : on(i.day)}, ${clock(minuteOf(i.from))} to ${clock(minuteOf(i.to))}${ends(i)}.`;
   return `${i.kind === 'exam' ? 'Exam' : i.kind === 'task' ? 'To do, best' : 'Due'} ${daysBetween(today, i.day) < 2 ? dayWords(i.day, today) : `on ${longDay(i.day)}`}${i.time ? `, ${clock(minuteOf(i.time))}` : ''}. ${i.guessed ? 'I guess it takes' : 'It takes'} ${mins(i.minutes)}.`;
 }
 /** Where in the text the things were found. Line ends and spaces may differ. */
@@ -68,14 +72,16 @@ const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'S
 /** A timetable as a week, to check with one look (FIX-1). */
 function Timetable({ classes, on, onPick }: { classes: Class[]; on: number; onPick(n: number): void }) {
   const all = classes.flatMap((f) => f.item.weekdays.map((w) => ({ f, w, a: minuteOf(f.item.from), z: minuteOf(f.item.to) }))), a = Math.floor(Math.min(...all.map((x) => x.a)) / 60), z = Math.ceil(Math.max(...all.map((x) => x.z)) / 60);
-  const days = DAYS.filter(([w]) => (w > 0 && w < 6) || all.some((x) => x.w === w)), meets = (x: (typeof all)[number]) => all.find((y) => y !== x && y.w === x.w && y.a < x.z && x.a < y.z), twice = all.find(meets), other = twice && meets(twice);
+  // two that come every second week may share a time, if they never have the same week
+  const together = (x: Class['item'], y: Class['item'], w: number) => { const from = x.day > y.day ? x.day : y.day; return Array.from({ length: 14 }, (_, k) => addDays(from, k)).some((d) => weekday(d) === w && comesOn(x, x.day, d) && comesOn(y, y.day, d)); };
+  const days = DAYS.filter(([w]) => (w > 0 && w < 6) || all.some((x) => x.w === w)), beside = (x: (typeof all)[number]) => all.filter((y) => y !== x && y.w === x.w && y.a < x.z && x.a < y.z), meets = (x: (typeof all)[number]) => beside(x).find((y) => together(x.f.item, y.f.item, x.w)), twice = all.find(meets), other = twice && meets(twice);
   return (
     <>
       <div className="timetable" style={{ '--hours': z - a } as CSSProperties}>
         <div aria-hidden="true" className="oclock">{Array.from({ length: z - a }, (_, k) => <span key={k}>{(a + k) % 12 || 12}</span>)}</div>
-        {days.map(([w, name]) => <section key={w} aria-label={cap(everyWeek([w]))}><h3 aria-hidden="true">{name}</h3><div>{all.filter((x) => x.w === w).sort((x, y) => x.a - y.a).map((x) => { const y = meets(x); return (
-          <button key={`${x.f.n} ${w}`} type="button" aria-pressed={x.f.n === on} className={[y && 'twice', unsure(x.f) && 'unsure'].filter(Boolean).join(' ') || undefined} onClick={() => onPick(x.f.n)} aria-label={`${x.f.item.title}, ${clock(x.a)} to ${clock(x.z)}${unsure(x.f) ? ', please check' : ''}`}
-            style={{ top: `${((x.a / 60 - a) / (z - a)) * 100}%`, height: `${((x.z - x.a) / 60 / (z - a)) * 100}%`, ...(y && (y.a < x.a || (y.a === x.a && y.f.n < x.f.n)) && { left: '50%' }) }}>{x.f.item.title}</button>); })}</div></section>)}
+        {days.map(([w, name]) => <section key={w} aria-label={cap(everyWeek([w]))}><h3 aria-hidden="true">{name}</h3><div>{all.filter((x) => x.w === w).sort((x, y) => x.a - y.a).map((x) => { const y = beside(x)[0]; return (
+          <button key={`${x.f.n} ${w}`} type="button" aria-pressed={x.f.n === on} className={[y && 'half', y && (y.a < x.a || (y.a === x.a && y.f.n < x.f.n)) && 'next', meets(x) && 'twice', unsure(x.f) && 'unsure'].filter(Boolean).join(' ') || undefined} onClick={() => onPick(x.f.n)} aria-label={`${x.f.item.title}, ${clock(x.a)} to ${clock(x.z)}${x.f.item.every ? ', every second week' : ''}${unsure(x.f) ? ', please check' : ''}`}
+            style={{ top: `${((x.a / 60 - a) / (z - a)) * 100}%`, height: `${((x.z - x.a) / 60 / (z - a)) * 100}%` }}>{x.f.item.title}{x.f.item.every && <i>every 2nd</i>}</button>); })}</div></section>)}
       </div>
       {twice && other && <p className="alarm">{twice.f.item.title} and {other.f.item.title} are at the same time, {everyWeek([twice.w])}.</p>}
     </>
@@ -84,13 +90,24 @@ function Timetable({ classes, on, onPick }: { classes: Class[]; on: number; onPi
 
 type Props = Common & { letters: Letter[]; plan: Plan; send: Send; onVisit(v: Visit | null): void };
 /** The sorting table: one letter for each thing that was thrown in. */
-export function Inbox({ letters, plan, onHole, onVisit, onThrow }: Props & { onThrow(): void }) {
-  const need = toSort(letters);
+export function Inbox({ letters, waiting, plan, send, say, onHole, onVisit, onThrow }: Props & { waiting: Waiting[]; onThrow(): void }) {
+  const need = toSort(letters), q = useQueryClient(), [shelf, show] = useState(false), [one, read] = useState<KeptLetter | null>(null), some = letters.length + waiting.length > 0;
+  const kept = useQuery({ queryKey: ['kept'], queryFn: api.keptLetters, enabled: shelf }), words = useQuery({ queryKey: ['letter', one?.id], queryFn: () => api.letter(one!.id), enabled: !!one });
+  const move = (done: Promise<unknown>) => void done.then(() => q.invalidateQueries({ queryKey: ['outbox'] })).catch(() => say('This phone does not let me change that.')), away = () => { read(null); show(false); };
+  const drop = (id: string) => void send({ op: 'letter.keep', id, keep: false }).then((ok) => { if (ok) { away(); void q.invalidateQueries({ queryKey: ['kept'] }); } }).catch((e) => say(said(e)));
   useTable(letters, plan.day, null, onVisit);
   return (
-    <Page look="scene" onHole={onHole} head={<><h1>{need ? `${count(need, 'letter')} to look through` : letters.length ? 'Nothing to look through yet' : 'Nothing to look through'}</h1><p className="small">{letters.length ? 'Nothing gets into your plan before you say yes.' : 'Everything is sorted. Throw something in, and I read it.'}</p><Offline /></>}>
+    <Page look="scene" onHole={onHole} head={<><h1>{need ? `${count(need, 'letter')} to look through` : some ? 'Nothing to look through yet' : 'Nothing to look through'}</h1><p className="small">{some ? 'Nothing gets into your plan before you say yes.' : 'Everything is sorted. Throw something in, and I read it.'}</p><Offline /></>}>
       {letters.length > 0 && <ul className="list">{letters.map((l) => { const h = how(l); return <li key={l.id}><button type="button" className="name" onClick={() => go(`/inbox/${l.id}`)}><b>{l.name}</b><span>{h.words}{h.check && <>, <span className="lamp">{h.check}</span></>}</span></button></li>; })}</ul>}
-      <Button onClick={onThrow}>Throw something in</Button>
+      {waiting.length > 0 && <><h2>Still on this phone</h2><ul className="list parts">{waiting.map((w) => <li key={w.id}><span><b>{w.letter?.name ?? w.name}</b><span className={w.why ? 'alarm' : 'small'}>{w.why ?? 'Safe here. I read it as soon as there is a connection'}</span></span>
+        {w.why && <Button onClick={() => move(outbox.put({ ...w, why: undefined, tries: 0 }))}>Try again</Button>}<Button aria-label={`Throw ${w.name} away`} onClick={() => move(outbox.drop(w.id))}>Throw away</Button></li>)}</ul></>}
+      <div className="actions"><Button onClick={onThrow}>Throw something in</Button><Button onClick={() => show(true)}>Letters I kept</Button></div>
+      <Sheet title={one?.name ?? 'Letters I kept'} open={shelf} onClose={away}>{one ? <>
+        <div className="paper" role="group" aria-label="The letter" tabIndex={0}>{words.data?.text ?? (words.isError ? said(words.error) : 'One moment')}</div>
+        <div className="actions"><Button onClick={() => read(null)}>Back</Button><Button onClick={() => drop(one.id)}>Throw it away</Button></div></> : <>
+        {kept.data?.length ? <ul className="list">{kept.data.map((l) => <li key={l.id}><button type="button" className="name" onClick={() => read(l)}><b>{l.name}</b><span>{cap(dayWords(l.createdAt.slice(0, 10), plan.day))}</span></button></li>)}</ul>
+          : <p className="small">{kept.isError ? said(kept.error) : !kept.data ? 'One moment' : plan.keep ? 'Nothing yet. The next letter you sort stays here.' : 'Nothing. A letter goes a day after you sorted it. In Settings you can say that they stay.'}</p>}
+        <div className="actions">{!plan.keep && <Button onClick={() => go('/settings')}>To Settings</Button>}<Button onClick={away}>Close</Button></div></>}</Sheet>
     </Page>
   );
 }
@@ -105,7 +122,9 @@ const Others = ({ list, classes, on, today, onPick }: { list: Open[]; classes?: 
 /** One letter: what was found in it, one after the other. Each one is changed, kept or thrown away (CAP-4). */
 export function OneLetter({ letter: l, letters, plan, send, say, onHole, onVisit, onHand, pickRef }: Props & { letter: Letter; onHand(): void; pickRef: RefObject<((n: number) => void) | null> }) {
   const q = useQueryClient(), left = open(l), [n, pick] = useState(0), [edit, change] = useState<NewItem | null>(null), [busy, wait] = useState(false), f = left.find((x) => x.n === n) ?? left[0], ask = f?.ask, first = left.find(unsure);
-  const classes = left.filter(isClass), week = classes.length > 1 && !!f && isClass(f), rest = classes.length > 1 ? left.filter((x) => !isClass(x)) : left, [start, begin] = useState(''), from = start || (classes.map((x) => x.item.day).sort()[0] ?? plan.day);
+  const classes = left.filter(isClass), week = classes.length > 1 && !!f && isClass(f), rest = classes.length > 1 ? left.filter((x) => !isClass(x)) : left, first0 = classes.map((x) => x.item.day).sort()[0] ?? plan.day, [start, begin] = useState(''), from = start || (first0 < plan.day ? plan.day : first0), last = new Set(classes.map((x) => x.item.until ?? '')), [end, finish] = useState<string | null>(null), until = end ?? (last.size === 1 ? [...last][0]! : ''), alternate = classes.some((x) => x.item.every);
+  /** The classes with the days for all of them. Who comes in the other week stays in the other week. */
+  const whole = () => classes.map(({ item: { until: own, ...item } }) => ({ ...item, day: addDays(item.day, daysBetween(first0, from)), ...((end ?? own) && { until: end ?? own! }) }));
   const text = useQuery({ queryKey: ['letter', l.id, l.status], queryFn: () => api.letter(l.id), staleTime: Infinity }).data?.text ?? '';
   useEffect(() => { pickRef.current = pick; return () => { pickRef.current = null; }; }, [pickRef]);
   useTable(letters, plan.day, { id: l.id, n: f?.n ?? -1, text }, onVisit);
@@ -123,17 +142,18 @@ export function OneLetter({ letter: l, letters, plan, send, say, onHole, onVisit
   const all = () => { if (!first) return put(left.map((x) => x.n), [], left.map((x) => x.item)); pick(first.n); say('Look at this one first. I am not sure about it.'); };
   const again = () => void api.readAgain(l.id).then(() => q.invalidateQueries({ queryKey: KEY })).catch((e) => say(said(e)));
 
-  const marks = marksOf(text, l.finds), h = how(l);
+  const marks = marksOf(text, l.finds), h = how(l), missing = l.status === 'waiting' ? [] : overlooked(text, l.finds.map((x) => x.quote));
   return (
     <>
       <Page look="scene" onHole={onHole} head={<><Button className="up" onClick={() => go('/inbox')}>Back to the table</Button><h1 className="tight">{l.name}</h1><Offline /></>}>
         <div className="paper" role="group" aria-label="The letter" tabIndex={0}>{marks.length ? marks.map((m, k) => <span key={m.n}>{text.slice(marks[k - 1]?.to ?? 0, m.at)}<mark className={m.n === f?.n ? 'on' : undefined}>{text.slice(m.at, m.to)}</mark>{k === marks.length - 1 && text.slice(m.to)}</span>) : text}</div>
+        {missing.length > 0 && <section aria-label="Not taken"><p><span className="lamp">I made nothing of {missing.length === 1 ? 'this line' : 'these lines'}.</span> Is something missing?</p>{missing.slice(0, 5).map((m, k) => <blockquote key={k}>{m.slice(0, 200)}</blockquote>)}{f && <div className="actions"><Button onClick={onHand}>Fill it in by hand</Button></div>}</section>}
         {!f ? <>
           <h2>{h.words}.</h2>
           <p className="small">{l.status === 'failed' ? 'Try a clearer photo, or paste the text.' : l.status === 'found' ? 'If something is in it, fill it in by hand.' : 'You can go on. I tell you when I am done.'}</p>
-          <div className="actions">{l.status !== 'waiting' && <Button look="main" onClick={onHand}>Fill it in by hand</Button>}{!isReading(l) && l.status !== 'found' && <Button onClick={again}>Try again now</Button>}<Button disabled={busy} onClick={() => put([], 'all')}>Throw it away</Button></div>
+          <div className="actions">{!isReading(l) && <Button look="main" onClick={onHand}>Fill it in by hand</Button>}{!isReading(l) && l.status !== 'found' && <Button onClick={again}>Try again now</Button>}<Button disabled={busy} onClick={() => put([], 'all')}>Throw it away</Button></div>
         </> : week ? <>
-          <h2>{count(classes.reduce((sum, x) => sum + x.item.weekdays.length, 0), 'class', 'classes')} every week. Is it right?</h2>
+          <h2>{count(classes.reduce((sum, x) => sum + x.item.weekdays.length, 0), 'class', 'classes')}{alternate ? '' : ' every week'}. Is it right?</h2>
           <Timetable classes={classes} on={f.n} onPick={pick} />
           <section aria-label="This class" className="found" aria-live="polite">
             <h3>{f.item.title}</h3>
@@ -142,7 +162,8 @@ export function OneLetter({ letter: l, letters, plan, send, say, onHole, onVisit
           </section>
           <div className="actions"><Button onClick={() => change(f.item)}>Change this one</Button><Button disabled={busy} onClick={() => put([], [f.n])}>Throw this one away</Button></div>
           <label className="field"><span>It starts on</span><input type="date" value={from} min={plan.day} max={addDays(plan.day, 365)} onChange={(e) => begin(e.target.value)} /></label>
-          <div className="actions"><Button look="main" disabled={busy} onClick={() => put(classes.map((x) => x.n), [], classes.map((x) => ({ ...x.item, day: from })))}>Yes, every week</Button><Button disabled={busy} onClick={() => put([], classes.map((x) => x.n))}>Throw all away</Button></div>
+          <label className="field"><span>It ends on, if you know</span><input type="date" value={until} min={from} onChange={(e) => finish(e.target.value)} /></label>
+          <div className="actions"><Button look="main" disabled={busy} onClick={() => put(classes.map((x) => x.n), [], whole())}>{alternate ? 'Yes, keep them' : 'Yes, every week'}</Button><Button disabled={busy} onClick={() => put([], classes.map((x) => x.n))}>Throw all away</Button></div>
           {rest.length > 0 && <Others list={rest} on={f.n} today={plan.day} onPick={pick} />}
         </> : <>
           <section aria-label="What I found" className="found">
@@ -160,7 +181,7 @@ export function OneLetter({ letter: l, letters, plan, send, say, onHole, onVisit
           </>}
         </>}
       </Page>
-      <Sheet title="Is it like this?" open={!!edit && !!f} onClose={() => change(null)}>{f && edit && <Paper was={edit} yes={week ? 'Put it in the week' : 'Put it in my plan'} areas={plan.areas} day={plan.day} onPut={week ? async (item) => { mine.set(`${l.id}/${f.n}`, item); return true; } : (item) => sort([f.n], [], [item])} onClose={() => change(null)} />}</Sheet>
+      <Sheet title="Is it like this?" open={!!edit && !!f} onClose={() => change(null)}>{f && edit && <Paper was={edit} yes={week ? 'Put it in the week' : 'Put it in my plan'} areas={plan.areas} day={plan.day} onPut={week ? async (item) => { fix(`${l.id}/${f.n}`, item); return true; } : (item) => sort([f.n], [], [item])} onClose={() => change(null)} />}</Sheet>
     </>
   );
 }

@@ -25,6 +25,7 @@ export const users = pgTable('users', {
   routine: jsonb().$type<Routine>(), // the usual weekday and weekend. Empty: not said yet.
   calls: jsonb().$type<Calls>(), // when and how the app may call. Empty: USUAL_CALLS.
   areas: jsonb().$type<string[]>(), // the letter board, the first line wins. Empty: AREAS.
+  keepLetters: boolean('keep_letters').notNull().default(false), // the words of a letter stay after it was sorted
   limits: jsonb().$type<Limits>(), // the most work a day may hold, Sunday first. Empty: as much as fits.
   createdAt: created(),
   updatedAt: updated(),
@@ -108,6 +109,8 @@ export const items = pgTable('items', {
   startAt: time('start_at'),
   endAt: time('end_at'),
   weekdays: smallint().array(), // fixed: comes every week on these days, 0 is Sunday. start_at is then the first time.
+  until: date({ mode: 'string' }), // the last day it can be on. Empty: it goes on.
+  every: smallint(), // 2: every second week. Empty: every week.
   effortMin: integer('effort_min'),
   leftMin: integer('left_min'), // whole minutes, so nothing is lost by rounding
   guessed: boolean().notNull().default(false), // nobody said yet that the effort is right (EFF-2)
@@ -220,6 +223,7 @@ export const inboxSources = pgTable('inbox_sources', {
   again: time('again'), // not before
   found: jsonb().$type<Find[]>().notNull().default([]),
   doneAt: time('done_at'),
+  keep: boolean().notNull().default(false), // its words stay after it was sorted
   createdAt: created(),
 }, (t) => [owner(t.userId), index('inbox_sources_user').on(t.userId, t.createdAt)]);
 

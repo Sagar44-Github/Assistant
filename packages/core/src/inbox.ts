@@ -1,7 +1,7 @@
 import { createHash, randomUUIDv7 } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { and, type Db, desc, eq, inboxSources, isNull } from '@app/db';
-import { AppError, type Find, isReading, type Letter, type NewLetter } from '@app/domain';
+import { and, type Db, desc, eq, inboxSources, isNotNull, isNull, or } from '@app/db';
+import { AppError, type Find, isReading, type KeptLetter, type Letter, type NewLetter } from '@app/domain';
 import { type Answer, type Llm, promptOf } from '@app/llm';
 import { z } from 'zod';
 import { here, lock } from './planning.ts';
@@ -73,9 +73,11 @@ export function createInbox({ db, llm, now, onError }: { db: Db; llm: Llm; now: 
       await Promise.race([...reading.map((l) => start(userId, l.id)), sleep(HOLD, undefined, { ref: false })]);
       return letters(userId);
     },
+    /** Sorted long ago, and their words are still there because the user wants it */
+    kept: (userId: string): Promise<KeptLetter[]> => db.asUser(userId, async (tx) => (await tx.select({ id: inboxSources.id, name: inboxSources.name, createdAt: inboxSources.createdAt }).from(inboxSources).where(and(isNotNull(inboxSources.doneAt), inboxSources.keep)).orderBy(desc(inboxSources.createdAt)).limit(200)).map((l) => ({ ...l, createdAt: l.createdAt.toISOString() }))),
     /** The words of one letter, as they were read */
     async text(userId: string, id: string) {
-      const [l] = await db.asUser(userId, (tx) => tx.select({ pages: inboxSources.pages }).from(inboxSources).where(open(id)));
+      const [l] = await db.asUser(userId, (tx) => tx.select({ pages: inboxSources.pages }).from(inboxSources).where(and(eq(inboxSources.id, id), or(isNull(inboxSources.doneAt), inboxSources.keep))));
       if (!l) throw new AppError('NOT_FOUND');
       return { text: l.pages.flatMap((p) => ('text' in p ? [p.text] : [])).join('\n\n').trim() };
     },

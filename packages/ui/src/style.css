@@ -262,7 +262,12 @@ main:focus-visible { outline: 0; }
 .oclock { display: grid; grid-auto-rows: var(--row); align-content: start; padding-top: 24px; line-height: 1; }
 .timetable section > div { position: relative; height: calc(var(--hours) * var(--row)); background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px var(--row)); }
 .timetable button { position: absolute; inset: 0 0 auto; padding: 4px; overflow: hidden; font: var(--text-note); line-height: 14px; text-align: start; hyphens: auto; overflow-wrap: anywhere; color: var(--ink); background: color-mix(in srgb, var(--lamp) 26%, var(--night)); border: 1px solid var(--night); border-radius: 4px; }
+.timetable i { display: block; font-style: normal; color: var(--soft); }
+.timetable [aria-pressed=true] i { color: inherit; }
 .timetable .unsure { border: 1px dashed var(--lamp); }
+.timetable .half { right: 50%; padding: 4px 2px; }
+.timetable .half.next { right: 0; left: 50%; }
+.timetable .half i { display: none; }
 .timetable .twice { border: 1px solid var(--alarm); }
 .timetable [aria-pressed=true] { color: var(--on-lamp); background: var(--lamp); }
 .lines, .paper { white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -1,4 +1,4 @@
-import { CallList, Changed, Device, Health, Letter, Me, type NewDevice, type NewLetter, type Op, Plan, Proposal, Problem, TestReminder } from '@app/domain';
+import { CallList, Changed, Device, Health, KeptLetter, Letter, Me, type NewDevice, type NewLetter, type Op, Plan, Proposal, Problem, TestReminder } from '@app/domain';
 import { z } from 'zod';
 
 /** `code` is one of the codes in @app/domain, or OFFLINE when nobody answered. */
@@ -29,6 +29,7 @@ export const api = {
   undo: async (id: string) => Changed.parse(await call('POST', '/undo', { id })),
   /** Everything that lies on the table. `wait`: the answer comes when something was read. */
   inbox: async (wait: boolean) => z.array(Letter).parse(await call('GET', `/inbox${wait ? '?wait=1' : ''}`)),
+  keptLetters: async () => z.array(KeptLetter).parse(await call('GET', '/inbox/kept')),
   letter: async (id: string) => z.object({ text: z.string() }).parse(await call('GET', `/inbox/${id}`)),
   /** Photos take a while on a slow connection */
   throwIn: async (l: NewLetter) => z.object({ id: z.uuid() }).parse(await call('POST', '/inbox', l, undefined, 120_000)),

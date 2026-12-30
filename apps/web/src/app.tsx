@@ -21,19 +21,21 @@ import { Routine } from './routine.tsx';
 import { Board, Evening, Morning } from './rhythm.tsx';
 import { One } from './one.tsx';
 import { sound, useRain } from './sound.ts';
+import { useOutbox } from './share.ts';
 import { building, type Slip, ThrowIn, Today } from './today.tsx';
 import { Week } from './week.tsx';
 import { Why } from './why.tsx';
 
 // A place gets its sign when it is built, so nothing leads nowhere
 const PLACES: Place[] = [{ href: '/today', name: 'Today', icon: 'today' }, { href: '/week', name: 'Week', icon: 'week' }], MORE: Place[] = [{ href: '/inbox', name: 'Inbox', icon: 'inbox' }, { href: '/priorities', name: 'Priorities', icon: 'prio' }, { href: '/later', name: 'No date yet', icon: 'later' }, { href: '/routine', name: 'Routine', icon: 'routine' }, { href: '/calls', name: 'Notifications', icon: 'log' }, { href: '/settings', name: 'Settings', icon: 'set' }], FIRST: Place = { href: '/start', name: 'Getting started', icon: 'start' };
-const NAMES: Record<string, string> = { '/today': 'Today', '/today/full': 'Too full', '/why': 'Why today', '/week': 'Week', '/settings': 'Settings', '/start': 'Getting started', '/routine': 'Routine', '/morning': 'Good morning', '/evening': 'Good night', '/calls': 'Notifications', '/priorities': 'Priorities', '/later': 'No date yet', '/month': 'Month', '/inbox': 'Inbox' };
+const NAMES: Record<string, string> = { '/today': 'Today', '/today/full': 'Too full', '/why': 'Why today', '/week': 'Week', '/settings': 'Settings', '/start': 'Getting started', '/routine': 'Routine', '/morning': 'Good morning', '/evening': 'Good night', '/calls': 'Notifications', '/priorities': 'Priorities', '/later': 'No date yet', '/month': 'Month', '/inbox': 'Inbox', '/share': 'Inbox' };
 const ROOMS: Record<Step, string> = { sign: 'desk', push: 'call', home: 'read' };
 const known = Me.safeParse(lastUser.read());
+const NONE: Letter[] = []; // always the same one: a new list on every drawing would make the table draw again, without an end
 
 export function App() {
   const path = usePath(), now = useMinutes(), online = useOnline(), { effects, asks, choose } = useEffects(), q = useQueryClient();
-  const [hole, setHole] = useState<Hole | null>(null), [flat, setFlat] = useState(false), [message, setMessage] = useState<Message | null>(null), [problem] = useState(() => new URLSearchParams(location.search).get('problem'));
+  const [hole, setHole] = useState<Hole | null>(null), [flat, setFlat] = useState(false), [message, setMessage] = useState<Message | null>(() => (new URLSearchParams(location.search).has('missed') ? { id: 0, text: 'That did not arrive here. Share it once more, now it works.', stay: true } : null)), [problem] = useState(() => new URLSearchParams(location.search).get('problem'));
   const say = useCallback((text: string, action?: readonly [string, () => void], stay = false) => setMessage({ id: Date.now(), text, ...(action && { action }), stay }), []);
 
   // Who is here? The last answer counts until the server says something else, so the app opens at once and without a connection.
@@ -78,7 +80,9 @@ export function App() {
 
   // Something was read. On the table the letter opens by itself, anywhere else one line says it.
   const arrived = useCallback((l: Letter) => { sound('slide'); if (location.pathname === '/inbox' && l.status === 'found') go(`/inbox/${l.id}`); else if (!location.pathname.startsWith('/inbox')) say(`${l.name}: ${how(l).words.toLowerCase().replace(/^i /, 'I ')}.`, ['Look', () => go(`/inbox/${l.id}`)]); }, [say]);
-  const { letters = [], sent } = useInbox(!!me, arrived), letter = path.startsWith('/inbox/') ? letters.find((l) => l.id === path.slice(7)) : undefined, pickFind = useRef<(n: number) => void>(null), byHand = () => { throwIn(false); fillIn('new'); };
+  const { letters = NONE, sent } = useInbox(!!me, arrived), letter = path.startsWith('/inbox/') ? letters.find((l) => l.id === path.slice(7)) : undefined, pickFind = useRef<(n: number) => void>(null), byHand = () => { throwIn(false); fillIn('new'); };
+  // What was shared or thrown in without a connection goes by itself, as soon as it can (CAP-3)
+  const waiting = useOutbox(!!me && online, plan.dataUpdatedAt, (id, name) => { sent(id); if (location.pathname === '/share') go(`/inbox/${id}`, true); else say(`${name} is in your Inbox now.`, ['Look', () => go(`/inbox/${id}`)]); });
   // N is the mail slot, on every page
   const ready = !!me && path !== '/start';
   useEffect(() => {
@@ -95,7 +99,7 @@ export function App() {
   const onStreet = useCallback((x: number, step: number) => { const e = street.current, key = `${Math.round(x)} ${Math.round(step * 7)}`; if (!e || e.dataset['at'] === key) return; e.dataset['at'] = key; e.style.left = `${Math.round(x - e.parentElement!.getBoundingClientRect().left)}px`; e.style.width = `${Math.round(step * 7)}px`; }, []);
 
   const common = { onHole: setHole, say };
-  const page = !me ? (refused ? <SignIn now={now} problem={problem} onHole={setHole} /> : <Nobody onHole={setHole} {...(user.isError && { onAgain: () => void user.refetch() })} />)
+  const page = !me ? (refused ? <SignIn now={now} problem={problem} waits={waiting.length > 0} onHole={setHole} /> : <Nobody onHole={setHole} {...(user.isError && { onAgain: () => void user.refetch() })} />)
     : path === '/start' ? <Start {...common} me={me} steps={steps} />
     : path === '/settings' ? <Settings {...common} me={me} plan={plan.data} send={send} onVisit={show} effects={effects} onEffects={(v) => { setFlat(false); choose(v); }} onSignedOut={() => { forget(); q.clear(); location.assign('/start'); }} />
     : path === '/routine' && plan.data ? <Routine {...common} plan={plan.data} tz={tz} send={send} cordRef={cord} words={level === 'off'} onWindow={show} onOpen={look} onWeekly={() => fillIn('weekly')} />
@@ -109,7 +113,7 @@ export function App() {
     : path === '/priorities' && plan.data ? <Priorities {...common} plan={plan.data} send={send} onVisit={show} />
     : path === '/later' && plan.data ? <Later {...common} plan={plan.data} send={send} onVisit={show} onOpen={look} onAdd={() => fillIn('later')} />
     : letter && plan.data ? <OneLetter {...common} letter={letter} letters={letters} plan={plan.data} send={send} onVisit={show} onHand={byHand} pickRef={pickFind} />
-    : path.startsWith('/inbox') && plan.data ? <Inbox {...common} letters={letters} plan={plan.data} send={send} onVisit={show} onThrow={() => throwIn(true)} />
+    : (path.startsWith('/inbox') || path === '/share') && plan.data ? <Inbox {...common} letters={letters} waiting={waiting} plan={plan.data} send={send} onVisit={show} onThrow={() => throwIn(true)} />
     : thing && plan.data ? <One {...common} plan={plan.data} id={thing} tz={tz} send={send} onChange={fillIn} />
     : <Today {...common} plan={plan.data} tz={tz} now={now} steps={steps} send={send} limitRef={limit} onOpen={look} onThrow={() => throwIn(true)} onLife={() => change(true)} {...(plan.isError && { onAgain: () => void plan.refetch() })} />;
   const tap = (id: string) => { if (!me || thing) return; if (id.startsWith('@letter/')) return go(`/inbox/${id.slice(8)}`); if (id.startsWith('@find/')) return pickFind.current?.(+id.slice(6)); if (id.startsWith('@day/')) house.current?.(+id.slice(5)); else if (id === '@desk') go('/settings'); else if (path === '/start') go('/today'); else if (id !== '@event') look(id.split('/')[0]!); else if (day.event) look(day.event.id); };
@@ -124,8 +128,8 @@ export function App() {
     <div onClick={follow}>
       {level !== 'off' && <Picture day={day} visit={visit} eye={eye} onLine={onLine} onStreet={onStreet} onCord={(dy) => cord.current?.(dy)} hole={hole} effects={level} onTap={tap} onImpossible={() => setFlat(true)} />}
       <div key={me ? path : 'door'}><Net page>{page}</Net></div>
-      {me && path !== '/start' && <Bar places={PLACES} more={[...MORE.map((p) => (p.href === '/inbox' ? { ...p, count: toSort(letters) } : p)), ...(steps.length < 3 ? [FIRST] : [])]} current={letter ? '/inbox' : thing || ['/today/full', '/why', '/morning', '/evening'].includes(path) ? '/today' : path === '/month' ? '/week' : path} onThrow={() => throwIn(true)} />}
-      {me && <Dump open={dump} onSent={(id) => { throwIn(false); sent(id); go('/inbox'); }} onHand={byHand} onClose={() => throwIn(false)} />}
+      {me && path !== '/start' && <Bar places={PLACES} more={[...MORE.map((p) => (p.href === '/inbox' ? { ...p, count: toSort(letters) } : p)), ...(steps.length < 3 ? [FIRST] : [])]} current={letter || path === '/share' ? '/inbox' : thing || ['/today/full', '/why', '/morning', '/evening'].includes(path) ? '/today' : path === '/month' ? '/week' : path} onThrow={() => throwIn(true)} />}
+      {me && <Dump open={dump} onSent={(id) => { throwIn(false); sent(id); go('/inbox'); }} onSafe={() => { throwIn(false); void q.invalidateQueries({ queryKey: ['outbox'] }); say('No connection. It is safe on this phone, and I read it as soon as I can.'); }} onHand={byHand} onClose={() => throwIn(false)} />}
       {plan.data && <><ThrowIn slip={slip} areas={plan.data.areas} day={plan.data.day} tz={tz} send={send} onClose={() => fillIn(null)} /><Life open={life} plan={plan.data} send={send} onThrow={() => { change(false); fillIn('new'); }} onClose={() => change(false)} /></>}
       <Sheet title="Is that all right?" open={!!question} onClose={() => question?.answer(false)}><p>{question?.ask}</p><div className="actions"><Button look="main" data-first="" onClick={() => question?.answer(true)}>Yes, do it</Button><Button onClick={() => question?.answer(false)}>No, leave it</Button></div></Sheet>
       <Toast message={message} onGone={() => setMessage(null)} />

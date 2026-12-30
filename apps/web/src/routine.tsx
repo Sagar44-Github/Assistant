@@ -1,4 +1,4 @@
-import { type Block, clash, clock, DAWN, everyWeek, mins, NIGHT, type Plan, type Routine as Week, USUAL, type UsualDay } from '@app/domain';
+import { type Block, clash, clock, DAWN, ends, rhythm, mins, NIGHT, type Plan, type Routine as Week, USUAL, type UsualDay } from '@app/domain';
 import { Button, Field, Page, Picks, Row, Sheet } from '@app/ui';
 import type { Sill, SillDay, Visit } from '@app/ui/stage';
 import { type FormEvent, type KeyboardEvent, type PointerEvent, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
@@ -81,7 +81,7 @@ export function Routine({ plan, tz, send, words, cordRef, onHole, onWindow, onOp
       <ul className="list"><Row name="Classes and all that comes every week" note={weekly.length ? `${weekly.length} ${weekly.length === 1 ? 'thing' : 'things'} every week. I plan around ${weekly.length === 1 ? 'it' : 'them'}.` : 'None yet. Tell me, and I plan around them.'} {...(!weekly.length && { tone: 'lamp' as const })} onOpen={() => open('weekly')} /></ul>
 
       <Sheet title="Every week" open={sheet === 'weekly'} onClose={() => open(null)}>
-        <ul className="list">{weekly.map((i) => <Row key={i.id} name={i.title} note={`${everyWeek(i.weekdays!).replace(/^e/, 'E')}, ${span(i, tz)}`} onOpen={() => onOpen(i.id)} />)}</ul>
+        <ul className="list">{weekly.map((i) => <Row key={i.id} name={i.title} note={`${rhythm(i).replace(/^e/, 'E')}, ${span(i, tz)}${ends(i)}`} onOpen={() => onOpen(i.id)} />)}</ul>
         {!weekly.length && <p className="small">A class, a training, a call: whatever is at the same time every week.</p>}
         <div className="actions"><Button look="main" data-first="" onClick={onWeekly}>Add {weekly.length ? 'another one' : 'the first one'}</Button><Button onClick={() => open(null)}>Close</Button></div>
       </Sheet>

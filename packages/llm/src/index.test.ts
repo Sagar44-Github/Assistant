@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { type Book, createLlm, FREE, outside, type Prompt } from './index.ts';
 
-type Step = { status?: number; content?: string; wait?: string; cut?: boolean } | Error;
+type Step = { status?: number; refused?: string; content?: string; wait?: string; cut?: boolean } | Error;
 function setup(steps: Step[], used = { requests: 0, tokens: 0 }, slot: Prompt['slot'] = 'main') {
   let at = Date.parse('2026-12-30T08:00:00Z');
   const asked: { model: string; messages: { role: string; content: string }[] }[] = [], waits: number[] = [], calls: Parameters<Book['add']>[0][] = [];
@@ -11,7 +11,7 @@ function setup(steps: Step[], used = { requests: 0, tokens: 0 }, slot: Prompt['s
     fetch: async (_url, o) => {
       asked.push(JSON.parse(String(o?.body)));
       const s = steps.shift(); if (!s) throw new Error('not expected'); if (s instanceof Error) throw s;
-      return Response.json(s.status ? { error: {} } : { choices: [{ message: { content: s.content }, finish_reason: s.cut ? 'length' : 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 20 } }, { status: s.status ?? 200, headers: s.wait ? { 'retry-after': s.wait } : {} });
+      return Response.json(s.status ? { error: { failed_generation: s.refused } } : { choices: [{ message: { content: s.content }, finish_reason: s.cut ? 'length' : 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 20 } }, { status: s.status ?? 200, headers: s.wait ? { 'retry-after': s.wait } : {} });
     },
   });
   const book: Book = { used: async (model) => (model === 'big' ? used : { requests: 0, tokens: 0 }), add: async (c) => void calls.push(c) };
@@ -28,6 +28,10 @@ describe('the way to the AI', () => {
   it('says so when there is no key', async () => {
     const llm = createLlm({ key: undefined, url: 'x', models: { main: '', light: '', vision: '' } });
     expect(await llm.complete({ prompt: { id: 'x', slot: 'main', out: 1, text: '' }, text: '', schema: z.string(), book: {} as Book })).toEqual({ ok: false, why: 'off' });
+  });
+  it('an answer that the provider refused is checked by us, and corrected once', async () => {
+    const s = setup([{ status: 400, refused: '{"n":"lab"}' }, good]);
+    expect(await s.ask()).toMatchObject({ ok: true, data: { n: 1 } }); expect(s.asked[1]!.messages.at(-1)!.content).toContain('n');
   });
   it('asks once more when the answer has the wrong shape, not twice', async () => {
     expect(await setup([{ content: 'Sure! 1' }, good]).ask()).toMatchObject({ ok: true });

@@ -1,4 +1,4 @@
-import { addDays, dayWords, daysBetween, type Entry, everyWeek, type Item, mins, type Plan } from '@app/domain';
+import { addDays, dayWords, daysBetween, type Entry, comesOn, rhythm, type Item, mins, type Plan } from '@app/domain';
 import { Button } from '@app/ui';
 import { type PointerEvent, type ReactNode, useMemo, useState } from 'react';
 import type { Send } from './changes.ts';
@@ -7,7 +7,7 @@ import { cap, due, span } from './today.tsx';
 
 // What the week and the month know about their days, and the one way to move something to another day.
 export const weekday = (d: string) => new Date(d).getUTCDay();
-export const isOn = (i: Item, d: string) => (i.type === 'event' || i.type === 'fixed') && (i.weekdays ? d >= i.day && i.weekdays.includes(weekday(d)) : i.day === d);
+export const isOn = (i: Item, d: string) => (i.type === 'event' || i.type === 'fixed') && (i.weekdays ? comesOn(i, i.day, d) : i.day === d);
 
 export function useDays(plan: Plan, tz: string, send: Send, say: Say, onMoved: (day: string) => void) {
   const [pick, choose] = useState<string | null>(null), [to, aim] = useState<string | null>(null), today = plan.day, item = useMemo(() => new Map(plan.items.map((i) => [i.id, i])), [plan.items]);
@@ -42,7 +42,7 @@ export function DayList({ plan, tz, day, days, hand, onOpen }: { plan: Plan; tz:
     <>
       <div><h2>{days.name(day)}</h2><p className="small">{cap(days.much(day))}</p></div>
       <ul className="list">
-        {fixed.map((i) => <li key={i.id}>{row(i.id, i.title, `${span(i, tz) || 'All day'}${i.weekdays ? `, ${everyWeek(i.weekdays)}` : ''}`)}</li>)}
+        {fixed.map((i) => <li key={i.id}>{row(i.id, i.title, `${span(i, tz) || 'All day'}${i.weekdays ? `, ${rhythm(i)}` : ''}`)}</li>)}
         {l.map((e) => { const i = days.item.get(e.itemId)!, goal = e.kind === 'goal'; return (
           <li key={e.id} className={[e.done ? 'is-done' : 'with-grab', hand?.gone === e.id && 'gone'].filter(Boolean).join(' ')}>
             {row(i.id, i.title, e.done ? 'Done, the light is off' : goal ? `${mins(e.minutes)}, if there is time` : `${mins(e.minutes)}${e.parts > 1 ? `, part ${e.part} of ${e.parts}` : ''}, ${due(i, plan.day, tz)}${e.pinned ? '. You put it here' : ''}`)}

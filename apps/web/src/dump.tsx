@@ -1,16 +1,17 @@
 import { MOST, type NewLetter } from '@app/domain';
 import { Button, Sheet } from '@app/ui';
 import { type FormEvent, useRef, useState } from 'react';
-import { api } from './api.ts';
-import { type Part, partOf, Unreadable } from './files.ts';
+import { api, ApiError } from './api.ts';
+import { letterOf, type Part, partOf, Unreadable } from './files.ts';
+import { outbox } from './outbox.ts';
 import { said } from './pages.tsx';
 
-type Props = { onSent(id: string): void; onHand(): void; onClose(): void };
+type Props = { onSent(id: string): void; /** It waits on this phone */ onSafe(): void; onHand(): void; onClose(): void };
 let draft = ''; // a tap beside the sheet must not cost a long text
 
 /** Anything goes in here (CAP-1, CAP-2): a text, a photo, a PDF. What is in it together becomes one letter in the Inbox. */
 export const Dump = ({ open, ...rest }: Props & { open: boolean }) => <Sheet title="Throw something in" open={open} onClose={rest.onClose}><Slot {...rest} /></Sheet>;
-function Slot({ onSent, onHand, onClose }: Props) {
+function Slot({ onSent, onSafe, onHand, onClose }: Props) {
   const [text, write] = useState(draft), [parts, put] = useState<Part[]>([]), [busy, wait] = useState(''), [wrong, tell] = useState(''), camera = useRef<HTMLInputElement>(null), files = useRef<HTMLInputElement>(null);
   const type = (s: string) => { draft = s; write(s); };
   const take = async (list: Iterable<File>) => {
@@ -40,14 +41,18 @@ function Slot({ onSent, onHand, onClose }: Props) {
   };
   const send = async (e: FormEvent) => {
     e.preventDefault();
-    const words = text.trim(), pages: NewLetter['pages'] = [...(words ? [{ text: words }] : []), ...parts.flatMap((p) => p.pages)], first = words.split('\n')[0]!.trim();
-    if (!pages.length) return tell('Write something, or give me a photo or a file.');
-    if (pages.reduce((n, p) => n + ('text' in p ? p.text.length : 0), 0) > MOST.letters) return tell('That is too long for one letter. Throw it in as two.');
+    let letter: NewLetter;
+    try { letter = letterOf(text, parts); } catch (x) { return tell(x instanceof Unreadable ? x.message : said(x)); }
     wait('I put it on the table…'); tell('');
     try {
-      const { id } = await api.throwIn({ kind: parts[0]?.kind ?? 'text', name: parts[0]?.name ?? (first.length > 60 ? `${first.slice(0, 57).trim()}…` : first), pages });
+      const { id } = await api.throwIn(letter);
       draft = ''; onSent(id);
-    } catch (x) { wait(''); tell(said(x)); } // everything stays where it is
+    } catch (x) {
+      try { // no connection: it waits on this phone, and goes by itself later
+        if (!(x instanceof ApiError && x.code === 'OFFLINE')) throw x;
+        await outbox.put({ name: letter.name, letter }); draft = ''; onSafe();
+      } catch { wait(''); tell(said(x)); } // everything stays where it is
+    }
   };
   const pick = (list: HTMLInputElement) => { void take([...list.files!]); list.value = ''; };
   return (

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { Areas, area, Limits, ORDER, share } from './board.ts';
 import { Calls } from './calls.ts';
-import { addDays, clock, daysBetween, dayWords, isTimeZone, mins } from './time.ts';
+import { addDays, clock, daysBetween, dayWords, isTimeZone, longDay, mins } from './time.ts';
 
 /** What is seen in the window, see docs/design/design-system.md, section 3. */
 export const SCENES = {
@@ -24,8 +24,8 @@ export const NewItem = z.discriminatedUnion('type', [
   /** exam: study before it, with revision at the end. deadline: must be done by then. task: may wait a little when there is no room. */
   z.strictObject({ type: z.literal('work'), kind: z.enum(KINDS).optional(), title, scene, minutes: z.int().min(5).max(6000).multipleOf(5), /** Nobody said yet that the minutes are right */ guessed: z.boolean().optional(), day, time: time.optional(), area: part, notes }),
   z.strictObject({ type: z.literal('event'), title, scene, day, area: part, notes }),
-  /** `weekdays`: every week on these days, 0 is Sunday. `day` is then the first day it can be on. */
-  z.strictObject({ type: z.literal('fixed'), title, scene, day, from: time, to: time, weekdays: z.array(z.int().min(0).max(6)).min(1).max(7).optional(), area: part, notes }),
+  /** `weekdays`: every week on these days, 0 is Sunday. `day` is then the first day it can be on, `until` the last one. `every`: 2 is every second week, counted from the week of `day`. */
+  z.strictObject({ type: z.literal('fixed'), title, scene, day, from: time, to: time, weekdays: z.array(z.int().min(0).max(6)).min(1).max(7).optional(), until: day.optional(), every: z.literal(2).optional(), area: part, notes }),
   z.strictObject({ type: z.literal('goal'), title, scene, area: part, notes }),
   /** No date yet (VEW-3). It waits, and the planner does not know it. */
   z.strictObject({ type: z.literal('later'), title, scene, area: part, notes }),
@@ -68,11 +68,16 @@ export function clash(s: UsualDay, id: string, at: number, len = 0) {
 }
 export const usualProblem = (s: UsualDay) => (new Set(s.blocks.map((b) => b.id)).size < s.blocks.length ? 'Something is in there twice.' : [{ id: 'wake', at: s.wake, len: 0 }, { id: 'sleep', at: s.sleep, len: 0 }, ...s.blocks].map((b) => clash(s, b.id, b.at, b.len)).find(Boolean) ?? '');
 
-/** What comes every week: is it on this day? */
-export const repeats = (days: number[], day: string) => days.includes(weekday(day));
+export type Weekly = { weekdays?: number[] | null | undefined; until?: string | null | undefined; every?: number | null | undefined };
+const week = (day: string) => Math.floor((Date.parse(day) / 86_400_000 + 3) / 7); // counted from Monday to Sunday
+/** What comes every week: is it on this day? `first`: a day in the week it begins. */
+export const comesOn = (w: Weekly, first: string, day: string) => !!w.weekdays?.includes(weekday(day)) && day >= first && (!w.until || day <= w.until) && (week(day) - week(first)) % (w.every || 1) === 0;
 const NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 /** every Monday and Thursday */
 export const everyWeek = (days: number[]) => { const l = [1, 2, 3, 4, 5, 6, 0].filter((d) => days.includes(d)); return l.length === 7 ? 'every day' : l.join() === '1,2,3,4,5' ? 'Monday to Friday' : `every ${names(l.map((d) => NAMES[d]!))}`; };
+/** every second Monday */
+export const rhythm = ({ weekdays, every }: Weekly) => { const l = everyWeek(weekdays ?? []); return !every ? l : weekdays?.length === 1 ? l.replace('every', 'every second') : `every second week, ${l.replace(/^every (?!day)/, '')}`; };
+export const ends = ({ until }: Weekly) => (until ? `, until ${longDay(until).replace(/^\w+, /, '')}` : '');
 export type NewItem = z.infer<typeof NewItem>;
 
 /** One short question, only when it is really unclear (UND-3). Every answer is the finished thing. `open`: something is still missing, so the form opens with it. */
@@ -101,19 +106,22 @@ export const Op = z.discriminatedUnion('op', [
   /** The whole board in its new order. `renamed`: this line has another name now. */
   z.strictObject({ op: z.literal('areas.set'), areas: Areas, renamed: z.tuple([area, area]).optional() }),
   z.strictObject({ op: z.literal('limits.set'), limits: Limits.nullable() }),
+  /** The words of a letter stay after it was sorted: from now on for all of them, or for one */
+  z.strictObject({ op: z.literal('letters.keep'), keep: z.boolean() }),
+  z.strictObject({ op: z.literal('letter.keep'), id: z.uuid(), keep: z.boolean() }),
   /** What was found in a letter is decided, by its number. What is kept comes as `item.create` in the same change. 'all': the letter goes away. */
   z.strictObject({ op: z.literal('letter.sort'), id: z.uuid(), kept: z.array(z.int().min(0)).max(60), gone: z.union([z.array(z.int().min(0)).max(60), z.literal('all')]) }),
 ]);
 export type Op = z.infer<typeof Op>;
 /** The way back. Made from what was there before, never sent by anybody. */
-export type InverseOp = Extract<Op, { op: 'item.archive' | 'entry.done' | 'day.back' | 'settings.update' | 'calls.set' | 'limits.set' }> | { op: 'item.restore'; id: string; status: 'open' | 'done' }
+export type InverseOp = Extract<Op, { op: 'item.archive' | 'entry.done' | 'day.back' | 'settings.update' | 'calls.set' | 'limits.set' | 'letters.keep' | 'letter.keep' }> | { op: 'item.restore'; id: string; status: 'open' | 'done' }
   | { op: 'item.put' | 'entry.put' | 'day.put'; id: string; row: Record<string, unknown> } | { op: 'routine.put'; routine: Routine | null } | { op: 'areas.put'; areas: string[]; items: { id: string; area: string | null }[] } | { op: 'letter.put'; id: string; states: ('open' | 'kept' | 'gone')[] };
 /** `yes` is the number of the plan the user saw when they agreed. It counts for no other plan. */
 export const NewChange = z.strictObject({ ops: z.array(Op).min(1).max(61), yes: z.int().optional(), /** Only say what it would do. Nothing changes. */ dry: z.boolean().optional() });
 
 // ---------- the plan as the app sees it ----------
 /** `day` is the waking day it belongs to. */
-export const Item = z.object({ id: z.uuid(), type: z.enum(['work', 'event', 'fixed', 'goal', 'later']), kind: z.enum(KINDS).nullable(), area: z.string().nullable(), /** 0 fine, 1 one day left, 2 tight, 3 does not fit */ risk: z.int(), title: z.string(), scene, day, at: when.nullable(), end: when.nullable(), /** It comes every week on these days. `day`, `at` and `end` are the next time. */ weekdays: z.array(z.int()).nullable(), minutes: z.int().nullable(), left: z.int().nullable(), guessed: z.boolean(), notes: z.string().nullable(), /** Days since something of it was done, or since it was thrown in */ waited: z.int() });
+export const Item = z.object({ id: z.uuid(), type: z.enum(['work', 'event', 'fixed', 'goal', 'later']), kind: z.enum(KINDS).nullable(), area: z.string().nullable(), /** 0 fine, 1 one day left, 2 tight, 3 does not fit */ risk: z.int(), title: z.string(), scene, day, at: when.nullable(), end: when.nullable(), /** It comes every week on these days. `day`, `at` and `end` are the next time. */ weekdays: z.array(z.int()).nullable(), until: day.nullable().default(null), /** 2: every second week */ every: z.int().nullable().default(null), minutes: z.int().nullable(), left: z.int().nullable(), guessed: z.boolean(), notes: z.string().nullable(), /** Days since something of it was done, or since it was thrown in */ waited: z.int() });
 export type Item = z.infer<typeof Item>;
 /** `by` is empty when it should be done as soon as possible. */
 export const Entry = z.object({ id: z.uuid(), itemId: z.uuid(), day, minutes: z.int(), by: when.nullable(), done: z.boolean(), part: z.int(), parts: z.int(), kind: z.enum(['work', 'revision', 'goal']), pinned: z.boolean(), reason: z.string() });
@@ -125,7 +133,7 @@ export const Plan = z.object({
   /** Too much: longer days that would help, and if they are enough. `choose`: only things with a hard end are left. */
   overload: z.object({ days: z.array(z.object({ day, minutes: z.int() })), enough: z.boolean(), choose: z.boolean() }).nullable(),
   /** Minutes that were not done in the last three days, when it is too much to catch up by itself. Otherwise 0. */ behind: z.int(), /** When and how the app may call */ calls: Calls,
-  /** The letter board, the first one wins */ areas: z.array(z.string()), /** The most work a day may hold, if the user said so */ limits: Limits.nullable(),
+  /** The letter board, the first one wins */ areas: z.array(z.string()), /** The most work a day may hold, if the user said so */ limits: Limits.nullable(), /** Letters stay after they were sorted */ keep: z.boolean().default(false),
   /** Empty until the user said how their days are. Then USUAL counts. */ routine: Routine.nullable(),
   changes: z.array(z.object({ id: z.uuid(), change: DayChange })), /** Not done on the days before, and planned again */ missed: z.array(z.uuid()), /** Everything is done early: this part could come today */ offer: z.uuid().nullable(),
 });

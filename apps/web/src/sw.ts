@@ -3,6 +3,7 @@ import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from
 import { ExpirationPlugin } from 'workbox-expiration';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { CacheFirst } from 'workbox-strategies';
+import { outbox } from './outbox.ts';
 
 declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: (string | { url: string; revision: string | null })[] };
 
@@ -14,6 +15,18 @@ registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html'), { denyl
 registerRoute(({ url }) => url.origin === self.location.origin && url.pathname.startsWith('/assets/') && /\.(bin|woff2)$/.test(url.pathname), new CacheFirst({ cacheName: 'people-and-fonts', plugins: [new ExpirationPlugin({ maxEntries: 80, purgeOnQuotaError: true })] }));
 // A new version waits until the user says yes.
 self.addEventListener('message', (e) => { if (e.data?.type === 'SKIP_WAITING') void self.skipWaiting(); });
+
+// ---------- shared from another app (CAP-3) ----------
+// Kept on this phone first, so it is safe without a connection and without being signed in. The page reads and sends it.
+registerRoute(({ url }) => url.pathname === '/share', async ({ request }) => {
+  let missed = '';
+  try {
+    const f = await request.formData(), files = f.getAll('files').filter((x) => x instanceof File && x.size > 0) as File[], said = [...new Set((files.length ? ['text', 'url'] : ['title', 'text', 'url']).map((k) => String(f.get(k) ?? '').trim()).filter(Boolean))];
+    const text = said.filter((s) => !said.some((o) => o !== s && o.includes(s))).join('\n'); // many apps put the link into the text as well
+    if (text || files.length) await outbox.put({ name: files[0]?.name || text.split('\n')[0]!.slice(0, 60) || 'A photo', text, files }); else missed = '?missed=1';
+  } catch { missed = '?missed=1'; }
+  return Response.redirect(`/share${missed}`, 303);
+}, 'POST');
 
 // ---------- reminders ----------
 type Reminder = { title: string; body: string; tag: string; url: string; entryId?: string };

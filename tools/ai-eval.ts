@@ -12,7 +12,7 @@ import { recorded } from '../packages/testkit/src/recorded.ts';
 
 const at = (p: string) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 if (existsSync(at('.env.local'))) process.loadEnvFile(at('.env.local'));
-type Want = { title: string; type: string; kind?: string; day?: string; from?: string; to?: string; time?: string; weekdays?: number[]; scene?: string; /** It has to say that something is uncertain */ check?: boolean; /** It has to ask, or it must not */ ask?: boolean; /** A sensible estimate lies between these */ minutes?: [number, number] };
+type Want = { title: string; type: string; kind?: string; day?: string; from?: string; to?: string; time?: string; weekdays?: number[]; until?: string; every?: number; scene?: string; /** It has to say that something is uncertain */ check?: boolean; /** It has to ask, or it must not */ ask?: boolean; /** A sensible estimate lies between these */ minutes?: [number, number] };
 type Case = { name: string; today: string; text: string; safety?: boolean; want: Want[] };
 const only = process.argv.slice(2).filter((a) => !a.startsWith('--')), every = JSON.parse(readFileSync(at('prompts/read/cases.json'), 'utf8')) as Case[], cases = only.length ? every.filter((c) => only.some((o) => c.name.includes(o))) : every, key = process.env['AI_KEY'], id = promptOf('read').id;
 const setup = { key: key ?? 'none', url: process.env['AI_URL'] ?? 'https://api.groq.com/openai/v1', models: { main: process.env['AI_MAIN'] ?? 'openai/gpt-oss-120b', light: 'only-the-main-one', vision: process.env['AI_VISION'] ?? 'qwen/qwen3.8-27b' } };
@@ -25,7 +25,7 @@ const book = { used: async () => ({ requests: 0, tokens: 0 }), add: async () => 
 function wrong(c: Candidate, w: Want) {
   const i = c.item as Record<string, unknown>;
   const long = i['minutes'] as number;
-  return [...(w.minutes && !(long >= w.minutes[0] && long <= w.minutes[1]) ? [`takes ${long} min, not ${w.minutes.join(' to ')}`] : []), ...(['type', 'kind', 'day', 'from', 'to', 'time', 'weekdays', 'scene'] as const).flatMap((k) => (w[k] !== undefined && JSON.stringify(w[k]) !== JSON.stringify(i[k]) ? [`${k} is ${JSON.stringify(i[k])}, not ${JSON.stringify(w[k])}`] : [])), ...(w.ask !== undefined && w.ask !== !!c.ask ? [w.ask ? 'does not ask' : `asks: ${c.ask!.words}`] : []), ...(w.check && !c.ask && !c.check.length && c.unclear === 'no' ? ['does not say it is uncertain'] : [])];
+  return [...(w.minutes && !(long >= w.minutes[0] && long <= w.minutes[1]) ? [`takes ${long} min, not ${w.minutes.join(' to ')}`] : []), ...(['type', 'kind', 'day', 'from', 'to', 'time', 'weekdays', 'until', 'every', 'scene'] as const).flatMap((k) => (w[k] !== undefined && JSON.stringify(w[k]) !== JSON.stringify(i[k]) ? [`${k} is ${JSON.stringify(i[k])}, not ${JSON.stringify(w[k])}`] : [])), ...(w.ask !== undefined && w.ask !== !!c.ask ? [w.ask ? 'does not ask' : `asks: ${c.ask!.words}`] : []), ...(w.check && !c.ask && !c.check.length && c.unclear === 'no' ? ['does not say it is uncertain'] : [])];
 }
 let things = 0, right = 0, extra = 0, unsafe = 0, done = 0;
 for (const c of cases) {

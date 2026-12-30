@@ -39,9 +39,10 @@ function useSwitchCalls(me: Me, devices: Device[], state: Calls | undefined, say
 }
 
 // ---------- the door ----------
-export const SignIn = ({ now, problem, onHole }: { now: number; problem: string | null; onHole(hole: Hole): void }) => (
+export const SignIn = ({ now, problem, waits, onHole }: { now: number; problem: string | null; /** Something lies on this phone */ waits: boolean; onHole(hole: Hole): void }) => (
   <Page look="bare" onHole={onHole} head={<><h1>{hello(now)}</h1><p className="small">This building is private. Come in with your key.</p></>}>
     {problem && <p className="alarm" role="alert">{said(problem)}</p>}
+    {waits && <p>What you shared is safe on this phone. Sign in, and I read it.</p>}
     <div className="actions"><a className="button main" href="/v1/auth/google/start">Sign in with Google</a></div>
   </Page>
 );
@@ -114,6 +115,8 @@ export function Settings({ me, plan, send: save, effects, onEffects, onSignedOut
         <Row mark={fuse('days', 'push')} name="Your usual day" note="Sleep, meals, classes" onOpen={() => go('/routine')} />
         <Row mark={fuse('limit', 'gauge', Math.min(1, plan.capacity / 600))} name="Your limit for a day" note={plan.limits ? limitWords(null, plan.limits) : `As much as fits. Today ${mins(plan.capacity)}`} onOpen={() => ask('limit')} />
         <Row mark={fuse('prio', 'push')} name="What comes first" note={plan.areas.join(', ')} onOpen={() => go('/priorities')} /></>}
+        {plan && <>{part('Your letters')}
+        <Row mark={fuse('keep', 'switch', plan.keep)} name="Keep the words of my letters" note={plan.keep ? 'On. You find them in the Inbox' : 'Off. They go a day after you sorted them'} on={plan.keep} onOpen={() => void save({ op: 'letters.keep', keep: !plan.keep }).catch((e) => say(said(e)))} /></>}
         {part('Is everything all right?')}
         <Row mark={fuse('week', 'lamp', !!week, { bad: !!week && week.onTime < week.sent * 0.9 })} name="Messages of the last week" note={week ? (week.sent ? `${week.onTime} of ${week.sent} came on time` : 'None yet') : 'I do not know'} {...(!!week && week.onTime < week.sent * 0.9 && { tone: 'alarm' as const })} onOpen={() => go('/calls')} />
         <Row mark={fuse('clock', 'lamp', !!h, { bad: late })} name="Clock of the building" note={h ? `Ran ${ago(h.lastTick, 'never')}` : 'I do not know'} {...(late && { tone: 'alarm' as const })} onOpen={() => ask('clock')} />

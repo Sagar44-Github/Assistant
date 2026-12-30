@@ -10,7 +10,7 @@
 
 ## Slices
 
-- [ ] 8.1 Folders: the archive and the desk, folders in folders, papers with kinds, links, used space, your page with the block editor (FLD-1 to FLD-9, MEM-1)
+- [ ] 8.1 Folders: the archive and the desk, folders in folders, papers with kinds, links, used space, your page with the block editor (FLD-1 to FLD-9, MEM-1) *From 6.12: a thrown-in file can be put into a folder and is then kept, the "Letters I kept" move there.*
 - [ ] 8.2 Planner estimates and chat use the notes (MEM-2)
 - [ ] 8.3 Search (VEW-7)
 - [ ] 8.4 First-run guide: routine, priorities, timetable, first dump, reminders, install

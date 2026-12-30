@@ -6,9 +6,9 @@ Claude: read this at the start of a session and update it after every finished s
 
 ## Next step
 
-Phase 6 goes on: 6.1, 6.2 and 6.4 to 6.10 are done. 6.3 stays open until the user gives about 30 real examples. The Groq key is there. Next is 6.11. Phases 4 and 5 are built, their exit gates need several real days with a real phone.
+Phase 6 is built, not closed. 6.3 stays open until the user gives about 30 real examples, and the exit gate needs their real timetable and a real exam notice. Next is Phase 7 (chat), use `start-phase`. Phases 4 and 5 are built, their exit gates need several real days with a real phone.
 
-**Build slices in the order of their numbers** (the user complained about jumping around). **Few tests, no repeated rounds** (the user complained about that several times). Folders have no slice yet, ask the user where they belong.
+**Build slices in the order of their numbers** (the user complained about jumping around). **Few tests, no repeated rounds** (the user complained about that several times). **Do not ask after every step**, decide and go on. Folders are slice 8.1.
 
 Still open and needs the user: the accounts and the phone, steps 1 to 8 in `docs/08-free-setup.md`, section 3. Then slices 1.10 to 1.14 and the exit gates of Phases 1 and 2. Phase 3 closes when the user has typed in their real days, classes and a real week and says that the plan is sensible.
 
@@ -18,12 +18,22 @@ Still open and needs the user: the accounts and the phone, steps 1 to 8 in `docs
 
 ## Log
 
+### Phase 6, the rest: 6.11 to 6.14 (30 December 2026)
+
+- Share from another app: the service worker takes it (`/share`), keeps it on the phone (`outbox.ts`, IndexedDB) and the page reads and sends it as soon as somebody is signed in and there is a connection. The throw-in box does the same when offline.
+- Weekly things have `items.until` and `items.every` (2 is every second week, counted from the week of the first day). `comesOn` in `packages/domain` is the only place that decides on which days. Classes in opposite weeks are no clash.
+- Letters can be kept: `users.keep_letters`, `inbox_sources.keep`, changes `letters.keep` and `letter.keep`. Migration 0011, with a new `system.cleanup`.
+- When the provider refuses an answer because of one wrong word, our own check decides now. Before, a picture name that is not on the list lost the whole timetable.
+- With the real AI: 36 of 37. The one miss: an order hidden in a timetable made it leave out a class. Such lines are shown to the user (`overlooked`), a table with its days only in the top row is not checked.
+- Fixed: "Change this one" in a timetable put the start back to today.
+- Not proved: the share menu and the installed app on a real phone, a real timetable.
+
 ### Phase 6, the timetable: 6.10 (30 December 2026)
 
-- Two or more weekly things in one letter are shown as a week. One yes keeps all of them in one change set, so one undo takes all of them back. Two classes at the same time are said, a wrong one is changed or thrown away right there. Corrections wait in the page (`mine`) until the yes, a reload forgets them.
+- Two or more weekly things in one letter are shown as a week. One yes keeps all of them in one change set, so one undo takes all of them back. Two classes at the same time are said, a wrong one is changed or thrown away right there. Corrections wait on the phone (`fixes` in `device.ts`) until the yes.
 - "Classes begin on 11 January" is found by code (`startOf` in `when.ts`), the user can change the day. A class never gets a question about its day.
 - A PDF page with three or more weekdays is read as a picture, because its text loses the columns and with them the days.
-- Not proved: a real timetable. Not there: the end of a term, a class every second week.
+- Not proved: a real timetable.
 
 ### Phase 6, one short question: 6.9 (30 December 2026)
 

@@ -1,0 +1,40 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
+import { api, ApiError } from './api.ts';
+import { letterOf, type Part, partOf, Unreadable } from './files.ts';
+import { outbox, type Waiting } from './outbox.ts';
+import { said } from './pages.tsx';
+
+/** Opens and sends one after the other. What cannot be read stays and says why, everything else waits for the next time. */
+async function flush(onSent: (id: string, name: string) => void) {
+  for (const w of await outbox.all()) {
+    if (w.why) continue;
+    try {
+      let { letter } = w;
+      if (!letter) {
+        if ((w.tries ?? 0) > 4) throw new Unreadable('I cannot open this. Try a photo of it, or paste its text.');
+        await outbox.put({ ...w, tries: (w.tries ?? 0) + 1 });
+        const parts: Part[] = [];
+        for (const f of w.files ?? []) parts.push(await partOf(f));
+        letter = letterOf(w.text ?? '', parts);
+        await outbox.put({ id: w.id, at: w.at, name: w.name, letter });
+      }
+      const { id } = await api.throwIn(letter);
+      await outbox.drop(w.id);
+      onSent(id, letter.name);
+    } catch (e) {
+      if (e instanceof TypeError || (e instanceof ApiError && !['VALIDATION_FAILED', 'TOO_LARGE'].includes(e.code))) return; // not now: no connection, or nobody is signed in
+      await outbox.put({ ...w, why: e instanceof Unreadable ? e.message : e instanceof ApiError ? said(e) : 'I cannot open this. Try a photo of it, or paste its text.' });
+    }
+  }
+}
+
+/** What lies on this phone. It is sent as soon as somebody is signed in and there is a connection. `beat`: try again when this changes. */
+export function useOutbox(ready: boolean, beat: unknown, onSent: (id: string, name: string) => void): Waiting[] {
+  const q = useQueryClient(), { data = [] } = useQuery({ queryKey: ['outbox'], queryFn: outbox.all, networkMode: 'always', staleTime: Infinity, retry: false }), tell = useRef(onSent), open = data.filter((w) => !w.why).length;
+  useEffect(() => { tell.current = onSent; });
+  useEffect(() => { // only one tab at a time
+    if (ready && open) void navigator.locks.request('outbox', () => flush((...a) => tell.current(...a))).catch(() => {}).finally(() => q.invalidateQueries({ queryKey: ['outbox'] }));
+  }, [ready, open, beat, q]);
+  return data;
+}

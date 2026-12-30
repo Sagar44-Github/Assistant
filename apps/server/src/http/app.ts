@@ -89,6 +89,7 @@ export async function buildApp({ config, db, identity, google, changes, notifica
     // ---------- the letters. What is found in them gets into the plan only through a change, like everything else ----------
     v1.get('/inbox', (req) => inbox.list(me(req).userId, !!read(z.strictObject({ wait: z.literal('1').optional() }), req.query).wait));
     v1.post('/inbox', { ...few, bodyLimit: 16 * 1024 * 1024 }, async (req, reply) => reply.code(201).send(await inbox.submit(me(req).userId, read(NewLetter, req.body))));
+    v1.get('/inbox/kept', (req) => inbox.kept(me(req).userId));
     v1.get('/inbox/:id', (req) => inbox.text(me(req).userId, read(id, req.params).id));
     v1.post('/inbox/:id/read', few, async (req, reply) => { await inbox.again(me(req).userId, read(id, req.params).id); return reply.code(204).send(); });
     v1.get('/devices', (req) => notifications.devices(me(req).userId));
@@ -99,6 +100,12 @@ export async function buildApp({ config, db, identity, google, changes, notifica
     v1.get('/notifications/test', (req) => notifications.lastTest(me(req).userId));
     v1.post('/notifications/test', few, async (req, reply) => reply.code(201).send(await notifications.test(me(req).userId, read(NewTestReminder, req.body).inSeconds)));
   }, { prefix: '/v1' });
+
+  // Another app shared something, but the web app is not set up on that phone yet, so nobody took it there (CAP-3). Then it says so, instead of an error page.
+  await app.register(async (s) => {
+    s.addContentTypeParser('multipart/form-data', (_req, body, done) => { body.resume().on('end', () => done(null)).on('error', done); });
+    s.post('/share', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, (_req, reply) => reply.redirect('/share?missed=1', 303));
+  });
 
   // ---------- the web app from the same address ----------
   const built = existsSync(webRoot);

@@ -1,6 +1,6 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { type Db, llmCalls } from '@app/db';
-import { addDays, type Candidate, longDay, minuteOf, NewItem, orderOf, type Question, said, SCENES, type Scene, startOf, timeOf, weekdaysOf, whenOf } from '@app/domain';
+import { addDays, type Candidate, endOf, longDay, minuteOf, NewItem, orderOf, type Question, said, SCENES, type Scene, startOf, timeOf, weekdaysOf, whenOf } from '@app/domain';
 import { type Answer, type Book, type Llm, outside, promptOf } from '@app/llm';
 import { z } from 'zod';
 
@@ -9,7 +9,7 @@ export const Found = z.strictObject({
   things: z.array(z.strictObject({
     title: z.string(), kind: z.enum(['exam', 'deadline', 'task', 'appointment', 'event', 'weekly', 'goal', 'later']),
     day_words: z.string().nullable(), day_guess: z.string().nullable(), from_words: z.string().nullable(), to_words: z.string().nullable(),
-    minutes: z.number().nullable(), minutes_said: z.boolean(), scene: z.enum(Object.keys(SCENES) as [Scene, ...Scene[]]), area: z.string().nullable(),
+    minutes: z.number().nullable(), minutes_said: z.boolean(), scene: z.enum(Object.keys(SCENES) as [Scene, ...Scene[]]).catch('desk'), /* only a picture, never a reason to lose the letter */ area: z.string().nullable(),
     parts: z.array(z.string()), quote: z.string(), unclear: z.enum(['no', 'kind', 'day']),
   })),
 });
@@ -59,7 +59,9 @@ export function candidatesOf({ things }: Found, { text, today, areas }: Around):
       if (t.kind === 'weekly') {
         const weekdays = weekdaysOf(t.day_words ?? '');
         if (!weekdays.length || !from) return later('Which day of the week, and at what time?');
-        return { type: 'fixed', ...base, day: startOf(text, today) ?? today, weekdays, ...span() };
+        const first = startOf(text, today) ?? today, until = endOf(text, first), words = `${t.day_words} ${t.quote}`, second = /\b[Ww](?:eek|EEK) B\b/.test(words) || /\beven weeks?\b/i.test(words), every = second || /\b[Ww](?:eek|EEK) A\b/.test(words) || /\b(?:odd weeks?|every (?:second|other|2nd)|alternat\w*|fortnight\w*|bi-?weekly)\b/i.test(words);
+        if (every) check.add(`It comes every second week. Is the first one in the week of ${said(addDays(first, second ? 7 : 0))}?`);
+        return { type: 'fixed', ...base, day: addDays(first, second ? 7 : 0), weekdays, ...span(), ...(until && { until }), ...(every && { every: 2 as const }) };
       }
       if (!day) return later();
       if (day.check) check.add(day.check);

@@ -59,3 +59,12 @@ export async function partOf(file: File): Promise<Part> {
   if (!text || text.includes('\0')) throw new Unreadable(`I can read photos, PDFs and plain text. ${name} is none of them.`);
   return { kind: 'file', name, pages: [{ text: text.slice(0, MOST.letters) }], ...(text.length > MOST.letters && { note: `${name} is very long. I take the first part.` }) };
 }
+
+/** Everything that came in together is one letter. */
+export function letterOf(text: string, parts: Part[]): NewLetter {
+  const words = text.trim(), pages: NewPage[] = [...(words ? [{ text: words }] : []), ...parts.flatMap((p) => p.pages)], first = words.split('\n')[0]!.trim();
+  if (!pages.length) throw new Unreadable('Write something, or give me a photo or a file.');
+  if (pages.length > MOST.pages + 1 || pages.filter((p) => 'picture' in p).length > MOST.pictures) throw new Unreadable(`That is too much at once: ${MOST.pictures} pictures and ${MOST.pages} pages are the most.`);
+  if (pages.reduce((n, p) => n + ('text' in p ? p.text.length : 0), 0) > MOST.letters) throw new Unreadable('That is too long for one letter. Throw it in as two.');
+  return { kind: parts[0]?.kind ?? 'text', name: parts[0]?.name ?? (first.length > 60 ? `${first.slice(0, 57).trim()}…` : first), pages };
+}

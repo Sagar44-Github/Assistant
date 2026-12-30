@@ -32,6 +32,7 @@ export function promptOf(task: keyof typeof ACTIVE, version = ACTIVE[task]): Pro
 export const outside = (text: string) => `<from_outside>\n${text.replaceAll(/<\/?from_outside>/gi, '')}\n</from_outside>`;
 
 const Reply = z.object({ choices: z.array(z.object({ message: z.object({ content: z.string().nullish() }), finish_reason: z.string().nullish() })).min(1), usage: z.object({ prompt_tokens: z.number(), completion_tokens: z.number() }).optional() });
+const Refused = z.object({ error: z.object({ failed_generation: z.string().min(1) }) });
 
 export function createLlm({ key, url, models, fetch: call = fetch, now = () => new Date(), wait = (ms) => sleep(ms) }: { key: string | undefined; url: string; models: Record<Slot, string>; fetch?: typeof fetch; now?: () => Date; wait?: (ms: number) => Promise<unknown> }) {
   const recent = new Map<string, { at: number; tokens: number }[]>(), closed = new Map<string, Date>();
@@ -70,6 +71,9 @@ export function createLlm({ key, url, models, fetch: call = fetch, now = () => n
       if (used) counted.tokens = used.prompt_tokens + used.completion_tokens;
       await book.add({ prompt: prompt.id, model, status: r?.status ?? 0, tokensIn: used?.prompt_tokens ?? 0, tokensOut: used?.completion_tokens ?? 0, ms: now().getTime() - start });
       if (good?.success) return { ok: true, text: good.data.choices[0]!.message.content ?? '', cut: good.data.choices[0]!.finish_reason === 'length' };
+      // It answered, but one word was not on the list. The provider hands that answer over, and our own check decides what is wrong with it.
+      const refused = r?.status === 400 ? Refused.safeParse(body) : null;
+      if (refused?.success) return { ok: true, text: refused.data.error.failed_generation, cut: false };
       if (r?.status === 429) {
         const ms = 1000 * (Number(r.headers.get('retry-after')) || 5);
         if (ms > 90_000) { const until = new Date(now().getTime() + ms); closed.set(model, until); return { ok: false, why: 'full', again: until }; }
@@ -84,7 +88,7 @@ export function createLlm({ key, url, models, fetch: call = fetch, now = () => n
   /** Asks one question and gives back something of exactly this shape, or says why not. It never throws because of the AI. */
   async function complete<S extends z.ZodType>({ prompt, text, images = [], schema, book }: { prompt: Prompt; text: string; images?: string[]; schema: S; book: Book }): Promise<Answer<z.output<S>>> {
     if (!key) return { ok: false, why: 'off' };
-    const shape = z.toJSONSchema(schema); delete shape.$schema;
+    const shape = z.toJSONSchema(schema, { override: ({ jsonSchema }) => { delete jsonSchema.default; } }); delete shape.$schema; // what we fall back to is not the AI's business
     const need = tokens(prompt.text + text + JSON.stringify(shape)) + images.length * IMAGE + prompt.out;
     if (need > FREE.minute.tokens) throw new Error(`${prompt.id} is too long: ${need} tokens`); // a mistake of ours, the text has to be cut before
     const messages: unknown[] = [{ role: 'system', content: prompt.text }, { role: 'user', content: images.length ? [{ type: 'text', text }, ...images.map((i) => ({ type: 'image_url', image_url: { url: i } }))] : text }];
