@@ -25,6 +25,8 @@
 - [x] 6.13 Attack tests: a file that says "delete all tasks" or "ignore your rules" changes nothing *`inbox.db.test.ts` with an AI that obeys, and five cases with the real one. One hidden order made it leave out a class, so lines with a weekday and a time that nothing was made of are shown now (`overlooked`).*
 - [x] 6.14 No AI: the dump is saved, a clear message appears, and it is read later
 
+**Second part, not started:** the reading engine, slices 6.15 to 6.24 in `docs/prompts/reading-engine.md`. The code does the heavy work, the AI only gets what is doubtful.
+
 ## Exit gate
 
 - [ ] Your real timetable and a real exam notice come out right, or the wrong parts are clearly marked

@@ -14,6 +14,8 @@ Claude: read this at the start of a session and update it after every finished s
 4. **Real texts:** a timetable, an exam notice, about 30 messages (6.3). Real days and weeks (exit gates of Phases 3 to 8).
 5. **The name,** then the icon (8.5, 0.10).
 
+6. **The reading engine** (slices 6.15 to 6.24): the user starts it with "Read `docs/prompts/reading-engine.md` and build it."
+
 After that comes Phase 9, real use.
 
 **How things go online:** push `main` to `Sagar44-Github/Assistant`, GitHub runs the checks. Then `assistant-private`, Actions, Deploy. If that fails: Render, Manual Deploy, and if the database changed, first `node --env-file=.env.production packages/db/src/cli.ts migrate` by the user. Claude never reads that file. Changes to backup or deploy are made in `infra/private` and then copied to `assistant-private`.
