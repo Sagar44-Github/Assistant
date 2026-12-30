@@ -8,7 +8,9 @@ export const MOST = { pages: 50, pictures: 10, letters: 100_000, megabytes: 20, 
 const words = z.string().max(MOST.letters);
 /** Where a piece of the text comes from, see `Span` in packages/reader: from, to, page, x, y, w, h, reader, how sure, doubtful letters */
 const Span = z.array(z.int().min(0)).min(9).max(60);
-const NewPage = z.union([z.strictObject({ text: words, from: z.array(Span).max(20_000).optional() }), z.strictObject({ /** Always a JPEG that the app drew itself, so where a photo was taken is gone */ picture: z.string().max(1_500_000).regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/) })]);
+const Jpeg = z.string().max(1_500_000).regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/);
+const NewPage = z.union([z.strictObject({ text: words, from: z.array(Span).max(20_000).optional() }), z.strictObject({ /** Always a JPEG that the app drew itself, so where a photo was taken is gone */ picture: Jpeg, /** What this device made out of it, to compare with */ guess: z.string().max(20_000).optional() }),
+  z.strictObject({ picture: Jpeg, /** Only doubtful lines of other pages, cut out and numbered: which page, from, to */ lines: z.array(z.tuple([z.int().min(0).max(100), z.int().min(0), z.int().min(0)])).min(1).max(24) })]);
 export type NewPage = z.infer<typeof NewPage>;
 /** `hard`: the picture could not be read well */
 export type LetterPage = NewPage | { text: string; hard: true; from?: number[][] };

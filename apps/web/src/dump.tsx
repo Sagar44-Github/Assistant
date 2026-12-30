@@ -5,15 +5,16 @@ import { api, ApiError } from './api.ts';
 import { letterOf, type Part, partOf, Unreadable } from './files.ts';
 import { outbox } from './outbox.ts';
 import { said } from './pages.tsx';
+import { canRead, learnToRead, MEGABYTES } from './reading/eyes.ts';
 import { sendOriginals } from './share.ts';
 
 type Props = { onSent(id: string): void; /** It waits on this phone */ onSafe(): void; onHand(): void; onClose(): void };
-let draft = ''; // a tap beside the sheet must not cost a long text
+let draft = '', notNow = false; // a tap beside the sheet must not cost a long text, and nobody wants to be asked twice
 
 /** Anything goes in here (CAP-1, CAP-2): a text, a photo, a PDF. What is in it together becomes one letter in the Inbox. */
 export const Dump = ({ open, ...rest }: Props & { open: boolean }) => <Sheet title="Throw something in" open={open} onClose={rest.onClose}><Slot {...rest} /></Sheet>;
 function Slot({ onSent, onSafe, onHand, onClose }: Props) {
-  const [text, write] = useState(draft), [parts, put] = useState<Part[]>([]), [busy, wait] = useState(''), [wrong, tell] = useState(''), camera = useRef<HTMLInputElement>(null), files = useRef<HTMLInputElement>(null);
+  const [text, write] = useState(draft), [parts, put] = useState<Part[]>([]), [busy, wait] = useState(''), [wrong, tell] = useState(''), [offer, ask] = useState(false), camera = useRef<HTMLInputElement>(null), files = useRef<HTMLInputElement>(null);
   const type = (s: string) => { draft = s; write(s); };
   const take = async (list: Iterable<File>) => {
     tell('');
@@ -24,9 +25,17 @@ function Slot({ onSent, onSafe, onHand, onClose }: Props) {
         const next = [...all, await partOf(file)], pages = next.flatMap((p) => p.pages);
         if (pages.length > MOST.pages || pages.filter((p) => 'picture' in p).length > MOST.pictures) throw new Unreadable(`That is too much at once: ${MOST.pictures} pictures and ${MOST.pages} pages are the most. Throw the rest in after this.`);
         put(all = next);
+        if (!notNow && next.some((p) => p.unread) && !await canRead()) ask(true);
       } catch (e) { tell(e instanceof Unreadable ? e.message : 'I cannot open this. Try a photo of it, or paste its text.'); }
     }
     wait('');
+  };
+  /** Once, and only after a yes: the models that read photos here on the phone. What is on the table already is read again with them. */
+  const learn = async () => {
+    ask(false); tell('');
+    if (!await learnToRead((share) => wait(`I load what I need for reading: ${Math.round(share * 100)} %`))) { wait(''); tell('That did not work. I read your pictures the way I did before.'); return; }
+    const again: Part[] = []; for (const p of parts) { wait(`I read ${p.name}…`); again.push(p.unread ? await partOf(p.unread).catch(() => p) : p); }
+    put(again); wait('');
   };
   const paste = async () => {
     tell('');
@@ -61,7 +70,8 @@ function Slot({ onSent, onSafe, onHand, onClose }: Props) {
     <form className="form" onSubmit={(e) => void send(e)}>
       <label><span className="unseen">What is it?</span><textarea className="dump" data-first="" value={text} maxLength={MOST.letters} placeholder="A message, a notice, a few words. I look for dates and for things to do." onChange={(e) => type(e.target.value)}
         onPaste={(e) => { if (e.clipboardData.files.length && !e.clipboardData.types.includes('text/plain')) { e.preventDefault(); void take([...e.clipboardData.files]); } }} /></label>
-      {parts.length > 0 && <ul className="list parts">{parts.map((p, k) => <li key={k}><span><b>{p.name}</b><span className="small">{p.note ?? (p.kind === 'photo' ? 'A photo' : `${p.pages.length} ${p.pages.length === 1 ? 'page' : 'pages'}`)}</span></span><Button aria-label={`Take ${p.name} out`} onClick={() => put(parts.filter((x) => x !== p))}>Take out</Button></li>)}</ul>}
+      {parts.length > 0 && <ul className="list parts">{parts.map((p, k) => <li key={k}><span><b>{p.name}</b><span className="small">{p.bad ?? p.note ?? (p.kind === 'photo' ? 'A photo' : `${p.pages.length} ${p.pages.length === 1 ? 'page' : 'pages'}`)}</span></span>{p.bad && <Button onClick={() => { put(parts.filter((x) => x !== p)); camera.current?.click(); }}>Take it again</Button>}<Button aria-label={`Take ${p.name} out`} onClick={() => put(parts.filter((x) => x !== p))}>Take out</Button></li>)}</ul>}
+      {offer && <div className="offer"><p>I can read photos here on your phone, without sending them anywhere. For that I load {MEGABYTES} MB, once.</p><div className="actions"><Button look="main" onClick={() => void learn()}>Load it</Button><Button onClick={() => { notNow = true; ask(false); }}>Not now</Button></div></div>}
       <input ref={camera} hidden type="file" accept="image/*" capture="environment" onChange={(e) => pick(e.target)} />
       <input ref={files} hidden type="file" multiple accept="image/*,application/pdf,text/plain,.txt,.md,.csv" onChange={(e) => pick(e.target)} />
       <div className="actions"><Button onClick={() => camera.current?.click()}>Take a photo</Button><Button onClick={() => files.current?.click()}>Photo, PDF or file</Button><Button onClick={() => void paste()}>Paste</Button></div>

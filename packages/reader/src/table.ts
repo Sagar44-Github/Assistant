@@ -70,7 +70,8 @@ export function gridsOf(rules: Rule[], words: Word[]): { table: Table; words: Wo
       const box = { x: xs[c]!, y: ys[r]!, w: xs[c + cs]! - xs[c]!, h: ys[r + rs]! - ys[r]! };
       cells.push({ r, c, rs, cs, words: lines(mineWords.filter((w) => inside(box, midX(w), midY(w)) && !(midX(w) === right(box)))) });
     }
-    if (cells.filter((c) => c.words.length).length < 3) continue;
+    // ruled paper or a frame is not a table: words have to stand under each other in two columns
+    if (cells.filter((c) => c.words.length).length < 3 || Array.from({ length: C }, (_, k) => cells.filter((c) => c.c === k && c.words.length).length).filter((n) => n > 1).length < 2) continue;
     out.push({ table: apart({ ...area, rows: R, cols: C, cells, xs }), words: mineWords });
   }
   return out;
@@ -99,7 +100,7 @@ export function alignedAt(rows: Seg[][], start: number): { table: Table; end: nu
     if (row.length === 1) { const s = row[0]!; if (gap > 0.75 * h || cols.filter(([a, b]) => s.x < b && right(s) > a).length !== 1) break; } else many++;
     cols = next;
   }
-  if (cols.length < 2 || many < (cols.length > 2 ? 2 : 3)) return null;
+  if (cols.length < 2 || many < (cols.length > 2 ? 2 : 3) + (rows[start]![0]!.words[0]?.by === 'ocr' ? 1 : 0)) return null;
   const used = rows.slice(start, j), colOf = (s: Seg) => cols.findIndex(([a, b]) => midX(s) >= a - 1 && midX(s) <= b + 1), y = used.map((r) => median(r.map(midY))), gaps = y.slice(1).map((v, k) => v - y[k]!), least = Math.min(...gaps), most = Math.max(...gaps), wide = most > 1.25 * least ? Math.sqrt(least * most) : 0;
   const cells: Cell[] = []; let r = -1, filled = new Set<number>();
   used.forEach((row, k) => {

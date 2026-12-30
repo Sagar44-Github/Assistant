@@ -551,7 +551,9 @@ it('a text and a PDF are read, looked through one by one, and nothing is in the 
   await page.getByRole('textbox', { name: 'What is it?' }).fill('Bring the kite tomorrow');
   await page.locator('input[multiple]').setInputFiles({ name: 'notice.pdf', mimeType: 'application/pdf', buffer: Buffer.from(PDF) });
   await page.getByText('2 pages').waitFor();
+  await page.getByText('I can read photos here').waitFor(); // one page is only a picture, and nothing is loaded without a yes
   await healthy(page);
+  await page.getByRole('button', { name: 'Not now' }).click();
   await page.getByRole('button', { name: 'Read it' }).click();
   await page.getByRole('heading', { name: 'Bring the kite' }).waitFor(); // the letter opens by itself
   expect(seen.map((s) => s.images)).toEqual([1, 0]);

@@ -14,19 +14,21 @@ export const Found = z.strictObject({
   })),
 });
 export type Found = z.infer<typeof Found>;
-export type Around = { text: string; today: string; areas: string[]; /** What the user wrote down about it before */ notes?: string };
+export type Around = { text: string; today: string; areas: string[]; /** What the user wrote down about it before */ notes?: string; /** Dates and numbers in the text that could be read wrong */ doubts?: string[] };
 
 const PRIVATE = /\b(?:doctor|dr|dentist|hospital|clinic|surgery|therap\w*|psych\w*|counsell?\w*|medic\w*|blood test|x-?ray|scan|vaccin\w*|physio\w*|gyn\w*|pharmacy|court|lawyer)\b/i;
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const MOST = 60, GUESS = 60;
 
 /** Makes things the app knows out of the answer. What is not certain says so. Nothing is saved here. */
-export function candidatesOf({ things }: Found, { text, today, areas }: Around): Candidate[] {
+export function candidatesOf({ things }: Found, { text, today, areas, doubts = [] }: Around): Candidate[] {
   const all = plain(text), there = (s: string | null) => !!s && all.includes(plain(s)), order = orderOf(text), seen = new Set<string>();
   return things.slice(0, MOST).flatMap((t): Candidate[] => {
     const check = new Set<string>(), title = t.title.replace(/\s+/g, ' ').trim().slice(0, 200).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
     if (!title) return [];
     if (!there(t.quote)) check.add('I cannot find these words in your text.');
+    const spoken = ` ${plain([t.quote, t.day_words, t.from_words, t.to_words, title].join(' '))} `, dim = doubts.filter((w) => plain(w) && spoken.includes(` ${plain(w)} `));
+    if (dim.length) check.add(`I am not sure that I read ${dim.slice(0, 3).map((w) => `“${w}”`).join(' and ')} right.`);
 
     // The day: the words count, and the guess of the AI only when the words say nothing
     let day = there(t.day_words) ? whenOf(t.day_words!, today, order) : null;

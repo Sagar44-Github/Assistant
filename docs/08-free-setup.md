@@ -25,6 +25,7 @@ The app must cost nothing (D21). This file says which free services it uses, the
 1. **Traffic on Render (5 GB a month).** Going over switches the app off until the next month.
    - 3D models, textures, fonts and sounds get a content hash in their file name, are cached by the service worker, and are downloaded again only if they changed.
    - Keep the full download of the app under 40 MB. The app may be heavy, but it is downloaded once. The people of the building are 21 MB of that (compressed), so they are loaded only when a scene needs them, and the big close-up versions only on the page of one task.
+   - **One exception (D45): the readers for photos.** Two small models, 23 MB, come straight from Hugging Face, so they cost no traffic of ours, and what runs them (about 4 MB, compressed) comes from our server. Only after a yes, once per device, and only if somebody has a photo. A phone keeps under 80 MB for it. If they cannot be loaded, everything works as before.
    - Talking to the database counts as traffic too. **pg-boss must not poll every 2 seconds** (its default). Set polling to 60 seconds for every queue and start a job directly after adding it, which is easy because it runs in the same process.
    - No log or debug tool may send large amounts of data out.
 2. **One Render service only.** Two would use up the 750 hours in about 16 days.

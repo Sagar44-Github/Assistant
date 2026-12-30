@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest';
-import { documentOf, garbled, type Rule, type Sheet, sheetOf, type Word, write, blocksOf } from './index.ts';
+import { describe, expect, it } from 'vitest';
+import { asksOf, badly, blocksOf, documentOf, doubtsIn, garbled, grayOf, leanOf, lettersOf, pageIn, type Pixels, repaired, type Rule, settled, rulesIn, type Sheet, sheetOf, stripsOf, type Word, wordsIn, write } from './index.ts';
 
 /** Words at a place, each letter five wide, like a line that was typed */
 const line = (x: number, y: number, text: string, more: Partial<Word> = {}): Word[] => { let at = x; return text.split(' ').map((t) => { const w = { t, x: at, y, w: t.length * 5, h: 10, page: 0, by: 'pdf' as const, sure: 1, ...more }; at += t.length * 5 + 3; return w; }); };
@@ -71,4 +71,62 @@ it('a scan with a printed line above it is still a picture that has to be read',
   const s = drawn([...type(40, 780, 'Scanned copy 0231 of the office'), [10, []], [12, [560, 0, 0, 740, 20, 20]], [85, ['img', 100, 100]], [11, []]]);
   expect(s.holes).toHaveLength(1);
   expect(documentOf([s]).pages[0]!.text).toBe('Scanned copy 0231 of the office');
+});
+
+/** A photo as numbers: `paint` says how bright each point is */
+const photo = (w: number, h: number, paint: (x: number, y: number) => number): Pixels => { const d = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; d[i] = d[i + 1] = d[i + 2] = paint(x, y); d[i + 3] = 255; } return { w, h, d }; };
+/** Lines of "writing": short dark strokes on paper */
+const ink = (x: number, y: number, paper = 220) => (y % 30 < 12 && x % 9 < 4 && x > 60 && x < 540 && y > 60 && y < 740 ? 40 : paper);
+
+it('finds the page on a table and pulls it straight', () => {
+  const lean = 0.06, on = (x: number, y: number) => { const u = x - 90 - (y - 60) * lean, v = y - 60 + (x - 90) * lean; return u > 0 && u < 600 && v > 0 && v < 800 ? ink(u, v) : 70; }, p = photo(800, 960, on), quad = pageIn(grayOf(p, 480))!;
+  expect(quad.map(([x, y]) => [Math.round(x * 800), Math.round(y * 960)])).toEqual([[90, 60], [688, 24], [736, 821], [138, 857]].map(([x, y]) => [expect.closeTo(x!, -1), expect.closeTo(y!, -1)]));
+  const { page, bad, found } = repaired(p);
+  expect(found).toBe(true); expect(bad).toBeNull(); expect(Math.abs(leanOf(grayOf(page, 900)))).toBeLessThan(0.25);
+});
+it('takes a shadow away, and says what is wrong with a photo that is too bad', () => {
+  const shadow = repaired(photo(600, 800, (x, y) => ink(x, y) * (x < 250 ? 0.45 : 1))).page, at = (x: number, y: number) => shadow.d[(Math.round((y / 800) * shadow.h) * shadow.w + Math.round((x / 600) * shadow.w)) * 4]!;
+  expect(Math.abs(at(100, 25) - at(500, 25))).toBeLessThan(16);
+  const say = (f: (x: number, y: number) => number) => badly(grayOf(photo(600, 800, f), 1400), null);
+  expect(say(ink)).toBeNull();
+  expect(say((x, y) => ink(x, y) * 0.2)).toMatch(/^Too dark\. /);
+  expect(say((x, y) => ink(x, y) * (x < 300 ? 0.15 : 1))).toMatch(/dark on the left/);
+  expect(say((x, y) => 130 + 90 * Math.sin(x / 6) * (y % 30 < 12 ? 1 : 0))).toMatch(/blurred/);
+});
+it('sees drawn lines also when they lean a little, and never takes writing for one', () => {
+  const g = grayOf(photo(1100, 800, (x, y) => (Math.abs(y - 200 - x * 0.006) < 1.2 || Math.abs(x - 500) < 1.2 ? 60 : ink(x, y, 245))), 4000), r = rulesIn(g);
+  expect(r).toHaveLength(2); expect(r.filter((l) => l.y1 === l.y2)).toHaveLength(1);
+});
+it('makes words with places out of what the two models say', () => {
+  const map = new Float32Array(100 * 40); for (let y = 10; y < 20; y++) for (let x = 10; x < 90; x++) map[y * 100 + x] = 0.9;
+  const [s] = stripsOf(map, 100, 40, 2, 2); expect(s).toMatchObject({ cx: expect.closeTo(100, 0), cy: expect.closeTo(30, 0), a: 0 }); expect(s!.w).toBeGreaterThan(160);
+  // "Hi 0" in ten steps, the last letter is not sure
+  const line = lettersOf([0, 1, 1, 2, 0, 3, 0, 4, 4, 0], [1, 0.9, 0.99, 0.98, 1, 0.9, 1, 0.6, 0.7, 1], ['H', 'i', ' ', '0']), words = wordsIn(line, s!, 3);
+  expect(words.map((w) => [w.t, w.page, w.by, Math.round(w.sure * 100), w.odd])).toEqual([['Hi', 3, 'ocr', 98, undefined], ['0', 3, 'ocr', 70, [0]]]);
+  expect(words[1]!.x).toBeGreaterThan(words[0]!.x + words[0]!.w);
+});
+
+describe('two readers', () => {
+  const line = (text: string, sure: Record<string, number>) => { const from: number[][] = []; for (const m of text.matchAll(/\S+/g)) from.push([m.index, m.index + m[0].length, 0, m.index * 10, 100, m[0].length * 9, 20, 2, sure[m[0]] ?? 99]); return { text, from }; };
+  it('only asks about lines with a doubtful date, number or word', () => {
+    expect(asksOf(line('Bring your identity card', { card: 80 }))).toEqual([]);
+    expect(asksOf(line('Test on 18 January in Hall 4', { 18: 70 }))).toEqual([{ at: 0, to: 28, x: 0, y: 100, w: 279, h: 20 }]);
+  });
+  it('is sure when both say the same, and keeps the mark when they do not', () => {
+    const l = line('Test on 18 January in Ha11 4', { 18: 70, Ha11: 60 }), again = (text: string) => settled(l, [{ at: 0, to: 28, text }]);
+    expect(doubtsIn(l)).toEqual(['18', 'Ha11']);
+    const same = again('Test on 18 January in Hall 4');
+    expect(same.text).toBe('Test on 18 January in Hall 4'); expect(same.from.map((s) => [same.text.slice(s[0], s[1]), s[7], s[8]])).toContainEqual(['Hall', 3, 40]); expect(same.from.find((s) => same.text.slice(s[0], s[1]) === '18')![8]).toBe(97);
+    const other = again('Test on 13 January in Hall 4');
+    expect(other.text).toContain('13 January'); expect(doubtsIn(other)).toEqual(['13']);
+    // what the first reader was sure about is not thrown away, but it is marked
+    const firm = settled(line('Room B204', {}), [{ at: 0, to: 9, text: 'Room 8204' }]);
+    expect(firm.text).toBe('Room B204'); expect(doubtsIn(firm)).toEqual(['B204']);
+    expect(settled(line('on 18 May', { 18: 50 }), [{ at: 0, to: 9, text: 'on [?] May' }])).toMatchObject({ text: 'on 18 May' });
+  });
+  it('a time that was written anew for the timetable is only compared', () => {
+    const t = { text: 'Monday, 09:00 to 09:50: Maths', from: [[0, 6, 0, 0, 100, 50, 20, 2, 99], [8, 22, 0, 100, 50, 80, 20, 2, 60], [24, 29, 0, 100, 100, 50, 20, 2, 99]] };
+    expect(doubtsIn(settled(t, [{ at: 8, to: 22, text: '9.00-9.50' }]))).toEqual([]);
+    expect(settled(t, [{ at: 8, to: 22, text: '9.00-9.30' }])).toMatchObject({ text: t.text }); expect(doubtsIn(settled(t, [{ at: 8, to: 22, text: '9.00-9.30' }]))).toEqual(['09:00 to 09:50']);
+  });
 });

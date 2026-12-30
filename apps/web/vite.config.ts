@@ -20,6 +20,8 @@ export default defineConfig({
       injectManifest: { globPatterns: ['**/*.{js,css,html,svg,png}', '**/barlow-latin-{300,400,500}-*.woff2'], globIgnores: ['pdf/**', '**/pdf-*.js'], maximumFileSizeToCacheInBytes: 3_000_000 },
     }),
   ],
+  optimizeDeps: { exclude: ['onnxruntime-web'] }, // it looks for its own file beside itself
+  worker: { format: 'es' }, // so a worker can load the big readers only when it needs them
   build: { target: 'es2023', assetsInlineLimit: 0, chunkSizeWarningLimit: 1200 },
   server: { port: 5173, strictPort: true, proxy: { '/v1': server, '/healthz': server } },
 });

@@ -5,7 +5,7 @@ export const READERS = ['data', 'pdf', 'ocr', 'ai'] as const;
 export type Reader = (typeof READERS)[number];
 /** From the upper left corner, in units of the page */
 export type Box = { x: number; y: number; w: number; h: number };
-export type Word = Box & { t: string; page: number; by: Reader; /** 0 to 1 */ sure: number; bold?: boolean; /** Places of letters that can be another one */ odd?: number[]; /** Nobody can see it: white, tiny, covered or beside the page */ unseen?: true; /** Written upwards or downwards */ turned?: true };
+export type Word = Box & { t: string; page: number; by: Reader; /** 0 to 1 */ sure: number; bold?: boolean; /** Places of letters that can be another one */ odd?: number[]; /** Nobody can see it: white, tiny, covered or beside the page */ unseen?: true; /** Written upwards or downwards */ turned?: true; /** Where it is in the picture, if the page there was not flat. The other place is the one on a flat page, for rows and tables. */ seen?: Box };
 /** A drawn line, straight across or straight down */
 export type Rule = { x1: number; y1: number; x2: number; y2: number };
 export type Sheet = { page: number; w: number; h: number; words: Word[]; rules: Rule[]; /** Parts that are only a picture, so their words are missing */ holes: Box[]; /** The letters look right, but the file tells others */ garbled?: true };

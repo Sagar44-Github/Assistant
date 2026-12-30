@@ -10,13 +10,13 @@ export type Leaf = { text: string; from: Span[] };
 export function write(blocks: Block[], size: (page: number) => { w: number; h: number }): Leaf {
   let text = ''; const from: Span[] = [];
   const span = (at: number, to: number, words: Word[], odd: number[] = []) => {
-    const page = words[0]!.page, { w: W, h: H } = size(page), b = around(words.filter((w) => w.page === page)), sure = Math.round(Math.min(...words.map((w) => w.sure)) * 100), last = from.at(-1), part = (n: number) => Math.max(0, Math.min(1000, Math.round(n * 1000)));
+    const page = words[0]!.page, { w: W, h: H } = size(page), b = around(words.filter((w) => w.page === page).map((w) => w.seen ?? w)), sure = Math.round(Math.min(...words.map((w) => w.sure)) * 100), last = from.at(-1), part = (n: number) => Math.max(0, Math.min(1000, Math.round(n * 1000)));
     const box = [part(b.x / W), part(b.y / H), part(b.w / W), part(b.h / H)], by = READERS.indexOf(words[0]!.by);
     // sure words beside each other share one box, so a long document stays small
     if (last && !odd.length && last.length === 9 && sure >= SURE * 100 && last[8]! >= SURE * 100 && last[2] === page && last[7] === by && at - last[1]! <= 1 && Math.abs(last[4]! + last[6]! / 2 - box[1]! - box[3]! / 2) < box[3]! * 0.5 && box[0]! >= last[3]!) { last[1] = to; last[5] = box[0]! + box[2]! - last[3]!; last[8] = Math.min(last[8]!, sure); return; }
     from.push([at, to, page, ...box, by, sure, ...odd]);
   };
-  const put = (words: Word[]) => words.forEach((w, k) => { if (k) text += ' '; const at = text.length; text += w.t.replace(/[|\n]/g, '/'); span(at, text.length, [w], w.odd?.map((o) => at + o)); });
+  const put = (words: Word[]) => words.forEach((w, k) => { if (k) text += ' '; const at = text.length; text += w.t.replace(/[|\n]/g, '/'); span(at, text.length, [w], w.odd?.slice(0, 40).map((o) => at + o)); });
   const told = (s: string, words: Word[]) => { const at = text.length; text += s; if (words.length) span(at, text.length, words); };
   const line = () => { if (text) text += '\n'; };
   const grid = (t: Table) => {

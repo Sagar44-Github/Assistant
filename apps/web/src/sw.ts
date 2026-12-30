@@ -12,7 +12,7 @@ cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
 registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html'), { denylist: [/^\/(v1|internal|healthz|readyz)(\/|$)/] }));
 // Their names change when their content does, so one download is enough.
-registerRoute(({ url }) => url.origin === self.location.origin && url.pathname.startsWith('/assets/') && /\.(bin|woff2)$/.test(url.pathname), new CacheFirst({ cacheName: 'people-and-fonts', plugins: [new ExpirationPlugin({ maxEntries: 80, purgeOnQuotaError: true })] }));
+registerRoute(({ url }) => url.origin === self.location.origin && url.pathname.startsWith('/assets/') && /\.(bin|woff2|wasm)$/.test(url.pathname), new CacheFirst({ cacheName: 'people-and-fonts', plugins: [new ExpirationPlugin({ maxEntries: 80, purgeOnQuotaError: true })] }));
 // A new version waits until the user says yes.
 self.addEventListener('message', (e) => { if (e.data?.type === 'SKIP_WAITING') void self.skipWaiting(); });
 

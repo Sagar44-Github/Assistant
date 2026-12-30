@@ -24,6 +24,21 @@ async function person(...answers: Answer<unknown>[]) {
 }
 const good = (data: unknown): Answer<unknown> => ({ ok: true, data, prompt: 'x' });
 
+it('doubtful lines are read by a second reader, and what still differs is said', async () => {
+  const text = 'Dentist on 14 January at 18:00\nHand in the form by 12 January', span = (word: string, sure: number, at = text.indexOf(word)) => [at, at + word.length, 0, 0, at > 30 ? 50 : 10, 100, 20, 2, sure], from = [span('14', 60), span('18:00', 60), span('12', 60)];
+  const things = [thing({ title: 'Dentist', day_words: '14 January', from_words: '18:00', to_words: '19:00', quote: 'Dentist on 14 January at 18:00' }), thing({ title: 'Hand in the form', kind: 'deadline', day_words: '12 January', minutes: 10, minutes_said: false, quote: 'Hand in the form by 12 January' })];
+  const pages: NewPage[] = [{ text, from }, { picture: (picture as { picture: string }).picture, lines: [[0, 0, 30], [0, 31, text.length]] }];
+  const u = await person(good({ lines: [{ n: 1, text: 'Dentist on 14 January at 18:00' }, { n: 2, text: 'Hand in the form by 13 January' }] }), good({ things: things.map((x) => ({ ...x, quote: x.quote.replace('12', '13'), day_words: x.day_words!.replace('12', '13') })) }));
+  await u.inbox.submit(u.id, { kind: 'photo', name: 'A photo', pages });
+  const [l] = await u.inbox.list(u.id, true);
+  expect(l!.finds.map((f) => f.check.filter((c) => c.startsWith('I am not')))).toEqual([[], ['I am not sure that I read “13” right.']]);
+  expect(JSON.stringify((await u.row()).pages)).not.toContain('data:image');
+  // the second reader is away: the letter is read all the same, and everything doubtful is said
+  const v = await person({ ok: false, why: 'down' }, good({ things }));
+  await v.inbox.submit(v.id, { kind: 'photo', name: 'A photo', pages });
+  expect((await v.inbox.list(v.id, true))[0]!.finds.map((f) => f.check.some((c) => c.startsWith('I am not')))).toEqual([true, true]);
+});
+
 it('a photo is read, nothing is in the plan before the yes, and undo brings the letter back', async () => {
   const text = 'Parents evening on 14 January, 6 pm to 7 pm\nBring the form back by 12 January';
   const u = await person(good({ text, clear: false }), good({ things: [

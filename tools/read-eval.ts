@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // How well does the app read? Opens every document of the measuring set in a real browser, the way the app does, and compares with the truth.
 //   node tools/read-eval.ts                 everything, against the goals (about a minute)
-//   node tools/read-eval.ts timetable       only documents with this word in the name, with what went wrong
+//   node tools/read-eval.ts timetable       only documents with this word in the name (or "one,two"), with what went wrong
 //   node tools/read-eval.ts --keep=6.16     writes the numbers down in tools/read-scores.json
 // No AI is asked. The table says how many requests would have been made.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -47,19 +47,20 @@ const fits = (w: Want, c: Candidate) => { const f = facts(c); return near(w.titl
 
 // ---------- opening the documents in a browser ----------
 const browser = await chromium.launch({ channel: process.platform === 'win32' ? 'msedge' : 'chrome' });
-const docs = (await readSet(browser)).filter((d) => !only || d.name.toLowerCase().includes(only.toLowerCase()));
+const docs = (await readSet(browser)).filter((d) => !only || only.toLowerCase().split(',').some((w) => d.name.toLowerCase().includes(w)));
 const bytes = new Map(docs.map((d, k) => [`/doc/${k}`, d]));
-const vite = await createServer({ root: at('apps/web'), configFile: false, logLevel: 'error', cacheDir: at('.cache/vite-read'), server: { port: 0, host: 'localhost', hmr: false, watch: null }, worker: { format: 'es' }, optimizeDeps: { include: ['pdfjs-dist'] }, plugins: [{ name: 'set', configureServer(s) { s.middlewares.use((req, res, next) => {
+const vite = await createServer({ root: at('apps/web'), configFile: false, logLevel: 'silent', cacheDir: at('.cache/vite-read'), server: { port: 0, host: 'localhost', hmr: false, watch: null }, worker: { format: 'es' }, optimizeDeps: { include: ['pdfjs-dist'], entries: [], exclude: ['onnxruntime-web'] }, plugins: [{ name: 'set', configureServer(s) { s.middlewares.use((req, res, next) => {
   const d = bytes.get(req.url ?? '');
   if (d) { res.end(readFileSync(d.file)); return; }
-  const model = /^\/models\/([\w.]+)$/.exec(req.url ?? '')?.[1];
-  if (model) { res.end(readFileSync(at(`.cache/models/${model}`))); return; }
   if (req.url === '/read.html') { res.setHeader('content-type', 'text/html'); res.end('<!doctype html><title>read</title>'); return; }
   next();
 }); } }] });
 await vite.listen();
 const url = `http://localhost:${(vite.httpServer!.address() as { port: number }).port}/read.html`;
-async function open() { const page = await browser.newPage(); page.on('pageerror', (e) => console.error('  in the page:', e.message)); await page.goto(url); await page.evaluate(async (u) => { await import(/* @vite-ignore */ u); }, '/src/files.ts'); return page; }
+// The models come from .cache/models, so nobody outside is asked
+const context = await browser.newContext(), MODELS = existsSync(at('.cache/models/small_rec.onnx')) && !args.includes('--no-models');
+await context.route('https://huggingface.co/**', (r) => { const u = r.request().url(); return r.fulfill({ body: readFileSync(at(`.cache/models/${u.includes('_det_') ? 'tiny_det' : 'small_rec'}.${u.endsWith('yml') ? 'yml' : 'onnx'}`)), headers: { 'access-control-allow-origin': '*' } }); });
+async function open(models = MODELS) { const page = await context.newPage(); page.on('pageerror', (e) => console.error('  in the page:', e.message)); await page.goto(url); await page.evaluate(async (u) => { await import(/* @vite-ignore */ u); }, '/src/files.ts'); if (models) await page.evaluate(async (u) => (await import(/* @vite-ignore */ u) as { learnToRead(f: () => void): Promise<boolean> }).learnToRead(() => undefined), '/src/reading/eyes.ts').then((ok) => { if (!ok) console.error('  The models did not start.'); }); return page; }
 const run = (page: Page, k: number) => page.evaluate(async ([path, name, type]) => {
   const { partOf } = await import(/* @vite-ignore */ '/src/files.ts' as string) as { partOf(f: File): Promise<{ pages: Got['pages']; note?: string }> };
   const file = new File([await (await fetch(path!)).arrayBuffer()], name!, { type: type! }); let block = 0;
@@ -83,13 +84,15 @@ async function measure(d: Doc, g: Got): Promise<Score> {
 }
 
 // ---------- all of them, a few at a time ----------
-const scores: Score[] = [], texts = new Map<string, string>(), queue = docs.map((_, k) => k);
-await Promise.all(Array.from({ length: Math.min(4, docs.length) }, async () => { const page = await open(); for (let k = queue.shift(); k !== undefined; k = queue.shift()) { const g = await run(page, k); texts.set(docs[k]!.name, g.pages.map((p) => p.text ?? '[picture]').join('\n---\n')); scores[k] = await measure(docs[k]!, g); } await page.close(); }));
+// One page has all the pictures: the models need a lot of memory, and four times that is too much for a small computer
+const seen = (k: number) => ['photo', 'hand', 'bad'].includes(docs[k]!.truth.kind) || /scan|broken|hidden/.test(docs[k]!.name), scores: Score[] = [], texts = new Map<string, string>(), pictures = docs.map((_, k) => k).filter(seen), others = docs.map((_, k) => k).filter((k) => !seen(k));
+let eyes: Page | undefined; // the page with the models stays open for the speed test, two of them do not fit into a small computer
+await Promise.all([pictures, others, others].filter((q) => q.length).map(async (queue) => { const page = await open(MODELS && queue === pictures); for (let k = queue.shift(); k !== undefined; k = queue.shift()) { const g = await run(page, k); if (args.includes('--slow')) console.log(docs[k]!.name, Math.round(g.ms), 'ms'); texts.set(docs[k]!.name, g.pages.map((p) => p.text ?? '[picture]').join('\n---\n')); scores[k] = await measure(docs[k]!, g); } if (queue === pictures) eyes = page; else await page.close(); }));
 // Speed, alone and slowed down four times, the slowest of three
 const speed: Record<string, { ms: number; block: number }> = {};
 for (const [what, name] of [['20 pages', '20 pages.pdf'], ['photo', 'photo, tilted.jpg']] as const) {
   const k = docs.findIndex((d) => d.name === name); if (k < 0) continue;
-  const page = await open(), cdp = await page.context().newCDPSession(page); await run(page, k); // the first one loads the readers
+  const page = what === 'photo' && eyes ? eyes : await open(false), cdp = await page.context().newCDPSession(page); await run(page, k); // the first one loads the readers
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   const three: Got[] = []; for (let n = 0; n < 3; n++) three.push(await run(page, k));
   speed[what] = { ms: Math.max(...three.map((g) => g.ms)), block: Math.max(...three.map((g) => g.block)) }; await page.close();

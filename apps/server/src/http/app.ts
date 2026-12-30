@@ -37,8 +37,9 @@ export async function buildApp({ config, db, identity, google, changes, notifica
 
   await app.register(cookies);
   await app.register(helmet, {
+    // Hugging Face: only the two models that read photos on the device (D45). They run as WebAssembly.
     contentSecurityPolicy: { useDefaults: false, directives: {
-      defaultSrc: ["'none'"], scriptSrc: ["'self'"], styleSrc: ["'self'"], fontSrc: ["'self'"], imgSrc: ["'self'", 'data:', 'blob:'], connectSrc: ["'self'"], workerSrc: ["'self'"], manifestSrc: ["'self'"],
+      defaultSrc: ["'none'"], scriptSrc: ["'self'", "'wasm-unsafe-eval'"], styleSrc: ["'self'"], fontSrc: ["'self'"], imgSrc: ["'self'", 'data:', 'blob:'], connectSrc: ["'self'", 'https://huggingface.co', 'https://*.hf.co'], workerSrc: ["'self'"], manifestSrc: ["'self'"],
       baseUri: ["'none'"], formAction: ["'self'"], frameAncestors: ["'none'"], ...(secure && { upgradeInsecureRequests: [] }),
     } },
     hsts: secure && { maxAge: 31_536_000, includeSubDomains: false },

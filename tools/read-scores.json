@@ -28,5 +28,35 @@
     "20 pages of PDF, seconds": "1.1",
     "One printed photo, seconds": "0.9",
     "Longest stop of the page, ms": "826"
+  },
+  "6.19": {
+    "Numbers that are wrong and not marked": "74",
+    "Numbers that got lost without a word": "59",
+    "Words of a PDF in the right order, %": "99.2",
+    "Words of other files, %": "41.6",
+    "Table cells in the right place, %": "73.5",
+    "Things code finds alone, %": "0.0",
+    "Wrong letters on printed photos, %": "0.0",
+    "Wrong letters in handwriting, no AI, %": "2.8",
+    "Documents that need too many AI requests": "16",
+    "AI requests for all documents": "70",
+    "20 pages of PDF, seconds": "0.2",
+    "One printed photo, seconds": "5.0",
+    "Longest stop of the page, ms": "0"
+  },
+  "6.20": {
+    "Numbers that are wrong and not marked": "70",
+    "Numbers that got lost without a word": "54",
+    "Words of a PDF in the right order, %": "99.2",
+    "Words of other files, %": "41.6",
+    "Table cells in the right place, %": "73.7",
+    "Things code finds alone, %": "0.0",
+    "Wrong letters on printed photos, %": "0.0",
+    "Wrong letters in handwriting, no AI, %": "0.0",
+    "Documents that need too many AI requests": "16",
+    "AI requests for all documents": "70",
+    "20 pages of PDF, seconds": "0.2",
+    "One printed photo, seconds": "5.1",
+    "Longest stop of the page, ms": "0"
   }
 }

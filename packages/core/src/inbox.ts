@@ -3,6 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { and, type Db, desc, eq, inboxSources, isNotNull, isNull, or, papers } from '@app/db';
 import { AppError, type Find, isReading, type KeptLetter, type Letter, type NewLetter } from '@app/domain';
 import { type Answer, type Llm, promptOf } from '@app/llm';
+import { doubtsIn, type Leaf, settled, weighty } from '@app/reader';
 import { z } from 'zod';
 import { notesFor } from './memory.ts';
 import { here, lock } from './planning.ts';
@@ -10,8 +11,12 @@ import { createBook, read } from './read.ts';
 
 /** What the AI may answer about a picture: only the words in it. What they mean is asked afterwards, the same way as for every text. */
 export const Seen = z.strictObject({ text: z.string(), clear: z.boolean() });
+/** What the AI may answer about cut-out lines */
+export const Lines = z.strictObject({ lines: z.array(z.strictObject({ n: z.number(), text: z.string() })) });
+/** Dates and numbers that only the AI saw, not the reader on the phone */
+const alone = (text: string, guess: string) => { const known = new Set(guess.toLowerCase().split(/\s+/)); return text.split(/\s+/).filter((w) => weighty(w) && !known.has(w.toLowerCase())); };
 const HOLD = 12_000, SOON = 5 * 60_000, LATER = 60 * 60_000, FULL = 100;
-const clean = (s: string) => s.replaceAll('\0', ''); // the database cannot keep this one
+const clean = (s: string) => s.replaceAll('\0', ' '); // the database cannot keep this one
 
 /** The letters: kept first, then read, and put into the plan only by the user (through a change set, `letter.sort`). */
 export function createInbox({ db, llm, now, onError }: { db: Db; llm: Llm; now: () => Date; onError: (e: unknown) => void }) {
@@ -26,18 +31,28 @@ export function createInbox({ db, llm, now, onError }: { db: Db; llm: Llm; now: 
     const stop = (r: Extract<Answer<unknown>, { ok: false }>) => put(r.why === 'unclear' ? { status: 'failed', why: r.why } : { why: r.why, again: r.again ?? (llm.on ? new Date(now().getTime() + LATER) : null) });
 
     // A picture that was read is replaced by its words at once. So nothing is asked twice, and no picture stays longer than needed.
-    const pages = [...l.pages];
+    const pages = [...l.pages], doubts = new Set<string>();
     for (const [k, p] of pages.entries()) {
       if (!('picture' in p)) continue;
+      if ('lines' in p) { // the second reader. Without it the words stay marked, and nobody has to wait.
+        const r = await llm.complete({ prompt: promptOf('lines'), text: `Copy the ${p.lines.length} numbered lines in this picture.`, images: [p.picture], schema: Lines, book });
+        if (r.ok) for (const n of new Set(p.lines.map((x) => x[0]))) { const page = pages[n]; if (page && 'text' in page && page.from) pages[n] = settled(page as Leaf, p.lines.flatMap(([m, at, to], q) => { const a = r.data.lines.find((x) => x.n === q + 1); return m === n && a ? [{ at, to, text: clean(a.text) }] : []; })); }
+        pages[k] = { text: '' };
+        await put({ pages });
+        continue;
+      }
       const r = await llm.complete({ prompt: promptOf('look'), text: 'Copy the words in this picture.', images: [p.picture], schema: Seen, book });
       if (!r.ok) return stop(r);
-      pages[k] = { text: clean(r.data.text), ...(!r.data.clear && { hard: true as const }) };
+      const text = clean(r.data.text);
+      if (p.guess) for (const w of alone(text, p.guess)) doubts.add(w);
+      pages[k] = { text, ...(!r.data.clear && { hard: true as const }) };
       await put({ pages });
     }
-    const words = pages.flatMap((p) => ('text' in p ? [p] : [])), text = words.map((p) => p.text).join('\n\n').trim();
+    const words = pages.flatMap((p) => ('text' in p ? [p] : [])), text = words.map((p) => p.text).filter(Boolean).join('\n\n').trim();
+    for (const p of words) if (p.from) for (const w of doubtsIn(p as Leaf)) doubts.add(w);
     if (!text) return stop({ ok: false, why: 'unclear' });
     await db.asUser(userId, (tx) => tx.update(papers).set({ words: text }).where(and(eq(papers.letterId, id), isNull(papers.words)))); // its files know now what is written in them
-    const r = await read(llm, book, { text, today: around.today, areas: around.areas, notes: await notesFor(db, userId, `${l.name}\n${text}`) });
+    const r = await read(llm, book, { text, today: around.today, areas: around.areas, doubts: [...doubts], notes: await notesFor(db, userId, `${l.name}\n${text}`) });
     if (!r.ok) return stop(r);
     const found = r.data.map((c): Find => ({ ...c, check: [...(words.some((p) => 'hard' in p && p.text.includes(c.quote)) ? ['The picture is hard to read.'] : []), ...c.check], state: 'open' }));
     await put({ status: 'found', why: null, again: null, found });
@@ -55,7 +70,7 @@ export function createInbox({ db, llm, now, onError }: { db: Db; llm: Llm; now: 
   return {
     /** Kept first, so it is safe whatever happens next. The same thing twice is the same letter. */
     async submit(userId: string, { kind, name, pages }: NewLetter): Promise<{ id: string }> {
-      const kept = pages.map((p) => ('text' in p ? { text: clean(p.text) } : p)), hash = createHash('sha256').update(JSON.stringify(kept)).digest('hex');
+      const kept = pages.map((p) => ('text' in p ? { ...p, text: clean(p.text) } : p)), hash = createHash('sha256').update(JSON.stringify(kept)).digest('hex');
       const id = await db.asUser(userId, async (tx) => {
         await lock(tx, userId);
         const there = await tx.select({ id: inboxSources.id, hash: inboxSources.hash }).from(inboxSources).where(isNull(inboxSources.doneAt)), same = there.find((l) => l.hash === hash);
