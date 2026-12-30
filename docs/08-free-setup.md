@@ -40,7 +40,7 @@ Do them in this order. Everything Claude has to prepare is ready.
 
 | # | Who | Step |
 | --- | --- | --- |
-| 1 | You | GitHub: an empty repository for the code (done, `Sagar44-Github/Assistant`, public) and a second, empty and **private** one called `assistant-private`. Claude pushes, after your yes. |
+| 1 | You | GitHub: an empty repository for the code (`Sagar44-Github/Assistant`, public) and a second, empty and **private** one called `assistant-private`. Claude pushes, after your yes. **Done.** |
 | 2 | You | Supabase: new project, free plan, region **Southeast Asia (Singapore)**. In the Data API settings turn **Enable Data API off**. In Database settings download the **certificate** and save it as `infra/database-ca.crt` in this folder. |
 | 3 | You | Run `node tools/secrets.ts` in your own terminal. It shows four random values for step 4 and 6. Think of a backup password (12 characters or more) and keep it in a safe place outside the project. Without it the backups are useless. |
 | 4 | You | GitHub, in **`assistant-private`**: Settings, Secrets and variables, Actions, add: `MAINTENANCE_DATABASE_URL` (Supabase, Connect, session pooler, user `postgres.PROJECT`), `DATABASE_URL` (the same address with user `app.PROJECT` and a new password you invent, letters and numbers only), `BACKUP_PASSWORD`. Then Actions, Deploy, Run workflow, tick **The very first time**. |
@@ -51,7 +51,9 @@ Do them in this order. Everything Claude has to prepare is ready.
 | 9 | You, in Phase 6 | Groq account at <https://console.groq.com>, no card. First **Settings, Data Controls**: switch **Zero Data Retention** on. Then **API Keys**, make a key and type it yourself as one line `AI_KEY=...` into the file `.env.local` in the project folder. Git never sees that file. Render asks for the same key in step 6. It may stay empty at first. |
 | 10 | You, **before step 6** | Supabase, Storage: make a bucket called `papers`, **private**. Then Project Settings, API Keys: copy the secret key. Render asks for them in step 6: `FILES_URL` is the project address, like `https://PROJECT.supabase.co`, and `FILES_KEY` is that key. Without them the app does not start, because files on Render's own disk are wiped at every start. |
 
-**Without `assistant-private` (skipped for now):** put `MAINTENANCE_DATABASE_URL` and `DATABASE_URL` from step 4 into `.env.production` in this folder (git never sees it) and run `node --env-file=.env.production packages/db/src/cli.ts migrate`, before every deploy that changes the database. New versions are started by hand in Render (Manual Deploy). There are no backups until step 4 is done.
+**Where we are (30 December 2026):** steps 1 to 3 and 5 to 8 are done, and step 10. Open: the three or four secrets in `assistant-private` (step 4 and the Deploy Hook from step 6), and if the Groq key is in Render (step 9).
+
+**From this computer, without `assistant-private`:** put `MAINTENANCE_DATABASE_URL` and `DATABASE_URL` from step 4 into `.env.production` in this folder (git never sees it) and run `node --env-file=.env.production packages/db/src/cli.ts migrate`, before every deploy that changes the database. New versions are then started by hand in Render (Manual Deploy). There are no backups until step 4 is done.
 
 ### The timer
 
@@ -88,6 +90,20 @@ Model names live in configuration only. **Check the [model list](https://console
 
 **Privacy.** Groq says it does not keep requests by default, except up to 30 days for reliability and abuse checks. Zero Data Retention switches that off too. **Google's free Gemini plan is not allowed** for your real data: its terms say the content is used to improve Google's products, that people may read it, and that you should not send personal information ([terms](https://ai.google.dev/gemini-api/terms)). It is fine for made-up test data.
 
+**Is it good enough?** Yes for this app, because the AI only reads and says in fixed fields what was meant. Days, times and plans come from the code. Our own tests: 36 of 37 things right when reading, 71 of 71 sentences in the chat, 89 of 100 with the small model. Not tested with your real texts yet. The weak point is the amount: 100 requests a day for each model.
+
+**Other free offers, checked on 30 December 2026:**
+
+| Offer | Free | Fits? |
+| --- | --- | --- |
+| OpenRouter, `z-ai/glm-5.3:free` (Chinese model, run by Decart) | 50 requests a day, 20 a minute, no card. Fixed fields work. On OpenRouter's list of offers that keep nothing | **Best second one.** Much stronger in public tests. Only text, no photos. A free offer there can end any day |
+| Cloudflare Workers AI | 10,000 neurons a day, about 75 of our requests with `gpt-oss-120b`, more with `glm-4.7-flash`. The big Chinese models there need a card | Good reserve |
+| Google Gemini, free | Much | **No.** It uses what you send to improve its products |
+| Hugging Face | Nothing without paying | No |
+| Cerebras | 5 dollars once, for 30 days, with a card | No |
+| NVIDIA | For trying out only, not for real use | No |
+| GitHub Models | Closed since 30 July 2026 | No |
+
 ## 5. If something stops being free
 
 | Service | Second choice | What changes |
@@ -96,7 +112,7 @@ Model names live in configuration only. **Check the [model list](https://console
 | Supabase Postgres | Neon. Its free hours run out in about 16 days if the app talks to it all the time, so the timer and job queue would need a redesign. | Connection string, timer |
 | Supabase Cron | Another free pinger such as cron-job.org | Who calls `/internal/tick` |
 | Supabase Storage | Keep no files, only what was read from them. Folders then hold notes and links. | One adapter |
-| Groq | Another provider that does not train on your data, a small model on your own computer, or the Claude API if paying is acceptable one day | One adapter and the evaluation run |
+| Groq | OpenRouter with `z-ai/glm-5.3:free`, or Cloudflare Workers AI (section 4) | One adapter and the evaluation run |
 
 The app never depends on AI to work. Without it you can still add, tick, plan and get reminders by hand.
 
@@ -104,8 +120,8 @@ The app never depends on AI to work. Without it you can still add, tick, plan an
 
 Phase 1 must prove these on the real accounts. If one fails, tell the user and use section 5.
 
-- [ ] Supabase Cron with `pg_net` works on the free plan and calls the app every minute
+- [x] Supabase Cron with `pg_net` works on the free plan and calls the app every minute
 - [ ] The calls keep the Render service awake, and one month stays under 750 hours
-- [ ] A custom database role with RLS works through the shared pooler
+- [x] A custom database role with RLS works through the shared pooler
 - [ ] One day of normal running stays under 100 MB of Render traffic
-- [ ] Web Push arrives on the user's phone with the app closed and battery saver on
+- [ ] Web Push arrives on the user's phone with the app closed and battery saver on *(arrived with the app closed, battery saver is not tried yet)*

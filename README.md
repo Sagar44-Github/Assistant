@@ -1,54 +1,49 @@
-# Your assistant app: how to use this kit
+# assistant
 
-This folder contains everything Claude Code needs to build your app: what it must do, how it is built, the phases, the rules, the tests for the planner, and the skills. You only talk in plain words.
+A personal assistant that plans my days backwards from the deadlines, tells me the truth when it does not fit, and replans when life changes. The app is one building at night: every page is a place in it, and the people in the windows do my tasks and switch off the light when they are done.
 
-## Start
+![Today](docs/design/pictures/today.jpg)
 
-1. Install [Node.js](https://nodejs.org) (22.20 or newer) and [Git](https://git-scm.com/download/win). For Phase 1 you also need [Docker Desktop](https://www.docker.com/products/docker-desktop/).
-2. Open this folder (`D:\Major Project`) in Claude Code. Always this folder, not one inside it.
-3. Say: **Start.**
+`assistant` is a working title. It is made for one person and runs only on free services.
 
-Claude then installs the skills for the first phase and begins the design session with you.
+## What it does
 
-## What you say later
+- **Throw anything in:** text, photos, PDFs, shared messages. It finds the tasks, classes and deadlines in it and asks before it keeps them.
+- **Plans by itself:** what to do today, why this and not that, and honest choices when there is too much.
+- **Talk to it:** one sentence is enough to move, add or finish things. Every change can be taken back.
+- **Speaks up:** reminders arrive on the phone with the app closed.
+- **Works without AI too,** and without the 3D.
 
-| You want | Say, for example |
-|---|---|
-| Go on where you stopped | "Continue" |
-| Something new | "I want to see tomorrow's weather in Today" |
-| Something better | "Make the Today screen more alive" |
-| A bug fixed | "The reminder for the report came twice" |
-| A plan that felt wrong | "Yesterday it put maths before chemistry, that was stupid" |
-| A new look for something | "I don't like the icons, let's find better ones" |
-| To check a phase | "Are we done with this phase?" |
-| To stop | "That's it for today" |
+## Where it stands
 
-You never have to name a skill, a file or a tool. At the end of its answer Claude writes which skills it used.
+Version 1 is built and online. Next comes real use. Details: [`docs/progress.md`](docs/progress.md), all phases: [`docs/05-phase-plan.md`](docs/05-phase-plan.md).
 
-## What only you can do
+## Run it on this computer
 
-- Create the free accounts and type passwords and keys. Claude tells you exactly when and where (`docs/08-free-setup.md`).
-- **Never add a payment card.** Then nothing can ever cost money.
-- Look at things on your phone and say what you feel.
-- Say yes before something is pushed, deployed or deleted.
+You need [Node.js](https://nodejs.org) 24.24 or newer. No account and no Docker.
 
-## What is in here
+```
+corepack pnpm install
+node tools/dev.ts
+```
+
+Then open <http://localhost:5173>. `node tools/check.ts` runs lint, types and all tests.
+
+## What is where
 
 | Place | What |
 |---|---|
-| `CLAUDE.md` | The main instructions. Claude reads them in every session. |
-| `docs/progress.md` | Where we are, what comes next |
-| `docs/phases/` | The phases with their checklists |
-| The numbered files in `docs/` | Everything about the app |
-| `docs/design/` | The brief for our design session, later the design system |
-| `SKILLS.md` | All skills, when they are used, where they come from |
-| `packages/planner/test/fixtures/` | Worked-out planning cases the code must pass |
-| `.claude/` | Rules, own skills, helpers and automatic checks |
-| `tools/` | The skill installer |
-| `archive/original-kits.zip` | Your original files, unchanged |
+| `apps/server`, `apps/web` | The server and the app |
+| `packages/planner` | The planning engine: pure functions, with worked examples as tests |
+| `packages/` | Database, rules, AI, messages, and the 3D parts |
+| `prompts/` | What the AI is told, with the examples that test it |
+| `docs/` | What is decided, what it must do, how it looks |
+| [`docs/08-free-setup.md`](docs/08-free-setup.md) | Putting it online for free, step by step |
+| [`docs/09-when-something-breaks.md`](docs/09-when-something-breaks.md) | Help when something does not work |
+| `infra/private` | Backup and deploy. They run in a private repository |
+| `.claude/`, `CLAUDE.md`, `SKILLS.md` | How Claude Code works on this project |
+| `design-lab/` | The sketches the look comes from |
 
-## If something is odd
+## Working on it with Claude Code
 
-- **Claude does not follow the kit:** check that `D:\Major Project` itself is open, then start a new session.
-- **Skills are missing:** say "install the skills for this phase".
-- **Claude forgot something important:** say "remember this for the project". It writes it into the right file.
+Open this folder and say what you want in plain words, for example "Continue", "Make the Today page more alive", "The reminder for the report came twice" or "That's it for today". Never add a payment card anywhere, then nothing can ever cost money.

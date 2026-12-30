@@ -6,12 +6,17 @@ Claude: read this at the start of a session and update it after every finished s
 
 ## Next step
 
-Phase 8 is built as far as it goes without a phone, not closed. Everything left needs the user:
+**All of version 1 (Phases 0 to 8) is built and online.** The phases are not closed, because what is left needs the user:
 
-1. The accounts and the phone: steps 1 to 10 in `docs/08-free-setup.md`, section 3. Then slices 1.10 to 1.14, 8.6 to 8.8, and the exit gates of Phases 1 to 8.
-   **Online so far:** the code is on GitHub, and the database at Supabase is set up, with the bucket `papers`. The app runs on Render, and the user is signed in with real Google. The timer calls it every minute. A test reminder arrived on the phone with the app closed. Next: backups in the private repository, then real days. Still to try: battery saver, another Google account is refused, speed and heat. New versions are started by hand in Render, Manual Deploy. The user skipped the private repository for now (30 December 2026), so there are **no backups yet**, and the database is set up from this computer: `node --env-file=.env.production packages/db/src/cli.ts migrate`. The user fills that file, Claude never reads it.
-2. The name of the app. Then the icon (8.5).
-3. A new account that goes through the first start without help, and some real days. A real timetable, a real exam notice and about 30 real texts (6.3).
+1. **Backups:** the user puts the secrets into `assistant-private` (step 4 in `docs/08-free-setup.md`, section 3, and the Deploy Hook), then runs Backup once and Deploy once. Until then there is **no copy** of the data. Then slice 1.13 is done.
+2. **The phone:** battery saver, speed, heat, sunlight, another Google account is refused, TalkBack (1.12, 1.14, 8.6 to 8.8).
+3. **AI:** is the Groq key in Render, made in the user's own account, with Zero Data Retention on? The user decides if GLM 5.3 at OpenRouter becomes the second AI (`docs/08-free-setup.md`, section 4).
+4. **Real texts:** a timetable, an exam notice, about 30 messages (6.3). Real days and weeks (exit gates of Phases 3 to 8).
+5. **The name,** then the icon (8.5, 0.10).
+
+After that comes Phase 9, real use.
+
+**How things go online:** push `main` to `Sagar44-Github/Assistant`, GitHub runs the checks. Then `assistant-private`, Actions, Deploy. Until its secrets are there: Render, Manual Deploy, and if the database changed, first `node --env-file=.env.production packages/db/src/cli.ts migrate` by the user. Claude never reads that file. Changes to backup or deploy are made in `infra/private` and then copied to `assistant-private`.
 
 What Claude can still do alone: the chat examples with the new prompt `chat/v2` on the big model (`node tools/chat-eval.ts`, 100 a day, it goes on by itself, then once with `--keep`).
 
@@ -24,6 +29,13 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 - Name of the app, and which phone it is tested on
 
 ## Log
+
+### Online (30 December 2026)
+
+- Code public on GitHub (D43), database and files at Supabase (Singapore), app on Render, sign-in with real Google, the timer calls every minute, and a test reminder arrived on the phone with the app closed. No card anywhere.
+- Backup and deploy are in the private `assistant-private`.
+- Found and fixed on the way: one type that the service worker must not load, a test that only failed on Linux, and a message that named the wrong setting (`FILES_KEY` for an empty `FILES_URL`).
+- Not looked at yet: `req.ip` behind Render's proxies, and if Supabase logs the `alter role` line.
 
 ### Phase 8, complete and strong, built, not closed (30 December 2026)
 
@@ -80,8 +92,8 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 
 ### Phases 1 and 2, built, not closed (29 December 2026)
 
-- Everything runs on this computer: sign-in with a stand-in for Google, the building, the loop, reminders, backup and restore. Everything goes through `packages/core/src/changes.ts`. Decision D40 (smaller tools). Nothing is pushed.
-- Not proved: GitHub, Render, Supabase, real Google, push on a real phone. Check once after the first deploy: `req.ip` behind Render's proxies, and if Supabase logs the `alter role` line. Run `data-guard` and `planner-checker` before Phase 2 is closed.
+- Everything runs on this computer: sign-in with a stand-in for Google, the building, the loop, reminders, backup and restore. Everything goes through `packages/core/src/changes.ts`. Decision D40 (smaller tools). Online since 30 December 2026.
+- Run `data-guard` and `planner-checker` before Phase 2 is closed.
 
 ### Phase 0 closed (29 December 2026)
 

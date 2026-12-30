@@ -22,7 +22,7 @@
 - [x] 1.10 Accounts created and the first deploy to Render and Supabase
 - [x] 1.11 `/internal/tick` with its secret, the Supabase timer, and the heartbeat row *(the timer gets 202 since 30 December 2026)*
 - [ ] 1.12 Web Push: ask permission after a tap, store the device, send a test reminder (NTF-1) *(arrived on the real phone, app closed and screen off, 30 December 2026)*. Still open on the phone: open the app, measure speed and heat, read it in sunlight (0.8)
-- [ ] 1.13 Daily encrypted backup, and one restore done into the local database *(copy and restore proved here, the nightly run needs GitHub)*
+- [ ] 1.13 Daily encrypted backup, and one restore done into the local database *(copy and restore proved here. The nightly run is in `assistant-private`, it waits for the user's secrets)*
 - [ ] 1.14 The five open proofs in `docs/08-free-setup.md`, section 6
 
 ## Exit gate
