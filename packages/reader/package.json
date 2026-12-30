@@ -1,0 +1,1 @@
+{"name":"@app/reader","version":"0.0.0","private":true,"type":"module","exports":"./src/index.ts","dependencies":{"@app/domain":"workspace:*","fflate":"0.8.4"}}

@@ -25,7 +25,18 @@
 - [x] 6.13 Attack tests: a file that says "delete all tasks" or "ignore your rules" changes nothing *`inbox.db.test.ts` with an AI that obeys, and five cases with the real one. One hidden order made it leave out a class, so lines with a weekday and a time that nothing was made of are shown now (`overlooked`).*
 - [x] 6.14 No AI: the dump is saved, a clear message appears, and it is read later
 
-**Second part, not started:** the reading engine, slices 6.15 to 6.24 in `docs/prompts/reading-engine.md`. The code does the heavy work, the AI only gets what is doubtful.
+**Second part: the reading engine** (D45). The code does the heavy work, the AI only gets what is doubtful. The whole wish, the goals and the safety rules are in `docs/prompts/reading-engine.md`. The numbers are made with `node tools/read-eval.ts` and kept in `tools/read-scores.json`.
+
+- [x] 6.15 The measuring set: 40 and more made-up documents whose truth is known, and one command that prints a table *55 documents, `tools/read-set.ts` and `tools/read-eval.ts`. At the start: 71 wrong numbers that nobody marks, 103 that get lost without a word, 66 % of the words of a PDF, no table cell. Open: 5 to 10 photos of real handwriting from the user, in `.cache/samples`.*
+- [ ] 6.16 The word type (page, box, reader, how sure) and the PDF reader: reading order, columns, paragraphs, headings, repeated headers, pages with broken letters, regions that are only pictures, form fields, hidden words
+- [ ] 6.17 Tables from lines and from alignment, merged cells, over several pages. A timetable without AI
+- [ ] 6.18 Pictures: find the page, straighten, crop, turn, even out the light. Say at once if a photo is bad
+- [ ] 6.19 OCR on the phone, models loaded once, with a checked hash
+- [ ] 6.20 Handwriting and doubtful places: cut-outs to the photo model, both readings compared
+- [ ] 6.21 Calendar, Excel, CSV, Word, PowerPoint, mails, web pages, HEIC
+- [ ] 6.22 Dates, times, rooms, codes and weights found by code, the AI only says what they mean
+- [ ] 6.23 Long documents: cut at headings, only promising parts to the AI, and say what was not looked at
+- [ ] 6.24 The cut-out beside each found thing, doubtful letters marked, progress while reading
 
 ## Exit gate
 

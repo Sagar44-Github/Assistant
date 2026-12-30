@@ -6,6 +6,7 @@
   "exports": "./index.html",
   "dependencies": {
     "@app/domain": "workspace:*",
+    "@app/reader": "workspace:*",
     "@app/ui": "workspace:*",
     "@tanstack/react-query": "5.108.10",
     "@tiptap/extension-details": "3.35.3",

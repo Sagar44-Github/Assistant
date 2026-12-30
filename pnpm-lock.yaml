@@ -200,6 +200,9 @@ importers:
       eslint-plugin-react-hooks:
         specifier: 7.1.1
         version: 7.1.1(eslint@10.17.0)
+      fflate:
+        specifier: 0.8.4
+        version: 0.8.4
       playwright:
         specifier: 1.66.1
         version: 1.66.1
@@ -264,6 +267,9 @@ importers:
       '@app/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@app/reader':
+        specifier: workspace:*
+        version: link:../../packages/reader
       '@app/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -376,6 +382,9 @@ importers:
       '@app/planner':
         specifier: workspace:*
         version: link:../planner
+      '@app/reader':
+        specifier: workspace:*
+        version: link:../reader
       openid-client:
         specifier: 6.9.1
         version: 6.9.1
@@ -436,6 +445,15 @@ importers:
         version: 3.6.4
 
   packages/planner: {}
+
+  packages/reader:
+    dependencies:
+      '@app/domain':
+        specifier: workspace:*
+        version: link:../domain
+      fflate:
+        specifier: 0.8.4
+        version: 0.8.4
 
   packages/testkit:
     dependencies:

@@ -7,6 +7,7 @@
   "dependencies": {
     "@app/db": "workspace:*",
     "@app/domain": "workspace:*",
+    "@app/reader": "workspace:*",
     "@app/llm": "workspace:*",
     "@app/notify": "workspace:*",
     "@app/planner": "workspace:*",
