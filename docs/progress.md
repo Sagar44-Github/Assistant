@@ -50,14 +50,15 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 - Online since 30 December 2026, together with the chat fixes. **Next:** the user lives with the app for some days. The first note they paste is 9.2 (plan) or 9.3 (chat).
 - Not proved: on the phone, and with a real mistake.
 
-### Landing page, built, not online (30 December 2026)
+### Landing page, built (30 December 2026)
 
-- The user says it is done. The code is on GitHub. It has no address yet.
+- The user says it is done. It goes online with GitHub Pages: `Assistant`, Actions, "Landing page", Run workflow (`.github/workflows/landing.yml`). Before the first time the user sets Settings, Pages, Source to "GitHub Actions". Address: <https://sagar44-github.github.io/Assistant/>. A push alone changes nothing there.
+- Tried under that sub-folder on this computer: one visit loads 50 files, 15 MB, none missing. The whole folder is 41 MB.
 - `apps/landing` (D46): one evening told by scrolling, in nine parts, with the real 3D places of the app. `node apps/landing/tools/show.mjs`, <http://localhost:4700/?film=on>. Without `?film=on` this computer shows the still version, because Windows asks for less movement (D37).
 - What happens when is in `src/story.ts` (camera, lights, letter, week). `src/main.ts` turns the scroll bar into story time. Every picture depends only on that time, so scrolling back plays it backwards.
 - After a change of the look: `tools/pictures.mjs` and again with `phone`, then look with `tools/look.mjs`.
 - Found on the way: the first picture stood still for seconds, because every room brings its own programs for the graphics chip. The film prepares them all at once (`ready` and `rehearse` in `film.js`). The app could do the same.
-- Not proved: a real phone (speed, heat), Safari and Firefox. Open: where it goes online, and the address of the app if it should get an "Open the app" button.
+- Not proved: a real phone (speed, heat), Safari and Firefox. Open: an "Open the app" button, if the user wants one.
 
 ### The reading engine, slices 6.15 to 6.24, built, not closed (30 December 2026)
 

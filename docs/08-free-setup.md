@@ -16,6 +16,7 @@ The app must cost nothing (D21). This file says which free services it uses, the
 | Sign-in | Google Cloud OAuth client | Free for this use | |
 | Reminders on the phone | Web Push | Free, built into Android Chrome | |
 | Code, checks, daily backup | GitHub: the code is public in `Sagar44-Github/Assistant`, backup and deploy are in the private `assistant-private` (D43). GitHub Actions | Checks in the public one cost nothing. The private one has 2,000 minutes a month (**verify**) | |
+| Landing page | GitHub Pages, from the public `Assistant` | Free for public code. Limits: 1 GB for the page, about 100 GB of visits a month (one visit is up to 15 MB) | [limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) |
 | Error reports | Sentry, developer plan | Enough for one user (**verify**) | |
 
 **Never add a payment card** to Render or Supabase. Without a card, a used-up limit pauses the app. With a card, it creates a bill.
