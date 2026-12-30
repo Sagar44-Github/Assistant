@@ -36,7 +36,7 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 - Wish of the user, D48 and 07, section 3.15. The switch is in Settings, "Times to finish by" (`times.set`, migration 0017). It is on until the user turns it off.
 - `view` in `planning.ts` is the only place that hides the times. What is on today stays on today until the night (`HELD`).
 - Found on the way: things without a time were sorted before things with a real end. Now `endOfPart` in `packages/domain` decides that everywhere.
-- Not proved: a real day with it on the phone.
+- Online since 30 December 2026, together with missed work on top. Not proved: a real day with both on the phone.
 
 ### Missed work comes on top of the next day (30 December 2026)
 
