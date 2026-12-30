@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "missed_on_top" boolean DEFAULT true NOT NULL;

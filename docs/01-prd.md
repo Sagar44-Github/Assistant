@@ -150,7 +150,7 @@ The app replans after every relevant event: a tick, a miss, a partial update, a 
 | --- | --- | --- |
 | RPL-1 | Any trigger above causes a fresh plan so the plan always reflects reality. | V1 |
 | RPL-2 | Every replan is explained in plain words ("I moved chemistry to Thursday because yesterday's tasks slipped"). | V1 |
-| RPL-3 | Missed tasks are rescheduled, and everything else is rebalanced around them. | V1 |
+| RPL-3 | Missed tasks come on top of the next day, also when it is full, and the app says so without asking. A switch lets them go to a day with more room instead (D47). | V1 |
 
 ### 7.8 Overload handling
 

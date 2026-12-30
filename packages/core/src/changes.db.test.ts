@@ -1,6 +1,7 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { and, devices, eq, notifications, planEntries, users } from '@app/db';
 import type { Changed, NewItem, Op, Plan, Proposal } from '@app/domain';
+import { missedWords } from '@app/domain';
 import { fakeClock, testDatabase } from '@app/testkit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createChanges, createNotifications } from './index.ts';
@@ -199,7 +200,7 @@ describe('the day', () => {
     const p = await u.plan();
     expect(p).toMatchObject({ day: '2026-12-30', items: [{ left: 600 }] });
     expect(p.entries.reduce((s, e) => s + e.minutes, 0)).toBe(600);
-    expect((await u.reminders('pending')).map((r) => r.at.toISOString().slice(0, 10))).toEqual(['2026-12-30']);
+    expect((await u.reminders('pending')).map((r) => r.at.toISOString().slice(0, 10))).toEqual(['2026-12-30', '2026-12-30']); // the part of this day, and the missed one on top (D47)
   });
   it('late in the evening nothing more is put into today', async () => {
     const u = await person({ start: '2026-12-29T23:30:00Z' }), r = await u.add(work('Report', '2027-01-04', 60));
@@ -307,6 +308,43 @@ describe('when life changes', () => {
     const p = await u.plan();
     expect(p.missed).toEqual([p.items[0]!.id]);
     expect(p.entries.reduce((s, e) => s + e.minutes, 0)).toBe(300);
+  });
+  describe('what was missed (D47)', () => {
+    /** Tuesday holds 1 hour, every other day 2. The essay is for Tuesday, the report fills Wednesday to the line. */
+    const full = async (...first: Op[]) => {
+      const u = await person(); await u.send({ op: 'limits.set', limits: [120, 120, 60, 120, 120, 120, 120] }, ...first);
+      await u.add(work('Essay', '2027-01-08', 60)); await u.add(work('Report', '2027-01-04', 120));
+      return u;
+    }, on = (p: Plan, day: string) => p.entries.filter((e) => e.day === day).map((e) => `${p.items.find((i) => i.id === e.itemId)!.title} ${e.minutes}`).sort();
+    it('comes on top of the next day, also when it is full, and the day says so', async () => {
+      const u = await full(); expect([on(await u.plan(), '2026-12-29'), on(await u.plan(), '2026-12-30')]).toEqual([['Essay 60'], ['Report 120']]);
+      u.clock.add({ hours: 20 }); await u.minute();
+      let p = await u.plan();
+      expect(on(p, '2026-12-30')).toEqual(['Essay 60', 'Report 120']);
+      expect(p).toMatchObject({ capacity: 180, longer: 60, overflow: [] });
+      expect(plain(missedWords(p))).toBe('Essay was not done before today. It comes on top of today, so today holds 3 h instead of 2 h.');
+      // It stays so after other changes, and when it is done nothing else has to go
+      await u.add(work('Later', '2027-01-20', 60)); expect(on(await u.plan(), '2026-12-30')).toEqual(['Essay 60', 'Report 120']);
+      await u.tick(await u.plan(), 'Essay'); p = (await u.add(work('More', '2027-01-21', 60))).plan;
+      expect(on(p, '2026-12-30')).toEqual(['Essay 60', 'Report 120']); expect(p).toMatchObject({ capacity: 180, longer: 60 });
+    });
+    it('calling it a day, or a late change in the evening, is no way around it', async () => {
+      const a = await full(); a.clock.add({ hours: 13 });
+      expect(on((await a.send({ op: 'day.change', change: { kind: 'over', day: '2026-12-29', from: '21:00' } })).plan, '2026-12-30')).toEqual(['Essay 60', 'Report 120']);
+      const b = await full(); b.clock.add({ hours: 15, minutes: 20 }); // 11:20 PM, too late for an hour of work
+      expect(on((await b.add(work('Later', '2027-01-20', 60))).plan, '2026-12-30')).toEqual(['Essay 60', 'Report 120']);
+    });
+    it('whoever is ill does not have to catch up', async () => {
+      const u = await full(); u.clock.add({ hours: 20 }); await u.minute();
+      const { plan } = await u.send({ op: 'day.change', change: { kind: 'less', from: '2026-12-30', to: '2026-12-30', percent: 30, ease: 0 } });
+      expect(plan.longer).toBe(0); expect(plan.entries.filter((e) => e.day === plan.day).reduce((s, e) => s + e.minutes, 0)).toBeLessThanOrEqual(60);
+    });
+    it('with the switch off it goes to a day with room, and undo puts the switch back', async () => {
+      const u = await full(); u.clock.add({ hours: 20 }); await u.minute();
+      const before = await u.all(), off = await u.send({ op: 'missed.set', top: false });
+      expect(off.plan).toMatchObject({ onTop: false, longer: 0, capacity: 120 }); expect(on(off.plan, '2026-12-30')).toHaveLength(1);
+      await u.undo(off); expect(await u.all()).toEqual(before);
+    });
   });
   it('when it does not fit, the longer days it asks for are really enough', async () => {
     const u = await person(); let p = (await u.add(work('Essay', '2026-12-31', 1700))).plan;

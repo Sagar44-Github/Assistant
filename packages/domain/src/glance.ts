@@ -15,13 +15,20 @@ export function glance(p: Plan, tz: string) {
 }
 /** What cannot make it any more, or slipped before and is on its last day now. The closest end first. Something small that is simply due today is no danger. */
 export const inDanger = (p: Plan) => p.items.filter((i) => i.type === 'work' && !!i.left && (p.overflow.some((o) => o.itemId === i.id) || (i.kind !== 'task' && (i.risk === 3 || (i.risk === 2 && p.missed.includes(i.id)))))).sort(byDay);
+/** What was not done on the days before, and what the app made of it. Nothing to decide here, only to know (D47). */
+export function missedWords(p: Plan) {
+  if (!p.missed.length) return '';
+  const many = p.missed.length > 1, top = p.missed.every((id) => p.entries.some((e) => e.itemId === id && e.day === p.day && e.reason === 'CARRIED')), it = many ? 'They come' : 'It comes';
+  return `${names(p.missed.map((id) => p.items.find((i) => i.id === id)?.title ?? ''))} ${many ? 'were' : 'was'} not done before today. ${top ? `${it} on top of today` : `I planned ${many ? 'them' : 'it'} again`}${p.longer ? `, so today holds ${mins(p.capacity)} instead of ${mins(p.capacity - p.longer)}` : ''}.`;
+}
 /** The one thing to watch today, or nothing. The first that is true wins. */
 export function watch(p: Plan) {
   const title = (id: string) => p.items.find((i) => i.id === id)?.title ?? '', none = p.overflow, tight = inDanger(p)[0], tomorrow = p.items.filter((i) => !i.weekdays && (i.type === 'event' || i.type === 'fixed') && i.day === addDays(p.day, 1));
   return none.length ? `${mins(none.reduce((s, o) => s + o.minutes, 0))} of ${names(none.map((o) => title(o.itemId)))} found no room.`
+    : p.longer ? missedWords(p)
     : p.behind ? `You are ${mins(p.behind)} behind.`
     : tight ? `${tight.title} is at risk, it is due ${dayWords(tight.day, p.day)}.`
-    : p.missed.length ? `${names(p.missed.map(title))} ${p.missed.length > 1 ? 'were' : 'was'} not done before today. I planned ${p.missed.length > 1 ? 'them' : 'it'} again.`
+    : p.missed.length ? missedWords(p)
     : tomorrow.length ? `${names(tomorrow.map((i) => i.title))} ${tomorrow.length > 1 ? 'are' : 'is'} tomorrow.` : '';
 }
 /** What the next day has, in one line. */

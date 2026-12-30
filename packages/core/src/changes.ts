@@ -179,6 +179,9 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
     case 'limits.set':
       await tx.update(users).set({ limits: op.limits });
       return { back: { op: 'limits.set', limits: n.limits }, words: limitWords(n.limits, op.limits) || 'Nothing changed.' };
+    case 'missed.set':
+      await tx.update(users).set({ missedOnTop: op.top });
+      return { back: { op: 'missed.set', top: n.onTop }, words: op.top ? 'From now on missed work comes on top of the next day, also when it is full.' : 'From now on missed work goes to a day with more room.' };
     case 'areas.set': {
       const [from, to] = op.renamed ?? [], gone = n.areas.filter((a) => !op.areas.includes(a));
       if (from && to && (!gone.includes(from) || n.areas.includes(to) || !op.areas.includes(to))) throw meanwhile();
@@ -256,7 +259,7 @@ function effects(before: PlanBefore | null, p: Plan, full: string[], mine: Set<s
 /** Thrown to take everything back: nothing may stay before the user said yes. */
 class Ask extends Error { proposal: Proposal; constructor(p: Proposal) { super('needs a yes'); this.proposal = p; } }
 const FOLDERS: Op['op'][] = ['folder.create', 'folder.update', 'folders.sort', 'folder.write', 'folder.drop', 'paper.link', 'paper.set', 'paper.drop', 'letter.file'];
-const ALWAYS = new Set<Op['op']>(['item.archive', 'folder.drop', 'paper.drop', 'day.change', 'day.back', 'routine.set', 'ends.later']), SMALL = new Set<Op['op']>(['entry.done', 'item.progress', 'settings.update', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
+const ALWAYS = new Set<Op['op']>(['item.archive', 'folder.drop', 'paper.drop', 'day.change', 'day.back', 'routine.set', 'ends.later']), SMALL = new Set<Op['op']>(['entry.done', 'missed.set', 'item.progress', 'settings.update', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
 /** The plan stays as it is */
 const STILL = new Set<Op['op']>(['entry.done', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
 

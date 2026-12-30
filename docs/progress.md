@@ -31,6 +31,12 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 
 ## Log
 
+### Missed work comes on top of the next day (30 December 2026)
+
+- Wish of the user, D47 and 07, section 3.14. The switch is in Settings, "Missed work goes on top" (`missed.set`, migration 0016). The parts carry the reason `CARRIED`.
+- Closing the day early, or a change late in the evening, is no way around it. Who has less time or is ill does not have to catch up.
+- **Next wish, not built:** a version of the app without finish-by times, only how long something takes, also with a switch.
+
 ### Slice 9.1, the button "This was wrong" (30 December 2026)
 
 - Table `mistakes` (migration 0015), `packages/core/src/wrong.ts`, `apps/web/src/wrong.tsx`, rules in `packages/domain/src/wrong.ts`. Only listed fields get into a note (`bare`), things are called T1, T2.
@@ -40,6 +46,7 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 
 ### Landing page, built, not online (30 December 2026)
 
+- The user says it is done. The code is on GitHub. It has no address yet.
 - `apps/landing` (D46): one evening told by scrolling, in nine parts, with the real 3D places of the app. `node apps/landing/tools/show.mjs`, <http://localhost:4700/?film=on>. Without `?film=on` this computer shows the still version, because Windows asks for less movement (D37).
 - What happens when is in `src/story.ts` (camera, lights, letter, week). `src/main.ts` turns the scroll bar into story time. Every picture depends only on that time, so scrolling back plays it backwards.
 - After a change of the look: `tools/pictures.mjs` and again with `phone`, then look with `tools/look.mjs`.

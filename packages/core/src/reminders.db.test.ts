@@ -42,7 +42,7 @@ it('a normal day: morning, before the end, at the end, the evening before, and t
   await u.until('2026-12-29T23:00:00Z');
   expect(u.heard()).toEqual(['07:30 Good morning', '09:30 Dentist', '16:15 Essay', '17:00 Essay', '19:00 Fishing is tomorrow', '21:00 How did today go?']);
   expect(u.rang[0]!.body).toBe('One fixed thing and one task today. The first one should be done by 5 PM. Fishing is tomorrow.');
-  expect(u.rang[5]!.body).toBe('Essay is still open. Tell me, and I plan the rest again.');
+  expect(u.rang[5]!.body).toBe('Essay is still open. What stays open comes on top of tomorrow.');
 });
 it('what is done is never mentioned again, and the evening knows it', async () => {
   const u = await person(), { plan } = await u.add(work('Essay', '2026-12-29', 60, '17:00'));

@@ -256,6 +256,22 @@ An item that already has an entry on day 0 is not listed. If one part is today a
 
 **Tests.** New ones, next to the old: every open work item is either on day 0 or in `notToday` exactly once, and the plan with and without this step is identical.
 
+### 3.14 What was missed (added in version 1.3, decision D47)
+
+There are two ways, and the user has one switch for them (`users.missed_on_top`).
+
+**On top (the usual way).** The caller passes every missed part as a frozen entry with the reason `CARRIED`, for day 0. Before anything else is placed, in the order of deadline, tier and id, each one takes the first day from its own day on with enough **real** time: the `hardCap` without the user's limit. A day may not be after the deadline, only a task may slip `maxSlipDays`. `loadCap` and `hardCap` of that day grow by the part, never above the real time. So everything else has the same room as before, and nothing is pushed away while there is real time. If no day has room, the part is planned like all other work.
+
+- After stage F and 3.7, `loadCap` goes back to what was needed: `max(usual loadCap, min(grown loadCap, used))`.
+- The stability pass leaves these parts alone. Relief may move them, because something more urgent wins.
+- Example: limit 360, day full with 360, 60 missed. The day holds 420 and its limit is 420. With real time for only 400 it stays at 360, and the 60 go to the next day in the same way.
+
+**The caller decides what is `CARRIED`:** parts that were still open when the day changed, and parts that already carry the reason. On the same day also all open parts of today, once the finish-by time of one of them has passed or the user called it a day. What does not fit today any more then comes on top of tomorrow. Goals and pinned parts never. On a day with less time (`exceptionFactor` below 1) nothing is carried: whoever is ill does not have to catch up.
+
+**A day with room (switch off).** The item has `spread: true`. After stage F, its parts leave a day whose `used` is above `loadCap` and go to the emptiest usable day with room under `loadCap`. If there is none, they stay.
+
+Without `CARRIED` and `spread` nothing changes, so every example and fixture stays as it is.
+
 ## 4. Worked examples
 
 Every example uses the example configuration. "Free" is minutes of free time per day before the load factor. With free = 500: loadCap 400, hardCap 500.

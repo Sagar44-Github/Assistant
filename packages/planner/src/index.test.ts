@@ -85,6 +85,33 @@ describe('edge cases (section 5)', () => {
   });
 });
 
+describe('what was missed (3.14)', () => {
+  const run = (items: ItemInput[], today: Partial<DaySpec>, more: Partial<PlanInput> = {}) => plan({ days: Array.from({ length: 7 }, (_, i) => day(i ? {} : today, i)), items, config: CONFIG, ...more });
+  const left = (itemId: string, minutes: number, d = 0): Placed => ({ itemId, day: d, kind: 'work', ordinal: -1, minutes, reason: 'CARRIED' }), on = (r: ReturnType<typeof plan>, d: number) => r.entries.filter((e) => e.day === d).map((e) => [e.itemId, e.minutes]).sort();
+  const full = (o: Partial<ItemInput> = {}) => [task({ id: 'missed', remaining: 60, deadlineDay: 5, ...o }), task({ id: 'today', remaining: 120, deadlineDay: 0 })];
+  it('comes on top of a full day, and the limit of that day grows by it', () => {
+    const days = Array.from({ length: 7 }, (_, i) => ({ ...day({}, i), limit: 120 })), r = plan({ days, items: full(), config: CONFIG, frozen: [left('missed', 60)] });
+    expect(on(r, 0)).toEqual([['missed', 60], ['today', 120]]);
+    expect(r.loads[0]).toMatchObject({ used: 180, loadCap: 180 });
+    expect(r.loads[1]).toMatchObject({ loadCap: 120 });
+  });
+  it('leaves the limit as it is when the day has room anyway', () => {
+    const days = Array.from({ length: 7 }, (_, i) => ({ ...day({}, i), limit: 300 }));
+    expect(plan({ days, items: full(), config: CONFIG, frozen: [left('missed', 60)] }).loads[0]).toMatchObject({ used: 180, loadCap: 300 });
+  });
+  it('never takes more than the time that is really there: then the next day takes it', () => {
+    const r = run(full(), { free: 40 }, { frozen: [left('missed', 60)] });
+    expect(on(r, 1)).toEqual([['missed', 60]]);
+    expect(r.entries.find((e) => e.itemId === 'missed')!.reason).toBe('CARRIED');
+  });
+  it('the gentle way: it leaves a day that is too full, but never too late', () => {
+    const tight = { free: 200 };
+    expect(on(run(full(), tight), 0)).toEqual([['missed', 60], ['today', 120]]);
+    expect(on(run(full({ spread: true }), tight), 0)).toEqual([['today', 120]]);
+    expect(on(run(full({ spread: true, deadlineDay: 0 }), tight), 0)).toEqual([['missed', 60], ['today', 120]]);
+  });
+});
+
 // Section 6, on many made-up lives. The numbers come from a fixed seed, so a failure can be repeated.
 it('keeps its promises in 1500 random schedules', () => {
   let seed = 7;

@@ -25,6 +25,7 @@ export const users = pgTable('users', {
   routine: jsonb().$type<Routine>(), // the usual weekday and weekend. Empty: not said yet.
   calls: jsonb().$type<Calls>(), // when and how the app may call. Empty: USUAL_CALLS.
   areas: jsonb().$type<string[]>(), // the letter board, the first line wins. Empty: AREAS.
+  missedOnTop: boolean('missed_on_top').notNull().default(true), // what was missed comes on top of the next day, also when it is full (D47)
   keepLetters: boolean('keep_letters').notNull().default(false), // the words of a letter stay after it was sorted
   limits: jsonb().$type<Limits>(), // the most work a day may hold, Sunday first. Empty: as much as fits.
   createdAt: created(),
@@ -193,7 +194,7 @@ export const planEntries = pgTable('plan_entries', {
 export type Overflow = { itemId: string; minutes: number }[];
 export type Report = {
   risks: Record<string, number>; notToday: { itemId: string; code: string; day: string | null; by: string[] }[]; overload: { days: { day: string; minutes: number }[]; enough: boolean; choose: boolean } | null;
-  /** Days that hold more than they can, because the user put it there */ full: string[]; /** Not done on the days before */ missed: string[];
+  /** Days that hold more than they can, because the user put it there */ full: string[]; /** Not done on the days before */ missed: string[]; /** Minutes the limit of today grew by, because of what was missed */ longer?: number;
   /** The limit of each day from today, as far as the plan looks */ caps?: number[];
 };
 /** One row for each user: what is true for the current plan as a whole. */

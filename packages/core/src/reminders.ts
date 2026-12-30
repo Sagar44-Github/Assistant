@@ -35,14 +35,14 @@ function wishes(p: Plan, n: Now, told: ReadonlySet<string>): Wish[] {
 
   // On a day without work there is nothing to ask (NTF-6)
   if (on('evening') && tasks.length) add('checkin', `checkin:${day}`, 0, at(sleep - c.evening), at(sleep - c.evening + 120), {
-    ...(open.length ? { title: 'How did today go?', body: `${tasks.length === 1 ? `${title(open[0]!.itemId)} is still open.` : `${open.length} of ${tasks.length} ${open.length === 1 ? 'is' : 'are'} still open.`} Tell me, and I plan the rest again.` } : { title: 'All lights are off', body: `Everything is done. ${nextDay(p, tz)}` }), tag: 'checkin', url: '/evening',
+    ...(open.length ? { title: 'How did today go?', body: `${tasks.length === 1 ? `${title(open[0]!.itemId)} is still open.` : `${open.length} of ${tasks.length} ${open.length === 1 ? 'is' : 'are'} still open.`} ${p.onTop ? 'What stays open comes on top of tomorrow.' : 'Tell me, and I plan the rest again.'}` } : { title: 'All lights are off', body: `Everything is done. ${nextDay(p, tz)}` }), tag: 'checkin', url: '/evening',
   });
 
   if (on('behind')) {
     const none = p.overflow, tight = p.items.filter((i) => i.type === 'work' && i.left && i.risk && i.kind !== 'task').sort((a, b) => a.day.localeCompare(b.day))[0];
     if (p.behind) add('behind', `behind:${day}`, 2, at(wake + c.morning + 30), at(wake + c.morning + 390), {
       title: say({ gentle: 'A little behind', normal: 'You are falling behind', firm: 'You are falling behind' }), tag: 'behind', url: none.length ? '/today/full' : '/today',
-      body: `${mins(p.behind)} of work was not done in the last days. ${none.length ? `At this pace ${mins(none.reduce((s, o) => s + o.minutes, 0))} of ${names(none.map((o) => title(o.itemId)))} will not fit.` : tight ? `If today slips too, ${tight.title} gets too little time.` : 'I planned it again, so the next days are fuller now.'}`,
+      body: `${mins(p.behind)} of work was not done in the last days. ${none.length ? `At this pace ${mins(none.reduce((s, o) => s + o.minutes, 0))} of ${names(none.map((o) => title(o.itemId)))} will not fit.` : tight ? `If today slips too, ${tight.title} gets too little time.` : p.onTop ? 'It comes on top of today.' : 'I planned it again, so the next days are fuller now.'}`,
     });
     // Ten minutes to see it on the screen and to do something about it. What the night found out waits for the morning, nobody can help it at 3 AM.
     const [first, ...more] = inDanger(p).filter((i) => !told.has(i.id)), gone = first && none.find((o) => o.itemId === first.id)?.minutes, from = plus(n.at, 10);

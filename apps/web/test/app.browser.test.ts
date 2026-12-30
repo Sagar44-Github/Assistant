@@ -387,6 +387,8 @@ it('Priorities, No date yet, Month, a changed day and the limit: all by hand, an
   await page.getByRole('button', { name: 'Undo' }).click(); await line(page, /^Taken back/);
 
   await more(page, 'Settings');
+  const top = (on: boolean) => page.getByRole('switch', { name: 'Missed work goes on top', checked: on });
+  await top(true).click(); await top(false).waitFor(); await page.getByRole('button', { name: 'Undo' }).click(); await top(true).waitFor();
   await page.getByRole('button', { name: /^Your limit for a day/ }).click(); await page.getByRole('button', { name: 'Monday, less' }).click(); await healthy(page);
   await page.getByRole('button', { name: 'Save it' }).click();
   const sure = page.getByRole('button', { name: 'Yes, do it' }); await sure.or(page.getByRole('button', { name: 'Undo' })).first().waitFor(); if (await sure.isVisible()) await sure.click();

@@ -10,13 +10,13 @@ export const CONFIG = {
 export type DayInput = { day: number; wakeLen: number; blocks: number; fixed: { start: number; end: number }[]; events: { id: string; penalty?: number }[]; exceptionFactor: number; stretch: number; /** The user said: never more than this */ limit?: number };
 export type ItemInput = {
   id: string; kind: 'exam' | 'deadline' | 'task' | 'goal'; remaining: number; deadlineDay: number; deadlineMin?: number;
-  categoryRank: number; categoriesTotal: number; daysSinceProgress: number; missedMin7d?: number;
+  categoryRank: number; categoriesTotal: number; daysSinceProgress: number; missedMin7d?: number; /** It was missed and may wait: it leaves a day that is too full (3.14) */ spread?: boolean;
   /** Natural parts. Each one stays in one piece. */
   parts?: number[];
   /** The first day that may be used, when the deadline allows it. */
   notBefore?: number;
 };
-export type Reason = 'GUARANTEE_SLICE' | 'BALANCING' | 'OVERFLOW_DEFERRED' | 'NEW_HIGHER_PRIORITY' | 'STRETCH_ACCEPTED' | 'TASK_MISSED' | 'CAPACITY_REDUCED' | 'DEADLINE_CHANGED' | 'IS_EVENT';
+export type Reason = 'GUARANTEE_SLICE' | 'BALANCING' | 'OVERFLOW_DEFERRED' | 'NEW_HIGHER_PRIORITY' | 'STRETCH_ACCEPTED' | 'TASK_MISSED' | 'CARRIED' | 'CAPACITY_REDUCED' | 'DEADLINE_CHANGED' | 'IS_EVENT';
 /** One part on one day. `itemId`, `kind` and `ordinal` stay the same from plan to plan. `piece`: a part that was cut because of accepted extra time. */
 export type Placed = { itemId: string; day: number; kind: 'work' | 'revision' | 'goal' | 'event'; ordinal: number; minutes: number; piece?: number; reason?: string };
 export type Entry = Placed & { finishBy: number | null; stage: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G'; reason: string; unreachable?: true };
@@ -80,9 +80,18 @@ type Load = PlanResult['loads'][number];
 export const plan = (input: PlanInput): PlanResult => solve(input, true);
 
 function solve(input: PlanInput, report: boolean): PlanResult {
-  const { days, items, config: c, previous, frozen = [] } = input, loads: Load[] = days.map((d) => ({ day: d.day, used: 0, ...caps(d, c) })), last = days.length - 1;
+  const { days, items, config: c, previous } = input, given = input.frozen ?? [], frozen = given.filter((f) => f.reason !== 'CARRIED'), loads: Load[] = days.map((d) => ({ day: d.day, used: 0, ...caps(d, c) })), last = days.length - 1;
   const placed: Entry[] = [], fixedByUser = new Set<Entry>();
   for (const f of frozen) if (loads[f.day]) { const e: Entry = { ...f, finishBy: null, stage: 'A', reason: f.reason ?? 'BALANCING' }; loads[f.day]!.used += f.minutes; placed.push(e); fixedByUser.add(e); }
+  // 3.14: what was left over comes on top of its day. The limit grows by it, up to the time that is really there. Is there none, the next day takes it.
+  const normal = loads.map((l) => l.loadCap), itemOf = new Map(items.map((i) => [i.id, i]));
+  for (const f of given.filter((x) => x.reason === 'CARRIED').sort((a, b) => byUrgency(itemOf.get(a.itemId)!, itemOf.get(b.itemId)!) || a.ordinal - b.ordinal || text(a.kind, b.kind))) {
+    const { deadlineDay, kind } = itemOf.get(f.itemId)!, real = (l: Load) => caps({ ...days[l.day]!, limit: Infinity }, c).hardCap;
+    const l = loads.slice(f.day, Math.max(0, deadlineDay) + (kind === 'task' ? c.maxSlipDays : 0) + 1).find((x) => x.used + f.minutes <= real(x));
+    if (!l) continue; // planned like everything else
+    l.used += f.minutes; l.loadCap = Math.min(real(l), l.loadCap + f.minutes); l.hardCap = Math.min(real(l), l.hardCap + f.minutes);
+    placed.push({ ...f, day: l.day, finishBy: null, stage: 'A', reason: 'CARRIED' }); frozen.push({ ...f, day: l.day });
+  }
 
   // 3.2 the days of each item, 3.3 its slices, 3.4 the order
   const work = items.filter((i) => i.kind !== 'goal' && i.remaining > 0).map((item) => {
@@ -168,11 +177,19 @@ function solve(input: PlanInput, report: boolean): PlanResult {
   };
   for (let again = true; again;) { again = false; for (const w of work) w.left = w.left.filter((s) => { const ok = relieve(w, s); again ||= ok; return !ok; }); }
 
+  // 3.14, the gentle way: what was missed leaves a day over its comfortable limit, but never too late
+  for (const e of placed) {
+    const w = byId.get(e.itemId), from = loads[e.day]!;
+    if (!w?.item.spread || fixedByUser.has(e) || e.piece !== undefined || from.used <= from.loadCap || e.day > w.finishDay) continue;
+    const to = best(e.kind === 'revision' ? loads.slice(w.revStart, w.finishDay + 1) : loads.slice(w.first, Math.min(w.finishDay, w.revStart - 1) + 1), e.minutes, 'loadCap');
+    if (to) { from.used -= e.minutes; to.used += e.minutes; Object.assign(e, { day: to.day, stage: 'C', reason: '' }); }
+  }
+
   // 3.7: a part goes back to the day it had before, if that makes no day clearly fuller
   const before = new Map(previous?.map((e) => [keyOf(e), e])), stayed = new Set<string>();
   for (const e of placed) {
     const p = before.get(keyOf(e)), w = byId.get(e.itemId);
-    if (!p || !w || p.day === e.day || e.piece !== undefined || fixedByUser.has(e) || p.day < (e.kind === 'revision' ? w.revStart : w.first) || p.day > (e.kind === 'work' ? Math.min(w.finishDay, w.revStart - 1) : w.finishDay)) continue;
+    if (!p || !w || p.day === e.day || e.piece !== undefined || e.reason === 'CARRIED' || fixedByUser.has(e) || p.day < (e.kind === 'revision' ? w.revStart : w.first) || p.day > (e.kind === 'work' ? Math.min(w.finishDay, w.revStart - 1) : w.finishDay)) continue;
     const to = loads[p.day]!, from = loads[e.day]!, a = to.used + e.minutes, b = from.used - e.minutes;
     if (a > to.loadCap || (a * from.loadCap - b * to.loadCap) * 20 > to.loadCap * from.loadCap) continue;
     if (e.day === 0) stayed.add(e.itemId);
@@ -195,6 +212,9 @@ function solve(input: PlanInput, report: boolean): PlanResult {
   // The finished day: what fits today, before the goals take what is left over
   const held = new Map<string, number>(), today = placed.filter((e) => e.day === 0), workToday = loads[0]?.used ?? 0;
   for (const e of today) held.set(e.itemId, (held.get(e.itemId) ?? 0) + e.minutes);
+
+  // 3.14: the limit of a day only grew as far as it was needed
+  for (const l of loads) l.loadCap = Math.max(normal[l.day]!, Math.min(l.loadCap, l.used));
 
   // Stage G: goals only take what is left over
   const goals = items.filter((i) => i.kind === 'goal').sort((a, b) => a.categoryRank - b.categoryRank || text(a.id, b.id)), extra: Entry[] = [];

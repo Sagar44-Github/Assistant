@@ -1,4 +1,4 @@
-import { addDays, asSaid, clock, dayWords, type Entry, type Item, KINDS as FIRM, longDay, mins, names, type NewItem, nextDay, type Op, type Plan, SCENES, type Scene, USUAL, usual, wall } from '@app/domain';
+import { addDays, asSaid, clock, dayWords, type Entry, type Item, KINDS as FIRM, longDay, mins, missedWords, names, type NewItem, nextDay, type Op, type Plan, SCENES, type Scene, USUAL, usual, wall } from '@app/domain';
 import { Button, Field, Page, Picks, Row, Sheet, Steps, type Swipe } from '@app/ui';
 import type { Day } from '@app/ui/stage';
 import { type FormEvent, type ReactNode, type Ref, useState } from 'react';
@@ -71,7 +71,7 @@ export function Today({ plan, tz, now, steps, limitRef, onHole, say, send, onOpe
   const group = (key: keyof typeof shown, words: string) => <li><Button aria-expanded={shown[key]} onClick={() => fold({ ...shown, [key]: !shown[key] })}>{words}</Button></li>;
   return (
     <>
-      <Page look="scene" onHole={onHole} head={<><p className="date">{hello(now)}. {longDay(day)}</p><h1>{title}</h1><p className="small">{words}</p>{plan.missed.length > 0 && <p className="small">{names(plan.missed.map((id) => item.get(id)?.title ?? ''))} {plan.missed.length > 1 ? 'were' : 'was'} not done before today. I planned {plan.missed.length > 1 ? 'them' : 'it'} again.</p>}<Offline />
+      <Page look="scene" onHole={onHole} head={<><p className="date">{hello(now)}. {longDay(day)}</p><h1>{title}</h1><p className="small">{words}</p>{plan.missed.length > 0 && <p className="small">{missedWords(plan)}</p>}<Offline />
         {act}{offer && <div className="actions"><Button look="main" onClick={() => change({ op: 'entry.move', id: offer.id, day })}>You are early. Take {name(offer)} now, {mins(offer.minutes)}</Button><Button onClick={() => { remember('enough', day); stop(day); }}>No, enough for today</Button></div>}</>}>
         <ul className="list">
           {open.map(row)}

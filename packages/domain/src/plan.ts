@@ -114,6 +114,8 @@ export const Op = z.discriminatedUnion('op', [
   /** The whole board in its new order. `renamed`: this line has another name now. */
   z.strictObject({ op: z.literal('areas.set'), areas: Areas, renamed: z.tuple([area, area]).optional() }),
   z.strictObject({ op: z.literal('limits.set'), limits: Limits.nullable() }),
+  /** What was missed comes on top of the next day, or goes to a day with more room */
+  z.strictObject({ op: z.literal('missed.set'), top: z.boolean() }),
   /** The words of a letter stay after it was sorted: from now on for all of them, or for one */
   z.strictObject({ op: z.literal('letters.keep'), keep: z.boolean() }),
   z.strictObject({ op: z.literal('letter.keep'), id: z.uuid(), keep: z.boolean() }),
@@ -134,7 +136,7 @@ export const Op = z.discriminatedUnion('op', [
 ]);
 export type Op = z.infer<typeof Op>;
 /** The way back. Made from what was there before, never sent by anybody. */
-export type InverseOp = Extract<Op, { op: 'item.archive' | 'entry.done' | 'day.back' | 'settings.update' | 'calls.set' | 'limits.set' | 'letters.keep' | 'letter.keep' }> | { op: 'item.restore'; id: string; status: 'open' | 'done' }
+export type InverseOp = Extract<Op, { op: 'item.archive' | 'entry.done' | 'day.back' | 'settings.update' | 'calls.set' | 'limits.set' | 'missed.set' | 'letters.keep' | 'letter.keep' }> | { op: 'item.restore'; id: string; status: 'open' | 'done' }
   | { op: 'item.put' | 'entry.put' | 'day.put'; id: string; row: Record<string, unknown> } | { op: 'routine.put'; routine: Routine | null } | { op: 'areas.put'; /** null: no order was chosen yet */ areas: string[] | null; items: { id: string; area: string | null }[] } | { op: 'letter.put'; id: string; states: ('open' | 'kept' | 'gone')[] }
   | Extract<Op, { op: 'folders.sort' | 'paper.drop' }> | { op: 'folder.put' | 'paper.put'; id: string; row: Record<string, unknown> } | { op: 'folder.gone'; id: string } | { op: 'folder.back'; id: string; items: string[]; folders: string[]; papers: string[] };
 /** `yes` is the number of the plan the user saw when they agreed. It counts for no other plan. */
@@ -154,7 +156,7 @@ export const Plan = z.object({
   /** Too much: longer days that would help, and if they are enough. `choose`: only things with a hard end are left. */
   overload: z.object({ days: z.array(z.object({ day, minutes: z.int() })), enough: z.boolean(), choose: z.boolean() }).nullable(),
   /** Minutes that were not done in the last three days, when it is too much to catch up by itself. Otherwise 0. */ behind: z.int(), /** When and how the app may call */ calls: Calls,
-  /** The letter board, the first one wins */ areas: z.array(z.string()), /** The user said yes to this order */ ordered: z.boolean().default(false), /** The most work a day may hold, if the user said so */ limits: Limits.nullable(), /** Letters stay after they were sorted */ keep: z.boolean().default(false), folders: z.array(Folder).default([]),
+  /** The letter board, the first one wins */ areas: z.array(z.string()), /** The user said yes to this order */ ordered: z.boolean().default(false), /** The most work a day may hold, if the user said so */ limits: Limits.nullable(), /** Letters stay after they were sorted */ keep: z.boolean().default(false), /** Missed work comes on top of the next day */ onTop: z.boolean().default(true), /** Minutes the limit of today grew by, because of that */ longer: z.int().default(0), folders: z.array(Folder).default([]),
   /** Empty until the user said how their days are. Then USUAL counts. */ routine: Routine.nullable(),
   changes: z.array(z.object({ id: z.uuid(), change: DayChange })), /** Not done on the days before, and planned again */ missed: z.array(z.uuid()), /** Everything is done early: this part could come today */ offer: z.uuid().nullable(),
 });
@@ -169,7 +171,7 @@ export type Proposal = z.infer<typeof Proposal>;
 export const names = (l: string[]) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
 const WHY: Record<string, string> = {
   GUARANTEE_SLICE: 'A part comes early, so it is never forgotten.', BALANCING: 'This day has the most room for it.', OVERFLOW_DEFERRED: 'It made room for something that cannot wait.', NEW_HIGHER_PRIORITY: 'Something more urgent needed its place.',
-  STRETCH_ACCEPTED: 'It uses the longer day you agreed to.', TASK_MISSED: 'It was not done before, so it is planned again.', CAPACITY_REDUCED: 'The day it had before has less room now.', DEADLINE_CHANGED: 'It has to be finished earlier now.', PULLED_FORWARD: 'You took it early.', PINNED: 'You put it here, so it stays here.',
+  STRETCH_ACCEPTED: 'It uses the longer day you agreed to.', TASK_MISSED: 'It was not done before, so it is planned again.', CARRIED: 'It was not done in its time, so it comes on top of this day.', CAPACITY_REDUCED: 'The day it had before has less room now.', DEADLINE_CHANGED: 'It has to be finished earlier now.', PULLED_FORWARD: 'You took it early.', PINNED: 'You put it here, so it stays here.',
 };
 export const why = (e: Entry) => (e.pinned && e.reason !== 'PULLED_FORWARD' ? WHY['PINNED']! : e.kind === 'goal' ? 'Only when there is time left.' : e.kind === 'revision' ? 'Revision, close to the end.' : WHY[e.reason] ?? '');
 export function whyNotToday(x: Plan['notToday'][number], p: Plan) {
