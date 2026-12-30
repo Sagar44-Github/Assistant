@@ -1,4 +1,4 @@
-import { type Device, type Health, limitWords, type Limits, type Me, mins, type Plan, type TestReminder } from '@app/domain';
+import { type Device, type Health, limitWords, type Limits, type Me, mins, paceWords, type Plan, type TestReminder } from '@app/domain';
 import { Button, Field, type Hole, Page, Row, Sheet } from '@app/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Visit } from '@app/ui/stage';
@@ -72,7 +72,7 @@ function test(t: TestReminder | null | undefined): [string, 'alarm'?] {
 }
 
 export function Settings({ me, plan, send: save, effects, onEffects, onSignedOut, say, onHole, onVisit }: Common & { onVisit(v: Visit | null): void; me: Me; plan: Plan | undefined; send: Send; effects: Effects; onEffects(v: Effects): void; onSignedOut(): void }) {
-  const [open, ask] = useState<'effects' | 'out' | 'clock' | 'copy' | 'limit' | 'size' | 'all' | 'gone' | 'wrong' | 'whatsapp' | null>(null), board = useRef<HTMLDivElement>(null), loud = useStored('sound') === 'on', shake = useStored('vibration') === 'on', { devices, state } = useCalls(), turn = useSwitchCalls(me, devices, state, say), q = useQueryClient();
+  const [open, ask] = useState<'effects' | 'out' | 'clock' | 'copy' | 'limit' | 'size' | 'all' | 'gone' | 'wrong' | 'whatsapp' | 'pace' | null>(null), board = useRef<HTMLDivElement>(null), loud = useStored('sound') === 'on', shake = useStored('vibration') === 'on', { devices, state } = useCalls(), turn = useSwitchCalls(me, devices, state, say), q = useQueryClient();
   const health = useQuery({ queryKey: ['health'], queryFn: api.health }), h: Health | undefined = health.data;
   // asks again only while a test is on its way: every question costs a little of the free traffic
   const last = useQuery({ queryKey: ['test'], queryFn: api.lastTest, refetchInterval: (r) => (['pending', 'sending'].includes(r.state.data?.status ?? '') ? 10_000 : false) });
@@ -96,6 +96,7 @@ export function Settings({ me, plan, send: save, effects, onEffects, onSignedOut
         {plan && <>{part('Your days')}
         <Row mark={fuse('days', 'push')} name="Your usual day" note="Sleep, meals, classes" onOpen={() => go('/routine')} />
         <Row mark={fuse('limit', 'gauge', Math.min(1, plan.capacity / 600))} name="Your limit for a day" note={plan.limits ? limitWords(null, plan.limits) : `As much as fits. Today ${mins(plan.capacity)}`} onOpen={() => ask('limit')} />
+        <Row mark={fuse('pace', 'gauge', Math.min(1, (plan.pace[0]?.times ?? 1) / 2))} name="How long things take you" note={plan.pace[0] ? paceWords(plan.pace[0].times) : 'I learn it when you correct my guesses'} onOpen={() => ask('pace')} />
         <Row mark={fuse('times', 'switch', plan.times)} name="Times to finish by" note={plan.times ? 'On. Every task says when it should be done' : 'Off. Only how long it takes. You choose when'} on={plan.times} onOpen={() => void save({ op: 'times.set', show: !plan.times }).catch((e) => say(said(e)))} />
         <Row mark={fuse('ontop', 'switch', plan.onTop)} name="Missed work goes on top" note={plan.onTop ? 'On. The next day takes it, even when it is full' : 'Off. It goes to a day with more room'} on={plan.onTop} onOpen={() => void save({ op: 'missed.set', top: !plan.onTop }).catch((e) => say(said(e)))} />
         <Row mark={fuse('prio', 'push')} name="What comes first" note={plan.areas.join(', ')} onOpen={() => go('/priorities')} /></>}
@@ -117,6 +118,7 @@ export function Settings({ me, plan, send: save, effects, onEffects, onSignedOut
       {sheet}
       <Sheet title="Effects" open={open === 'effects'} onClose={close}><Choose list={EFFECTS} chosen={effects} onChoose={(v) => { onEffects(v); close(); say(`Effects: ${EFFECTS.find((e) => e[0] === v)![1].toLowerCase()}.`); }} /><Button onClick={close}>Cancel</Button></Sheet>
       <Sheet title="How much work may a day hold?" open={open === 'limit'} onClose={close}>{plan && <DayLimits plan={plan} onLeave={close} onSave={(limits) => { close(); void save({ op: 'limits.set', limits }).catch((e) => say(said(e))); }} />}</Sheet>
+      <Sheet title="How long things take you" open={open === 'pace'} onClose={close}><p>I compare my first guess with what you made of it. Only my guesses follow your pace, never a number you gave me.</p>{plan?.pace.map((p) => <p key={p.area ?? ''}><b>{p.area ?? 'Everything together'}</b><br />{paceWords(p.times)}, from {p.n} {p.n === 1 ? 'thing' : 'things'}.</p>)}<p className="small">After something is done you can open it and say how long it really took.</p><Button data-first="" onClick={close}>Good</Button></Sheet>
       <Sheet title="The clock" open={open === 'clock'} onClose={close}><p>Once a minute something looks at your day and rings the bell in time. {late ? 'It has not run for a while, so reminders can come late.' : `It ran ${ago(h?.lastTick, 'never')}.`}</p><Button data-first="" onClick={close}>Good</Button></Sheet>
       <Sheet title="The copy" open={open === 'copy'} onClose={close}><p>Every night a full copy is made, locked with your password, and kept for 14 days. {h?.lastBackup ? `The last one was made ${ago(h.lastBackup, '')}.${stale ? ' That is too long ago. Look at “Backup” on GitHub.' : ''}` : 'There is none yet.'}</p><Button data-first="" onClick={close}>Good</Button></Sheet>
       <Sheet title="Room in the building" open={open === 'size'} onClose={close}><p>{full ? 'The database is nearly full. Take everything with you as a file, and tell the person who runs the building.' : 'There is enough room. What nobody needs any more goes by itself: old messages after two weeks, old changes after a month.'}</p><p className="small">Your papers have their own room, 1 GB. You see it under Folders.</p><Button data-first="" onClick={close}>Good</Button></Sheet>

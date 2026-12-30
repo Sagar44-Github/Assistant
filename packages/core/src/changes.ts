@@ -4,6 +4,7 @@ import { and, auditLog, changeSets, dayChanges, type Db, desc, eq, folders, inAr
 import { addDays, AppError, areaWords, callWords, type Changed, changeWords, clock, daysBetween, comesOn, dayWords, ends, type InverseOp, limitWords, mins, minuteOf, moment, names, type NewItem, nextDay, type Op, type Plan, type Proposal, rhythm, SCENES, type Scene, USUAL, usualProblem, wall } from '@app/domain';
 import { allFolders, folderOf, isMine, runFolder } from './folders.ts';
 import { dayOf, followTheDay, here, laterEnds, lock, meets, type Now, picture, putBack, replan, runtime, view } from './planning.ts';
+import { paced } from './pace.ts';
 import { remind } from './reminders.ts';
 
 // The only place that changes what belongs to the user. Each change knows its exact opposite, and one line says what happened.
@@ -12,7 +13,7 @@ const FAR = 730, at = (d: Date, tz: string) => clock(wall(d, tz).minute);
 const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
 type ItemRow = typeof items.$inferSelect;
-const EMPTY = { kind: null, day: null, dueAt: null, startAt: null, endAt: null, weekdays: null, until: null, every: null, effortMin: null, leftMin: null, guessed: false };
+const EMPTY = { kind: null, day: null, dueAt: null, startAt: null, endAt: null, weekdays: null, until: null, every: null, effortMin: null, leftMin: null, guessed: false, firstGuess: null };
 /** `was`: the same thing before it was corrected. An end that is over already may stay as it is. */
 function newRow(i: NewItem, n: Now, was?: ItemRow, weekly = false): typeof items.$inferInsert {
   const row = { ...EMPTY, id: was?.id ?? randomUUIDv7(), userId: n.userId, type: i.type, title: i.title, scene: i.scene, notes: (i.notes ?? was?.notes) || null, area: i.area === undefined ? was?.area ?? null : i.area, folderId: i.folder === undefined ? was?.folderId ?? null : i.folder, createdAt: was?.createdAt ?? n.at };
@@ -32,7 +33,7 @@ function newRow(i: NewItem, n: Now, was?: ItemRow, weekly = false): typeof items
   if (i.type === 'work') {
     const dueAt = i.time ? when(i.time) : null;
     if (dueAt && dueAt <= n.at && dueAt.getTime() !== was?.dueAt?.getTime()) throw new AppError('VALIDATION_FAILED', 'That time is already over.');
-    return { ...row, kind: i.kind ?? 'deadline', ...(dueAt ? { dueAt } : { day: i.day }), effortMin: i.minutes, leftMin: i.minutes, guessed: !!i.guessed };
+    return { ...row, kind: i.kind ?? 'deadline', ...(dueAt ? { dueAt } : { day: i.day }), effortMin: i.minutes, leftMin: i.minutes, guessed: !!i.guessed, firstGuess: i.guess ?? (was?.type === 'work' ? was.firstGuess ?? (was.guessed ? was.effortMin : null) : null) };
   }
   if (i.from === i.to) throw new AppError('VALIDATION_FAILED', 'It starts and ends at the same time.');
   const endAt = i.to > i.from ? when(i.to) : moment(i.day, minuteOf(i.to) + 1440, n.tz); // until after midnight
@@ -81,19 +82,25 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
   if (isMine(op)) return runFolder(tx, n, op);
   switch (op.op) {
     case 'item.create': {
-      const row = newRow(op.item, n);
+      const row = newRow(await paced(tx, op.item), n);
       await intoFolder(tx, n, row.folderId);
       await tx.insert(items).values(row);
       return { back: { op: 'item.archive', id: row.id }, id: row.id, clash: await clashes(tx, n, row) };
     }
     case 'item.update': {
-      const i = await itemOf(tx, op.id), row = newRow(op.item, n, i), { id } = i;
+      const i = await itemOf(tx, op.id), row = newRow(await paced(tx, op.item, i), n, i), { id } = i;
       if (i.status === 'archived') throw meanwhile();
       const folder = await intoFolder(tx, n, row.folderId, i.folderId);
       // what is done already counts, also when the estimate changes. Both numbers stay in the change set, so estimates can learn from it (EFF-3).
       const leftMin = row.type === 'work' ? Math.max(0, row.effortMin! - (i.type === 'work' ? i.effortMin! - i.leftMin! : 0)) : null, over = leftMin === 0;
       await tx.update(items).set({ ...row, leftMin, status: over ? 'done' : 'open', completedAt: over ? i.completedAt ?? n.at : null }).where(eq(items.id, id));
       return { back: { op: 'item.put', id, row: i }, id, clash: await clashes(tx, n, row), words: smallWords(i, row, n.tz, folder) ?? (over ? `${row.title} is done.` : undefined) };
+    }
+    case 'item.took': { // it stays done, only the next guess learns from it (EFF-4)
+      const i = await itemOf(tx, op.id), { effortMin, guessed } = i;
+      if (i.type !== 'work' || i.status !== 'done') throw meanwhile();
+      await tx.update(items).set({ effortMin: op.minutes, guessed: false }).where(eq(items.id, i.id));
+      return { back: { op: 'item.put', id: i.id, row: { effortMin, guessed } }, words: `${i.title} took ${mins(op.minutes)}. I guess better next time.` };
     }
     case 'item.progress': {
       const i = await itemOf(tx, op.id), { leftMin, status, completedAt } = i;
@@ -262,9 +269,9 @@ function effects(before: PlanBefore | null, p: Plan, full: string[], mine: Set<s
 /** Thrown to take everything back: nothing may stay before the user said yes. */
 class Ask extends Error { proposal: Proposal; constructor(p: Proposal) { super('needs a yes'); this.proposal = p; } }
 const FOLDERS: Op['op'][] = ['folder.create', 'folder.update', 'folders.sort', 'folder.write', 'folder.drop', 'paper.link', 'paper.set', 'paper.drop', 'letter.file'];
-const ALWAYS = new Set<Op['op']>(['item.archive', 'folder.drop', 'paper.drop', 'day.change', 'day.back', 'routine.set', 'ends.later']), SMALL = new Set<Op['op']>(['entry.done', 'missed.set', 'times.set', 'item.progress', 'settings.update', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
+const ALWAYS = new Set<Op['op']>(['item.archive', 'folder.drop', 'paper.drop', 'day.change', 'day.back', 'routine.set', 'ends.later']), SMALL = new Set<Op['op']>(['entry.done', 'item.took', 'missed.set', 'times.set', 'item.progress', 'settings.update', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
 /** The plan stays as it is */
-const STILL = new Set<Op['op']>(['entry.done', 'times.set', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
+const STILL = new Set<Op['op']>(['entry.done', 'item.took', 'times.set', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
 
 export function createChanges({ db, now }: { db: Db; now: () => Date }) {
   const locked = <T>(userId: string, work: (tx: Tx, n: Now) => Promise<T>) => db.asUser(userId, async (tx) => {

@@ -426,6 +426,20 @@ describe('when life changes', () => {
     // a lighter day makes the limit smaller too
     expect((await u.send({ op: 'day.change', change: { kind: 'less', from: '2026-12-31', to: '2026-12-31', percent: 50, ease: 0 } })).plan.caps[2]).toBe(60);
   });
+  it('guesses follow the pace of the user. What the user said stays as it was said.', async () => {
+    const u = await person(), guess = (title: string, minutes = 60): NewItem => ({ ...work(title, '2027-01-20', minutes), guessed: true, area: 'Studies' } as NewItem), of = (p: Plan, title: string) => p.items.find((i) => i.title === title)!;
+    for (const n of [1, 2, 3]) { const { plan } = await u.add(guess(`Essay ${n}`)); await u.send({ op: 'item.update', id: of(plan, `Essay ${n}`).id, item: { ...work(`Essay ${n}`, '2027-01-20', 180), guessed: false } as NewItem }); }
+    const before = await u.plan(); expect(before.pace).toEqual([{ area: null, times: 1.51, n: 3 }, { area: 'Studies', times: 1.51, n: 3 }]);
+    const r = await u.add(guess('Essay 4')); expect(of(r.plan, 'Essay 4')).toMatchObject({ minutes: 90, guess: 60, guessed: true });
+    expect(of((await u.add({ ...work('Mine', '2027-01-20', 60), area: 'Studies' } as NewItem)).plan, 'Mine')).toMatchObject({ minutes: 60, guess: null });
+    // another name changes no number, and the first guess is not forgotten
+    expect(of((await u.send({ op: 'item.update', id: of(r.plan, 'Essay 4').id, item: { ...work('Essay four', '2027-01-20', 90), guessed: true } as NewItem })).plan, 'Essay four')).toMatchObject({ minutes: 90, guess: 60 });
+    // it was done, and it really took longer
+    const id = of(r.plan, 'Essay 4').id; await expect(u.send({ op: 'item.took', id, minutes: 240 })).rejects.toThrow();
+    await u.send({ op: 'item.progress', id, percent: 100 });
+    const took = await u.send({ op: 'item.took', id, minutes: 240 }); expect(plain(took.summary)).toBe('Essay four took 4 h. I guess better next time.'); expect(took.plan.pace[0]).toMatchObject({ n: 4 }); expect(took.plan.pace[0]!.times).toBeGreaterThan(1.5);
+    expect((await u.undo(took)).plan.pace[0]!.times).toBeLessThan(1.5);
+  });
   it('any change and its undo give back exactly the same plan, in a random life', async () => {
     const u = await person(); await u.add(work('First', '2027-01-20', 120)); let seed = 11;
     const any = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n; }, day = (n: number) => `2027-01-${String(1 + any(n)).padStart(2, '0')}`;

@@ -145,7 +145,7 @@ One user does not need scaling. If a limit is ever hit, move that one part using
 | notifications | Building, dispatching and escalating notifications | notifications | `rebuildFor(user, planSeq)`, `dispatchDue` | planning, identity, notify |
 | scheduling | Job definitions, cron, rollover | user\_runtime (shared with identity) | `enqueue`, schedule registry | all |
 | calendar \[V1.5\] | Google Calendar connection and sync | calendar\_connections, calendar\_sources | `connect`, `syncUser` | items, identity |
-| learning \[V1.5\] | Effort factors and habit drift | effort\_factors, habit\_observations | `recomputeFactors`, `detectDrift` | items, routine |
+| learning \[V1.5\] | Pace (built, `packages/core/src/pace.ts`) and habit drift | items.first\_guess, habit\_observations | `paceNow`, `detectDrift` | items, routine |
 | audit and ops | Audit log, LLM call log, idempotency keys, feature flags | audit\_log, llm\_calls, idempotency\_keys, feature\_flags, heartbeats | `record`, `flag`, `beat` | none |
 
 ## 6. Data architecture
@@ -241,7 +241,7 @@ As built in Phase 2 (migration 0003), columns are added when a slice needs them:
 | feature\_flags | key, enabled, user\_id (nullable) | Per-user overrides |
 | heartbeats | name (pk), at | Last tick, last backup. Read by the health page in Settings. |
 
-**V1.5 tables:** calendar\_connections (user\_id, provider, account\_email, access\_token\_enc, refresh\_token\_enc, scopes, sync\_token, status, last\_sync\_at, error), calendar\_sources (connection\_id, external\_calendar\_id, include), effort\_factors (user\_id, scope\_type, scope\_id, factor, samples), habit\_observations (user\_id, day\_type, metric, value, observed\_on).
+**V1.5 tables:** calendar\_connections (user\_id, provider, account\_email, access\_token\_enc, refresh\_token\_enc, scopes, sync\_token, status, last\_sync\_at, error), calendar\_sources (connection\_id, external\_calendar\_id, include), habit\_observations (user\_id, day\_type, metric, value, observed\_on). The pace of the user needs no table (section 15.2).
 
 The job queue (pg-boss, from Phase 2) keeps its own tables in a separate schema. The schema `system` holds the few functions that must look something up before the user is known. They give back ids only.
 
@@ -691,7 +691,6 @@ The job side runs pg-boss queues plus two timers. A loop inside the process send
 | files.cleanup | Daily | 1 | 3 | Deletes orphaned storage objects |
 | integrity.check | Nightly | 1 | 1 | Read-only checks (section 18) |
 | calendar.sync.user \[V1.5\] | Every 15 minutes per connected user | 5 | 5 | Keyed by connection |
-| learning.factors \[V1.5\] | Nightly | 2 | 3 | Keyed by user and date |
 | learning.drift \[V1.5\] | Weekly | 2 | 3 | Keyed by user and week |
 
 ### 13.2 Per-user serialization
@@ -803,7 +802,9 @@ Punctuality (time from `scheduled_for` to `sent_at`), failure rate by push servi
 
 ### 15.2 Effort learning
 
-The signal is the user's corrections (`user_estimate / ai_estimate`) and outcomes, not a stopwatch. For each scope (area first, then category, then global) the factor is `exp(EMA(ln ratio))`, clamped to a safe range and shrunk toward 1.0 by `n / (n + 5)` while samples are few. Three consecutive missed or partial outcomes on an area raise its factor by a bounded step. The factor is passed to the estimate prompt and applied by the planner to remaining effort. These are starting heuristics to be tuned on real data.
+Built in Phase 10 (slice 10.1), smaller than first planned: no own table and no nightly job. Every guess of the app keeps its first value (`items.first_guess`). What became of it (corrected, agreed to, done, or "it took" on the page of a done thing, `item.took`) is the signal, not a stopwatch. `paceOf` in `packages/domain/src/pace.ts` makes one factor for each area with three things or more, and one for everything together: `exp(EMA(ln ratio))`, shrunk toward 1.0 by `n / (n + 5)`, between 0.5 and 2.5. It is worked out when it is needed, so an undo is forgotten too.
+
+The factor changes **only new guesses of the app**, in letters, in the chat and in the form. A number the user said is never changed, and neither the AI nor the planner knows the factor. Missed things do not count: being late is not the same as being slow. The numbers are a start, to be tuned on real days.
 
 ### 15.3 Habit drift
 

@@ -6,6 +6,7 @@ import { type Answer, type Llm, promptOf } from '@app/llm';
 import { doubtsIn, type Leaf, settled, weighty } from '@app/reader';
 import { z } from 'zod';
 import { notesFor } from './memory.ts';
+import { paceNow } from './pace.ts';
 import { here, lock } from './planning.ts';
 import { createBook, read } from './read.ts';
 
@@ -25,7 +26,7 @@ export function createInbox({ db, llm, now, onError }: { db: Db; llm: Llm; now: 
     .from(inboxSources).where(isNull(inboxSources.doneAt)).orderBy(desc(inboxSources.createdAt))).map((l) => ({ ...l, createdAt: l.createdAt.toISOString() })));
 
   async function look(userId: string, id: string) {
-    const [l, around] = await db.asUser(userId, async (tx) => { const [row] = await tx.select().from(inboxSources).where(open(id)); return [row, row && (await here(tx, userId, row.createdAt))] as const; }); // "tomorrow" counts from the day it was thrown in
+    const [l, around] = await db.asUser(userId, async (tx) => { const [row] = await tx.select().from(inboxSources).where(open(id)); return [row, row && { ...(await here(tx, userId, row.createdAt)), pace: await paceNow(tx) }] as const; }); // "tomorrow" counts from the day it was thrown in
     if (!l || !around || l.status !== 'waiting') return;
     const book = createBook(db, userId), put = (set: Partial<typeof inboxSources.$inferInsert>) => db.asUser(userId, (tx) => tx.update(inboxSources).set(set).where(and(open(id), eq(inboxSources.status, 'waiting'), eq(inboxSources.hash, l.hash)))).then(() => undefined); // another message was added meanwhile: then it is read once more
     const stop = (r: Extract<Answer<unknown>, { ok: false }>) => put(r.why === 'unclear' ? { status: 'failed', why: r.why } : { why: r.why, again: r.again ?? (llm.on ? new Date(now().getTime() + LATER) : null) });
@@ -52,7 +53,7 @@ export function createInbox({ db, llm, now, onError }: { db: Db; llm: Llm; now: 
     for (const p of words) if (p.from) for (const w of doubtsIn(p as Leaf)) doubts.add(w);
     if (!text) return stop({ ok: false, why: 'unclear' });
     await db.asUser(userId, (tx) => tx.update(papers).set({ words: text }).where(and(eq(papers.letterId, id), isNull(papers.words)))); // its files know now what is written in them
-    const r = await read(llm, book, { text, today: around.today, areas: around.areas, doubts: [...doubts], notes: await notesFor(db, userId, `${l.name}\n${text}`) });
+    const r = await read(llm, book, { text, today: around.today, areas: around.areas, pace: around.pace, doubts: [...doubts], notes: await notesFor(db, userId, `${l.name}\n${text}`) });
     if (!r.ok) return stop(r);
     const found = r.data.map((c): Find => ({ ...c, check: [...(words.some((p) => 'hard' in p && p.text.includes(c.quote)) ? ['The picture is hard to read.'] : []), ...c.check], state: 'open' }));
     await put({ status: 'found', why: null, again: null, found });

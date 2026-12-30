@@ -137,7 +137,7 @@ export function Paper({ was, weekly = false, waits = false, yes, areas, day, onP
     if (kind === 'day' && again && !days.length) return tell('Choose at least one day of the week.');
     if (kind === 'day' && again && !from) return tell('What comes every week needs a start and an end.');
     const { every, until, day: first } = weeklyOf(f);
-    const item: NewItem = kind === 'goal' || kind === 'later' ? { type: kind, ...base } : kind === 'do' ? { type: 'work', kind: v('firm') as (typeof FIRM)[number], ...what, minutes: +v('minutes') || GUESS, guessed: !+v('minutes') || (!!work?.guessed && +v('minutes') === work.minutes), ...(v('time') && { time: v('time') }) } : from ? { type: 'fixed', ...what, from, to, ...(again && { weekdays: days, day: first, ...(until && { until }), ...(every && { every }) }) } : { type: 'event', ...what };
+    const item: NewItem = kind === 'goal' || kind === 'later' ? { type: kind, ...base } : kind === 'do' ? { type: 'work', kind: v('firm') as (typeof FIRM)[number], ...what, minutes: +v('minutes') || GUESS, guessed: !+v('minutes') || (!!work?.guessed && +v('minutes') === work.minutes), ...(work?.guess && !!+v('minutes') && { guess: work.guess }), ...(v('time') && { time: v('time') }) } : from ? { type: 'fixed', ...what, from, to, ...(again && { weekdays: days, day: first, ...(until && { until }), ...(every && { every }) }) } : { type: 'event', ...what };
     wait(true); tell('');
     if (was?.notes) item.notes = was.notes;
     try { if (await onPut(item)) return onClose(); } catch (x) { tell(said(x)); }

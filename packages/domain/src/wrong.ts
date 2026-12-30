@@ -22,7 +22,7 @@ export type Wrong = z.infer<typeof Wrong>;
 
 export const whyWords = (w: Pick<Wrong, 'at' | 'why'>): string => ({ ...(w.at === 'plan' ? WHY_PLAN : WHY_CHAT) } as Record<string, string>)[w.why] ?? w.why;
 
-const WORDS = new Set(['do', 'op', 'kind', 'type', 'day', 'from', 'to', 'until', 'time']), PARTS = new Set(['ops', 'item', 'change', 'picks', 'act']), NUMBERS = new Set(['days', 'minutes', 'percent', 'done', 'all', 'guessed', 'weekdays']);
+const WORDS = new Set(['do', 'op', 'kind', 'type', 'day', 'from', 'to', 'until', 'time']), PARTS = new Set(['ops', 'item', 'change', 'picks', 'act']), NUMBERS = new Set(['days', 'minutes', 'percent', 'done', 'all', 'guessed', 'guess', 'weekdays']);
 const CODE = /^(?:\d{4}-\d\d-\d\d|\d\d:\d\d|[a-z_]{1,12}(?:\.[a-z_]{1,12})?)$/;
 /** What was done, without a word of what it is about. Only what is on the lists stays, so a new field with words in it stays out by itself. */
 export function bare(x: unknown): unknown {

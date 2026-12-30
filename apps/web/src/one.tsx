@@ -7,7 +7,7 @@ import { FolderPick } from './folders.tsx';
 import { Choose, type Common, Offline, said } from './pages.tsx';
 import { cap, due, FIRMNESS, GUESS, LONG, span, time, until, WeekDays, FromTo, HowOften, weeklyOf } from './today.tsx';
 
-type What = 'name' | 'area' | 'folder' | 'give' | 'due' | 'move' | 'minutes' | 'firm' | 'scene' | 'notes' | 'day' | 'time';
+type What = 'name' | 'area' | 'folder' | 'give' | 'due' | 'move' | 'minutes' | 'took' | 'firm' | 'scene' | 'notes' | 'day' | 'time';
 type Props = Common & { plan: Plan; id: string; tz: string; send: Send; /** Everything at once, also what kind of thing it is */ onChange(i: Item): void };
 
 /** Everything I know about one thing. Each fact is changed right where it stands. The camera is at its window. */
@@ -34,7 +34,7 @@ export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
         <ul className="facts">
           {work && <><Fact name="Due" value={`${on(i.day)}${i.at ? `, ${time(i.at, tz)}` : ''}`} onOpen={() => ask('due')} />
             {next && <Fact name={mine.length > 1 ? 'Next part' : 'Planned for'} value={on(next.day)} note={next.pinned ? 'you put it there' : 'I chose the day'} onOpen={() => ask('move')} />}
-            <Fact name="Takes" value={mins(i.minutes!)} note={i.guessed ? 'my guess' : i.left && i.left !== i.minutes ? `${mins(i.left)} to go` : undefined} lamp={i.guessed} onOpen={() => ask('minutes')} />
+            {!i.left && i.guess ? <Fact name="Took" value={mins(i.minutes!)} note="tell me if it was longer or shorter" onOpen={() => ask('took')} /> : <Fact name="Takes" value={mins(i.minutes!)} note={i.guessed ? (i.guess && i.guess !== i.minutes ? 'my guess, at your pace' : 'my guess') : i.left && i.left !== i.minutes ? `${mins(i.left)} to go` : undefined} lamp={i.guessed} onOpen={() => ask('minutes')} />}
             <Fact name="How firm" value={FIRMNESS[i.kind ?? 'deadline']} onOpen={() => ask('firm')} /></>}
           {(i.type === 'event' || i.type === 'fixed') && <><Fact name="Day" value={i.weekdays ? `${cap(rhythm(i))}${ends(i)}` : on(i.day)} onOpen={() => ask('day')} /><Fact name="Time" value={span(i, tz) || 'No time yet'} onOpen={() => ask('time')} /></>}
           {i.type !== 'event' && i.type !== 'fixed' && <Fact name="Belongs to" value={i.area ?? 'You did not say'} onOpen={() => ask('area')} />}
@@ -49,6 +49,7 @@ export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
       <Sheet title="What is it called?" open={what === 'name'} onClose={() => ask(null)}><Write onLeave={() => ask(null)} onSave={(f) => edit({ title: f.get('v') })}><Field name="Name"><input name="v" required pattern=".*\S.*" maxLength={200} autoComplete="off" enterKeyHint="done" data-first="" defaultValue={i.title} /></Field></Write></Sheet>
       <Sheet title="Notes" open={what === 'notes'} onClose={() => ask(null)}><Write onLeave={() => ask(null)} onSave={(f) => edit({ notes: f.get('v') })}><Field name="Only you see them"><textarea name="v" rows={5} maxLength={600} data-first="" defaultValue={i.notes ?? ''} /></Field></Write></Sheet>
       <Sheet title="How long does it take?" open={what === 'minutes'} onClose={() => ask(null)}><Choose list={[...new Set([...LONG, i.minutes ?? 30])].sort((a, b) => a - b).map((m) => [String(m), mins(m), m === i.minutes ? (i.guessed ? 'my guess, tap if it is right' : 'now') : ''])} chosen={String(i.minutes)} onChoose={(m) => (+m === i.minutes && !i.guessed ? ask(null) : edit({ minutes: +m, guessed: false }))} /></Sheet>
+      <Sheet title="How long did it really take?" open={what === 'took'} onClose={() => ask(null)}><p className="small">It stays done. My next guesses learn from it.</p><Choose list={[...new Set([...LONG, i.minutes ?? 30])].sort((a, b) => a - b).map((m) => [String(m), mins(m), m === i.guess ? 'my first guess' : ''])} chosen={String(i.minutes)} onChoose={(m) => { ask(null); change({ op: 'item.took', id: i.id, minutes: +m }); }} /></Sheet>
       <Sheet title="How firm is the day?" open={what === 'firm'} onClose={() => ask(null)}><Choose list={Object.entries(FIRMNESS).map(([k, words]) => [k, words, ''])} chosen={i.kind ?? 'deadline'} onChoose={(kind) => (kind === i.kind ? ask(null) : edit({ kind }))} /></Sheet>
       <Sheet title="What does it belong to?" open={what === 'area'} onClose={() => ask(null)}><Choose list={[...plan.areas.map((a, k): [string, string, string] => [a, a, k ? '' : 'Comes first']), ['', 'Nothing of it', '']]} chosen={i.area ?? ''} onChoose={(a) => (a === (i.area ?? '') ? ask(null) : edit({ area: a || null }))} /></Sheet>
       <Sheet title="In which folder does it lie?" open={what === 'folder'} onClose={() => ask(null)}><FolderPick folders={plan.folders} chosen={i.folder} none="In no folder" send={send} say={say} onPick={(id) => (id === i.folder ? ask(null) : edit({ folder: id }))} /></Sheet>

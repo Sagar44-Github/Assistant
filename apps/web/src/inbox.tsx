@@ -52,7 +52,7 @@ export function says(i: NewItem, today: string): string {
   if (i.type === 'later') return 'No date yet. It waits until you give it one.';
   if (i.type === 'event') return `${on(i.day)}.`;
   if (i.type === 'fixed') return `${i.weekdays ? cap(rhythm(i)) : on(i.day)}, ${clock(minuteOf(i.from))} to ${clock(minuteOf(i.to))}${ends(i)}.`;
-  return `${i.kind === 'exam' ? 'Exam' : i.kind === 'task' ? 'To do, best' : 'Due'} ${daysBetween(today, i.day) < 2 ? dayWords(i.day, today) : `on ${longDay(i.day)}`}${i.time ? `, ${clock(minuteOf(i.time))}` : ''}. ${i.guessed ? 'I guess it takes' : 'It takes'} ${mins(i.minutes)}.`;
+  return `${i.kind === 'exam' ? 'Exam' : i.kind === 'task' ? 'To do, best' : 'Due'} ${daysBetween(today, i.day) < 2 ? dayWords(i.day, today) : `on ${longDay(i.day)}`}${i.time ? `, ${clock(minuteOf(i.time))}` : ''}. ${i.guessed ? (i.guess && i.guess !== i.minutes ? 'At your pace, I guess, it takes' : 'I guess it takes') : 'It takes'} ${mins(i.minutes)}.`;
 }
 /** Where in the text the things were found. Line ends and spaces may differ. */
 export function marksOf(text: string, finds: Find[]) {

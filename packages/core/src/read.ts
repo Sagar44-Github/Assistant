@@ -1,6 +1,6 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { type Db, llmCalls } from '@app/db';
-import { addDays, type Candidate, copied, endOf, longDay, minuteOf, NewItem, orderOf, type Order, type Question, said, SCENES, type Scene, startOf, timeOf, weekdaysOf, whenOf, worthReading, wroteOn } from '@app/domain';
+import { addDays, type Candidate, copied, endOf, longDay, minuteOf, NewItem, orderOf, atPace, type Order, type Pace, type Question, said, SCENES, type Scene, startOf, timeOf, weekdaysOf, whenOf, worthReading, wroteOn } from '@app/domain';
 import { type Answer, type Book, type Llm, outside, promptOf } from '@app/llm';
 import { z } from 'zod';
 import { findsIn, type Thing } from './finds.ts';
@@ -15,14 +15,14 @@ export const Found = z.strictObject({
   })),
 });
 export type Found = z.infer<typeof Found>;
-export type Around = { text: string; today: string; areas: string[]; /** What the user wrote down about it before */ notes?: string; /** Dates and numbers in the text that could be read wrong */ doubts?: string[]; /** For copied messages: the day these words were written, and how dates are written there */ wrote?: (quote: string) => string | undefined; order?: Order };
+export type Around = { text: string; today: string; areas: string[]; /** What the user wrote down about it before */ notes?: string; /** Dates and numbers in the text that could be read wrong */ doubts?: string[]; /** For copied messages: the day these words were written, and how dates are written there */ wrote?: (quote: string) => string | undefined; order?: Order; /** How long things take this user */ pace?: Pace };
 
 const PRIVATE = /\b(?:doctor|dr|dentist|hospital|clinic|surgery|therap\w*|psych\w*|counsell?\w*|medic\w*|blood test|x-?ray|scan|vaccin\w*|physio\w*|gyn\w*|pharmacy|court|lawyer)\b/i;
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const MOST = 60, GUESS = 60;
 
 /** Makes things the app knows out of the answer. What is not certain says so. Nothing is saved here. */
-export function candidatesOf({ things }: { things: Thing[] }, { text, today, areas, doubts = [], wrote, order: usual }: Around, most = MOST): Candidate[] {
+export function candidatesOf({ things }: { things: Thing[] }, { text, today, areas, doubts = [], wrote, order: usual, pace }: Around, most = MOST): Candidate[] {
   const all = plain(text), there = (s: string | null) => !!s && all.includes(plain(s)), order = orderOf(text) ?? usual ?? null, seen = new Set<string>();
   return things.slice(0, most).flatMap((t): Candidate[] => {
     const check = new Set<string>(), title = t.title.replace(/\s+/g, ' ').trim().slice(0, 200).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
@@ -57,8 +57,8 @@ export function candidatesOf({ things }: { things: Thing[] }, { text, today, are
     const on = (d: string, attend = happens): NewItem => {
       if (attend) return from ? { type: 'fixed', ...base, day: d, ...span() } : { type: 'event', ...base, day: d };
       if (from?.check) check.add(from.check);
-      const told = t.minutes_said && /\d|hour|minute|half/i.test(t.quote), minutes = Math.min(6000, Math.max(5, Math.round((t.minutes ?? GUESS) / 5) * 5));
-      return { type: 'work', kind: t.kind === 'exam' || t.kind === 'deadline' ? t.kind : 'task', ...base, minutes, ...(!told && { guessed: true }), day: d, ...(from && { time: from.time }) };
+      const told = t.minutes_said && /\d|hour|minute|half/i.test(t.quote), guess = Math.min(6000, Math.max(5, Math.round((t.minutes ?? GUESS) / 5) * 5)), minutes = told || !pace ? guess : atPace(pace, area ?? null, guess);
+      return { type: 'work', kind: t.kind === 'exam' || t.kind === 'deadline' ? t.kind : 'task', ...base, minutes, ...(!told && { guessed: true, ...(pace && { guess }) }), day: d, ...(from && { time: from.time }) };
     };
 
     const item: NewItem = (() => {

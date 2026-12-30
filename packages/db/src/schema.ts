@@ -150,6 +150,7 @@ export const items = pgTable('items', {
   effortMin: integer('effort_min'),
   leftMin: integer('left_min'), // whole minutes, so nothing is lost by rounding
   guessed: boolean().notNull().default(false), // nobody said yet that the effort is right (EFF-2)
+  firstGuess: integer('first_guess'), // what the app guessed before it looked at the pace of the user (EFF-3, EFF-4)
   notes: text(),
   area: text(), // a line of users.areas
   folderId: uuid('folder_id').references(() => folders.id, { onDelete: 'set null' }),

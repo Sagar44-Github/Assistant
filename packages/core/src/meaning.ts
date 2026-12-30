@@ -104,7 +104,7 @@ export function actsOf(meant: Meant, list: Item[], p: Plan, tz: string, text: st
       default: return [{ do: ({ well_again: 'well', undo: 'undo', too_much: 'fits', have_time: 'more' } as const)[a.do] }];
     }
   });
-  for (const c of candidatesOf({ things: meant.add }, { text: `${talk}\n${text}`, today, areas: p.areas })) acts.push(added(c, p, notes));
+  for (const c of candidatesOf({ things: meant.add }, { text: `${talk}\n${text}`, today, areas: p.areas, pace: p.pace })) acts.push(added(c, p, notes));
   // Small talk only. A fact, a day or a claim that something was done never comes from the AI.
   const say = !acts.length && meant.say && !/\d|\b(?:mon|tues|wednes|thurs|fri|satur|sun)day|\b(?:today|tomorrow|tonight|week)\b|\bI(?:'ve| have|'ll| will| did)?\s+(?:just |already )?(?:mov|plan|add|chang|delet|remov|set|put|mark|tick|remind|cancel|creat|sav|clear)\w*/i.test(meant.say) ? meant.say.trim().slice(0, 240) : null;
   const other = acts.some((x) => x.do === 'day' && x.day !== today); // who asks about tomorrow does not ask what to do now

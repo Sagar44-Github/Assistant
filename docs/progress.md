@@ -16,7 +16,7 @@ Claude: read this at the start of a session and update it after every finished s
 
 6. **The reading engine** (slices 6.15 to 6.24) is built. It needs: a try on the real phone, 5 to 10 photos of real handwriting in `.cache/samples` (never in git), and valid AI keys. Then Claude measures handwriting with the photo model (`prompts/lines/v1`) and marks the finds inside the text for the AI (a new prompt version).
 
-**Phase 10 has begun** (30 December 2026, wish of the user). 10.0 WhatsApp is built and needs the user's Meta account: `docs/08-free-setup.md`, section 7. **Next slice: 10.1,** then in the order of the numbers.
+**Phase 10 has begun** (30 December 2026, wish of the user). 10.0 WhatsApp is built and needs the user's Meta account: `docs/08-free-setup.md`, section 7. 10.1 is built. **Next slice: 10.2,** then in the order of the numbers.
 
 **Phase 9, real use, goes on** beside it. 9.1 is built. For 9.2 and 9.3 the user copies the notes from Settings, "What was wrong", into the chat. A plan note holds the whole planner input, so `plan(data.input)` makes the same day again: that becomes the fixture. A chat note becomes a sentence in `prompts/chat/cases.json`, with made-up names.
 
@@ -32,6 +32,12 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 - Name of the app
 
 ## Log
+
+### Slice 10.1, the app learns your pace (31 December 2026)
+
+- Every guess keeps its first value (`items.first_guess`, migration 0018). Corrections, "your guess is right", and "How long did it really take?" on a done thing (`item.took`) make one factor for each area (`packages/domain/src/pace.ts`, 03, section 15.2). Settings shows it under "How long things take you".
+- Only new guesses follow it. Never a number the user said, and the planner does not know it.
+- Not proved: if the numbers feel right after some weeks. Guesses made before this slice count only when they are corrected from now on.
 
 ### Slice 10.0, forwarding from WhatsApp (30 December 2026)
 
