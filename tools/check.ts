@@ -11,6 +11,7 @@ const parts: [string, string[]][] = [
   ['types, interface', [tsc, '-p', 'packages/ui']],
   ['types, web', [tsc, '-p', 'apps/web']],
   ['types, service worker', [tsc, '-p', 'apps/web/tsconfig.sw.json']],
+  ['types, landing page', [tsc, '-p', 'apps/landing']],
   ['tests', [bin('vitest', 'vitest.mjs'), 'run', '--project', 'unit', '--project', 'database']],
   ['app in a browser', [bin('vitest', 'vitest.mjs'), 'run', '--project', 'browser']],
 ];

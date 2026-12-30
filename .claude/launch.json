@@ -4,6 +4,7 @@
     {"name": "design-lab", "runtimeExecutable": "node", "runtimeArgs": ["design-lab/serve.mjs"], "port": 4600},
     {"name": "app", "runtimeExecutable": "node", "runtimeArgs": ["tools/dev.ts"], "port": 5173},
     {"name": "app-built", "runtimeExecutable": "node", "runtimeArgs": ["tools/dev.ts", "--built"], "port": 3000},
+    {"name": "landing", "runtimeExecutable": "node", "runtimeArgs": ["apps/landing/tools/show.mjs"], "port": 4700},
     {"name": "storybook", "runtimeExecutable": "node", "runtimeArgs": ["node_modules/storybook/dist/bin/dispatcher.js", "dev", "-p", "6006", "-c", "packages/ui/.storybook", "--no-open", "--ci"], "port": 6006}
   ]
 }

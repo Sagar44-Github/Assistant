@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#07090d">
+    <meta name="color-scheme" content="dark">
+    <title>assistant: your day is a building at night</title>
+    <meta name="description" content="An assistant that takes in everything you throw at it, plans your days backwards from the deadlines, and turns off the light when you are done.">
+    <meta property="og:title" content="Every lit window is something you still have to do.">
+    <meta property="og:description" content="An assistant that plans your days backwards from the deadlines, and turns off the light when you are done.">
+    <meta property="og:type" content="website">
+    <meta property="og:image" content="./src/pictures/evening.jpg">
+    <link rel="icon" href="./icon.svg" type="image/svg+xml">
+    <script>
+      // Before the first picture: does this page move, or does it stand still? (D37: the choice is remembered, and nobody is left guessing)
+      (() => { let kept = new URLSearchParams(location.search).get('film'), flat = false; try { flat = !!sessionStorage.getItem('flat'); if (kept) localStorage.setItem('film', kept); else kept = localStorage.getItem('film'); } catch { /* private window */ } const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, on = !flat && (kept ? kept === 'on' : !calm); document.documentElement.className = on ? 'film' : 'still'; if (!kept && calm && !flat) document.documentElement.classList.add('asks'); document.documentElement.style.setProperty('--roomy', Math.max(1, 844 / innerHeight)); })();
+    </script>
+    <link rel="stylesheet" href="./src/style.css">
+  </head>
+  <body>
+    <a class="skip" href="#letters">Skip the opening</a>
+    <div id="stage" aria-hidden="true"></div>
+
+    <header class="top">
+      <a class="name" href="#evening">assistant</a>
+      <button class="move" type="button" role="switch" aria-checked="true"><span>Movement</span><i aria-hidden="true"></i></button>
+    </header>
+    <aside class="calm" aria-label="Movement">Your device asks for less movement, so this page stands still. <button type="button" class="go">Show it moving</button> <button type="button" class="stay">Keep it still</button></aside>
+
+    <nav class="floors" aria-label="Parts of this page"></nav>
+    <div class="tags" aria-hidden="true"></div>
+
+    <main>
+      <section class="ch" id="evening" data-name="Evening" style="--screens:1.4">
+        <div class="hold">
+          <picture class="poster"><source media="(max-width: 899px)" srcset="./src/pictures/evening-phone.jpg"><img src="./src/pictures/evening.jpg" fetchpriority="high" alt="A building at night, seen from across the street. In every lit room somebody is working."></picture>
+          <div class="beat first" data-off=".5">
+            <h1>Every lit window is something you still have to do.</h1>
+            <p>An assistant that takes in everything you throw at it, plans your days backwards from the deadlines, and turns off the light when you are done.</p>
+            <p class="ways"><a class="main" href="#letters">Come in</a> <a class="way" href="https://github.com/Sagar44-Github/Assistant">Get the code</a></p>
+          </div>
+          <p class="hint">Click a lit room to finish it.</p>
+        </div>
+      </section>
+
+      <section class="ch" id="letters" data-name="Throw in" style="--screens:2.4">
+        <div class="hold">
+          <picture class="poster"><source media="(max-width: 899px)" srcset="./src/pictures/letters-phone.jpg"><img src="./src/pictures/letters.jpg" loading="lazy" alt="A letter on a sorting table. The date of an exam is marked in yellow."></picture>
+          <div class="beat" data-on="0" data-off=".28">
+            <h2>Throw anything in.</h2>
+            <p>A photo of the timetable, a PDF, a message from a friend. No forms and no fields.</p>
+          </div>
+          <div class="beat" data-on=".33" data-off=".62">
+            <h2>It reads it and marks what matters.</h2>
+            <p>Here it found an exam and a report. The date comes from the words on the paper, so it is never made up.</p>
+          </div>
+          <div class="beat" data-on=".67" data-off="1">
+            <h2>You say yes, and it lands on its day.</h2>
+            <p>The exam goes to Friday, the report to Wednesday. Say no, and it is gone.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="ch" id="plan" data-name="Plan" style="--screens:3.4">
+        <div class="hold">
+          <picture class="poster"><source media="(max-width: 899px)" srcset="./src/pictures/plan-phone.jpg"><img src="./src/pictures/plan.jpg" loading="lazy" alt="The building with five lit floors and a brass line above them. Two people wait at the front door."></picture>
+          <div class="beat" data-on="0" data-off=".25">
+            <h2>Then it counts back from the deadline.</h2>
+            <p>The report is due on Wednesday. So it starts today, and not on Tuesday night.</p>
+          </div>
+          <div class="beat" data-on=".28" data-off=".49">
+            <h2>One window is five minutes.<br> One floor <br class="far">is an hour.</h2>
+            <p>The lowest room comes next. You see how long your day is before you read a word.</p>
+          </div>
+          <div class="beat" data-on=".52" data-off=".73">
+            <h2>The brass line is your limit.</h2>
+            <p>It fills the day up to there. Everything above stays dark, because that time is yours.</p>
+          </div>
+          <div class="beat" data-on=".78" data-off="1">
+            <h2>And if it does not fit, it says so.</h2>
+            <p>Two things found no room today. They wait at the door, and you see what each way out would cost you.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="ch" id="rooms" data-name="Rooms" style="--screens:3.6">
+        <div class="hold">
+          <picture class="poster"><source media="(max-width: 899px)" srcset="./src/pictures/rooms-phone.jpg"><img src="./src/pictures/rooms.jpg" loading="lazy" alt="A laboratory seen through an open window. Somebody in a white coat works on the lab report."></picture>
+          <div class="beat task" data-on="0" data-off=".17">
+            <h2>Every task has a room, and somebody who does it.</h2>
+          </div>
+          <div class="beat task" data-on=".19" data-off=".31"><h3>Poster for the play</h3><p>1 h, by 11 PM</p></div>
+          <div class="beat task" data-on=".33" data-off=".44"><h3>Spanish, and dinner</h3><p>25 min and 35 min</p></div>
+          <div class="beat task" data-on=".46" data-off=".57"><h3>Guitar</h3><p>1 h, just for you</p></div>
+          <div class="beat task" data-on=".59" data-off=".70"><h3>The bank, and the website</h3><p>15 min by 8 PM, then 45 min</p></div>
+          <div class="beat" data-on=".75" data-off="1">
+            <h2>Lab report, today's part</h2>
+            <p id="say" aria-live="polite">Finished? Then the light goes off.</p>
+            <p class="ways"><button class="main" type="button" id="done">Done, light off</button></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="ch" id="folders" data-name="Folders" style="--screens:1.9">
+        <div class="hold">
+          <picture class="poster"><source media="(max-width: 899px)" srcset="./src/pictures/folders-phone.jpg"><img src="./src/pictures/folders.jpg" loading="lazy" alt="A long corridor with shelves full of boxes. Enamel signs carry the names of the folders."></picture>
+          <div class="beat" data-on="0" data-off=".46">
+            <h2>What belongs together lies together.</h2>
+            <p>Syllabus, timetable, notes, photos and tasks of one subject, in one folder.</p>
+          </div>
+          <div class="beat" data-on=".52" data-off="1">
+            <h2>And you find it again.</h2>
+            <p>One search goes through every page and every paper.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="ch" id="week" data-name="Week" style="--screens:2.5">
+        <div class="hold">
+          <picture class="poster"><source media="(max-width: 899px)" srcset="./src/pictures/week-phone.jpg"><img src="./src/pictures/week.jpg" loading="lazy" alt="Seven buildings along a street, one for each day. Tuesday is dark, the days after it are fuller."></picture>
+          <div class="beat" data-on="0" data-off=".30">
+            <h2>A week is a street.</h2>
+            <p>Seven buildings, each with its own brass line.</p>
+          </div>
+          <div class="beat" data-on=".35" data-off=".62">
+            <h2>Sick on Tuesday?</h2>
+            <p>One tap, and Tuesday goes dark.</p>
+          </div>
+          <div class="beat" data-on=".66" data-off="1">
+            <h2>The work moves to where there is room.</h2>
+            <p>Never past a deadline without asking you, and never over the line in secret.</p>
+          </div>
+          <ol class="days" aria-hidden="true"><li>Mon</li><li>Tue</li><li>Wed</li><li>Thu</li><li>Fri</li><li>Sat</li><li>Sun</li></ol>
+        </div>
+      </section>
+
+      <section class="ch" id="talk" data-name="Chat" style="--screens:2.5">
+        <div class="hold">
+          <picture class="poster"><source media="(max-width: 899px)" srcset="./src/pictures/talk-phone.jpg"><img src="./src/pictures/talk.jpg" loading="lazy" alt="Rain on a window at night. Behind the drops the lit building is out of focus."></picture>
+          <div class="beat talk" data-on="0" data-off="1">
+            <h2>Or just say it.</h2>
+            <ol class="lines">
+              <li class="me" data-at=".20">No time for the poster today.</li>
+              <li data-at=".36">Then the poster goes to Thursday. There is 1 h 30 min free. Shall I?</li>
+              <li class="me" data-at=".56">Yes</li>
+              <li data-at=".66">Done. The poster is on Thursday now.</li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <section class="ch" id="rules" data-name="House rules" style="--screens:1.4">
+        <div class="hold">
+          <div class="beat" data-on="0" data-off="1">
+            <h2>House rules</h2>
+            <p>What stays true, however busy the day gets.</p>
+          </div>
+          <ul class="board">
+            <li>Nothing disappears in silence.</li>
+            <li>Every change can be taken back.</li>
+            <li>The AI suggests. You decide.</li>
+            <li>Dates are counted, not guessed.</li>
+            <li>No work you did not ask for.</li>
+            <li>It works without a connection.</li>
+            <li>It runs for free.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="ch" id="night" data-name="Night" style="--screens:2.4">
+        <div class="hold">
+          <picture class="poster"><source media="(max-width: 899px)" srcset="./src/pictures/night-phone.jpg"><img src="./src/pictures/night.jpg" loading="lazy" alt="The building is dark. Only one window is still lit."></picture>
+          <div class="beat" data-on="0" data-off=".44">
+            <h2>At the end of a good day, the building is dark.</h2>
+          </div>
+          <div class="beat last" data-on=".52">
+            <h2 class="one">One light is still on.</h2>
+            <h2 class="none" hidden>Good night.</h2>
+            <p class="one">It is yours.</p>
+            <p class="ways one"><button class="main" type="button" id="off">Switch it off</button></p>
+            <div class="end">
+              <p>There is no sign-up, because this building was made for one person. But the plans are public. Take the code and put up your own.</p>
+              <p class="ways"><a class="main" href="https://github.com/Sagar44-Github/Assistant">Get the code</a> <a class="way" href="#evening">Once more from the street</a></p>
+              <p class="small">Runs on free services. No cookies and no tracking on this page. Every room and every person in it is drawn by code.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

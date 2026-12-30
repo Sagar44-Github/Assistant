@@ -29,6 +29,8 @@ node tools/dev.ts
 
 Then open <http://localhost:5173>. `node tools/check.ts` runs lint, types and all tests.
 
+The landing page: `node apps/landing/tools/show.mjs`, then <http://localhost:4700/?film=on>.
+
 ## What is where
 
 | Place | What |

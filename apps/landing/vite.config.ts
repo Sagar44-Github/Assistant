@@ -4,6 +4,6 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: './',
   build: { target: 'es2023', assetsInlineLimit: 0, chunkSizeWarningLimit: 1200 },
-  server: { port: 4700, strictPort: true },
-  preview: { port: 4701, strictPort: true },
+  server: { port: 4701, strictPort: true },
+  preview: { port: 4700, strictPort: true },
 });

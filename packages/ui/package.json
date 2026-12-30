@@ -7,7 +7,8 @@
     ".": "./src/index.ts",
     "./stage": "./stage/index.js",
     "./film": "./stage/film.js",
-    "./style.css": "./src/style.css"
+    "./style.css": "./src/style.css",
+    "./tokens.css": "./src/tokens.css"
   },
   "dependencies": {
     "@fontsource/barlow": "6.0.0",

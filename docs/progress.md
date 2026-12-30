@@ -31,6 +31,14 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 
 ## Log
 
+### Landing page, built, not online (30 December 2026)
+
+- `apps/landing` (D46): one evening told by scrolling, in nine parts, with the real 3D places of the app. `node apps/landing/tools/show.mjs`, <http://localhost:4700/?film=on>. Without `?film=on` this computer shows the still version, because Windows asks for less movement (D37).
+- What happens when is in `src/story.ts` (camera, lights, letter, week). `src/main.ts` turns the scroll bar into story time. Every picture depends only on that time, so scrolling back plays it backwards.
+- After a change of the look: `tools/pictures.mjs` and again with `phone`, then look with `tools/look.mjs`.
+- Found on the way: the first picture stood still for seconds, because every room brings its own programs for the graphics chip. The film prepares them all at once (`ready` and `rehearse` in `film.js`). The app could do the same.
+- Not proved: a real phone (speed, heat), Safari and Firefox. Open: where it goes online, and the address of the app if it should get an "Open the app" button.
+
 ### The reading engine, slices 6.15 to 6.24, built, not closed (30 December 2026)
 
 - The code reads, the AI only helps (D45). Pure code is in `packages/reader`, the adapters are in `apps/web/src/reading`, in a web worker. Measure with `node tools/read-eval.ts`, the numbers of every slice are in `tools/read-scores.json`.

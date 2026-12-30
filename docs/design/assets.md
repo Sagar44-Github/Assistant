@@ -13,6 +13,8 @@ Rule: self-made or free to use, and written down here before it goes into the ap
 | Sounds | `ui.js` | Self-made, calculated in the browser. No files. | Ours |
 | Font **Barlow** 300, 400, 500 by Jeremy Tribby | Google Fonts in the sketch | <https://github.com/jpt/barlow> | SIL Open Font License 1.1. Own copy allowed, license text goes with it. |
 | **three.js** 0.188.0 with its addons for glow and picture steps | jsDelivr in the sketch | <https://github.com/mrdoob/three.js> | MIT |
+| GSAP 3.15.1 and Lenis 1.3.32, only on the landing page | `apps/landing` | npm | GSAP: free standard license. Lenis: MIT |
+| Still pictures of the landing page | `apps/landing/src/pictures` | Taken out of our own scenes by `apps/landing/tools/pictures.mjs` | Ours |
 
 No bought, downloaded or AI-generated models, pictures, movements or sounds.
 
