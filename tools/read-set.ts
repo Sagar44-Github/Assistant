@@ -189,7 +189,7 @@ export async function readSet(browser: Browser, dir = fileURLToPath(new URL('../
   pdf('table with long cells', `<h1>Discrete Maths, plan</h1>${table(tight)}`, { kind: 'pdf', text: ['Discrete Maths, plan', ...tight.map((r) => r.join(' '))].join('\n'), cells: tight, ai: 1 }, 'table{width:120mm}');
   pdf('timetable, lines', `<h1>Timetable, second year</h1>${gridTable()}`, week('Timetable, second year'));
   pdf('timetable, merged', `<h1>Timetable, second year</h1>${spanned}`, week('Timetable, second year'));
-  pdf('timetable, days at the side', `<h1>Timetable, second year</h1>${sideways}<p>Classes begin on 11 January 2027.</p>`, week('Timetable, second year\nClasses begin on 11 January 2027.'), 'body{font-size:13px}td{padding:9px 7px}', { landscape: true });
+  pdf('timetable, days at the side', `<h1>Timetable, second year</h1>${sideways}<p>Classes begin on 11 January 2027.</p>`, { ...week('Timetable, second year'), text: `${week('Timetable, second year').text}\nClasses begin on 11 January 2027.` }, 'body{font-size:13px}td{padding:9px 7px}', { landscape: true });
   pdf('timetable, no lines', `<h1>Timetable, second year</h1>${gridTable('')}`, week('Timetable, second year'), 'td,th{padding:7px 16px 7px 0;max-width:120px}');
   const marks = [['Roll', 'Name', 'Test 1', 'Test 2', 'Total'], ...Array.from({ length: 62 }, (_, k) => { const a = 5 + ((k * 7) % 16), b = 6 + ((k * 11) % 14); return [String(2101 + k), `${['Asha', 'Bela', 'Chand', 'Dev', 'Esha', 'Farid', 'Gita'][k % 7]} ${['Rao', 'Khan', 'Nair', 'Das', 'Iyer'][k % 5]}`, String(a), String(b), String(a + b)]; })];
   pdf('table over two pages', `<h1>Marks, Physics II</h1><table class="lines"><thead><tr>${marks[0]!.map((c) => `<th>${c}</th>`).join('')}</tr></thead>${marks.slice(1).map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`, { kind: 'pdf', text: ['Marks, Physics II', ...marks.map((r) => r.join(' '))].join('\n'), cells: marks, ai: 1 });
@@ -212,7 +212,7 @@ export async function readSet(browser: Browser, dir = fileURLToPath(new URL('../
     return rawPdf([{ ops: put(60, 780, 'Application for leave', 16, 'B') + rows.map(([l], k) => put(60, 740 - k * 30, l!)).join(''), notes: [...rows.map(([l, v], k) => `<</Type/Annot/Subtype/Widget/FT/Tx/T(${l})/V(${v})/DA(/F 11 Tf 0 g)/F 4/P PAGE/Rect[140 ${735 - k * 30} 340 ${753 - k * 30}]>>`), '<</Type/Annot/Subtype/Text/Contents(Please bring it back by 15 January 2027)/Rect[400 700 420 720]/P PAGE>>'] }]);
   });
   raw('letters one by one', notice(), () => { // every letter stands alone, and some words come in two pieces
-    let y = 780; const width = (s: string) => [...s].reduce((n, c) => n + (/[ijl.,:'|]/.test(c) ? 0.25 : /[ftI\s\/-]/.test(c) ? 0.3 : /[mM%]/.test(c) ? 0.86 : /[wA-HJ-LN-Z]/.test(c) ? 0.7 : 0.556), 0);
+    let y = 780; const width = (s: string) => [...s].reduce((n, c) => n + (/[ijl]/.test(c) ? 0.222 : /[.,:ftI\s\/]/.test(c) ? 0.278 : /[r-]/.test(c) ? 0.333 : /[cksvxyzJ]/.test(c) ? 0.5 : /[mM]/.test(c) ? 0.833 : c === '%' ? 0.889 : /[wDHNRU]/.test(c) ? 0.722 : /[A-Z]/.test(c) ? 0.667 : 0.556), 0);
     return rawPdf([{ ops: NOTICE.flatMap((p) => { y -= 10; return wrap(p, 70).map((l) => { y -= 16; let x = 60; return [...l].map((c) => { const s = c === ' ' ? '' : put(+x.toFixed(2), y, c); x += width(c) * 11; return s; }).join(''); }); }).join('') }]);
   });
   raw('page with a turn', notice(), () => rawPdf([{ ops: `0 1 -1 0 595 0 cm\n${typed(NOTICE, 560)}`, turn: 90 }]));

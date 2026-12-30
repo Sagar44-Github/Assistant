@@ -24,5 +24,6 @@ export default ts.config(
   never(['apps/server/src/jobs/**'], [database, [['**/http/**'], apart]]),
   never(['packages/planner/src/**'], [[['node:*', 'fs', 'pg', 'drizzle*', '@app/*', '!@app/domain'], 'The planner is pure: no database, network, clock or randomness. Pass the value in.']], ['**/*.test.ts']),
   { files: ['packages/planner/src/**'], ignores: ['**/*.test.ts'], rules: { 'no-restricted-globals': ['error', 'Date', 'fetch', 'process', 'performance', 'crypto', 'setTimeout'], 'no-restricted-properties': ['error', { object: 'Math', property: 'random' }] } },
-  never(['apps/web/src/**', 'packages/ui/src/**'], [[['@app/*', '!@app/domain', '!@app/ui', '!@app/ui/*', 'node:*', 'pg', 'drizzle-orm'], 'This runs in the browser.']], ['**/*.test.*']),
+  never(['packages/reader/src/**'], [[['node:*', '@app/*', '!@app/domain'], 'The reader is pure: words in, structure out. No browser, no network, no clock.']], ['**/*.test.ts']),
+  never(['apps/web/src/**', 'packages/ui/src/**'], [[['@app/*', '!@app/domain', '!@app/reader', '!@app/ui', '!@app/ui/*', 'node:*', 'pg', 'drizzle-orm'], 'This runs in the browser.']], ['**/*.test.*']),
 );

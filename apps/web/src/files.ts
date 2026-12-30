@@ -1,5 +1,7 @@
 import { MOST, type NewLetter, type NewPage } from '@app/domain';
+import { documentOf } from '@app/reader';
 import type { Original } from './outbox.ts';
+import { openPdf } from './reading/pdf.ts';
 
 export type { Original };
 
@@ -21,33 +23,24 @@ async function photo(file: File) {
   try { return draw(image.width, image.height, (g, w, h) => g.drawImage(image, 0, 0, w, h)); } finally { image.close(); }
 }
 
-/** A page with words gives its words, a scanned page gives a picture. The reader (pdf.js) is only loaded when somebody has a PDF. */
+/** A PDF gives its words in the order one reads them (`packages/reader`). Only what is a picture in it, or has broken letters, goes on as a picture. */
 async function pdf(file: File, name: string): Promise<Part> {
-  const [{ getDocument, GlobalWorkerOptions }, worker] = await Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')]);
-  GlobalWorkerOptions.workerSrc = worker.default;
-  // public/pdf: two decoders for scans, copied from pdfjs-dist 6.5.438. Copy them again when the package changes.
-  const task = getDocument({ data: new Uint8Array(await file.arrayBuffer()), useWasm: false, wasmUrl: '/pdf/', enableXfa: false });
+  const doc = await openPdf(file, MOST.pages).catch((e: Error) => { throw new Unreadable(e.name === 'PasswordException' ? `${name} has a password. I cannot open it.` : `I cannot open ${name}. Is it a whole PDF?`); });
   try {
-    const doc = await task.promise.catch((e: Error) => { throw new Unreadable(e.name === 'PasswordException' ? `${name} has a password. I cannot open it.` : `I cannot open ${name}. Is it a whole PDF?`); });
-    const pages: NewPage[] = []; let pictures = 0, left = 0;
-    for (let n = 1; n <= Math.min(doc.numPages, MOST.pages); n++) {
-      const page = await doc.getPage(n), text = (await page.getTextContent()).items.map((i) => ('str' in i ? i.str + (i.hasEOL ? '\n' : '') : '')).join('').trim();
-      // a table loses its columns as text, and with them the days. So a timetable is read as a picture.
-      const week = new Set(text.toLowerCase().match(/\b(?:mon|tue|wed|thu|fri|sat)/g)).size >= 3;
-      if (text.length >= 20 && (!week || pictures === MOST.pictures)) pages.push({ text });
-      else if (pictures === MOST.pictures) left++;
-      else {
-        pictures++;
-        const size = page.getViewport({ scale: 1 }), viewport = page.getViewport({ scale: MOST.side / Math.max(size.width, size.height) }), canvas = document.createElement('canvas');
-        canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
-        await page.render({ canvas, viewport }).promise;
-        pages.push(draw(canvas.width, canvas.height, (g, w, h) => g.drawImage(canvas, 0, 0, w, h)));
+    const { pages: read, hidden } = documentOf(doc.sheets.map((s) => (s.garbled ? { ...s, words: [], rules: [], holes: [] } : s))), pages: NewPage[] = []; let pictures = 0, left = 0;
+    for (const [k, sheet] of doc.sheets.entries()) {
+      const leaf = read[k]!, holes = sheet.garbled ? [undefined] : sheet.holes.filter((b) => b.w * b.h > 0.2 * sheet.w * sheet.h);
+      if (leaf.text) pages.push(leaf);
+      for (const box of holes) {
+        if (pictures === MOST.pictures) { left++; continue; }
+        const canvas = await doc.picture(sheet.page, box).catch(() => null);
+        if (!canvas) { left++; continue; }
+        pictures++; pages.push(draw(canvas.width, canvas.height, (g, w, h) => g.drawImage(canvas, 0, 0, w, h)));
       }
-      page.cleanup();
     }
-    const note = [doc.numPages > MOST.pages && `I take the first ${MOST.pages} of ${doc.numPages} pages.`, left && `${left} scanned pages are left out, ${MOST.pictures} at once is the most.`].filter(Boolean).join(' ');
+    const note = [doc.total > MOST.pages && `I take the first ${MOST.pages} of ${doc.total} pages.`, left && `${left} pictures in it are left out, ${MOST.pictures} at once is the most.`, doc.broken.length && `I cannot open page ${doc.broken.join(', ')}.`, hidden.length > 3 && 'It has words that one cannot see. I did not use them.'].filter(Boolean).join(' ');
     return { kind: 'pdf', name, pages, file: { form: 'pdf', name, blob: file }, ...(note && { note }) };
-  } finally { await task.destroy(); }
+  } finally { await doc.close(); }
 }
 
 /** Makes pages out of a file, here on this device. What it is says its content, not its name. */

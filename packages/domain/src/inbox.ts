@@ -6,10 +6,12 @@ import { Candidate } from './plan.ts';
 /** The most in one letter. A picture costs a whole question to the AI, and there are about 95 of those a day. */
 export const MOST = { pages: 50, pictures: 10, letters: 100_000, megabytes: 20, side: 1600 };
 const words = z.string().max(MOST.letters);
-const NewPage = z.union([z.strictObject({ text: words }), z.strictObject({ /** Always a JPEG that the app drew itself, so where a photo was taken is gone */ picture: z.string().max(1_500_000).regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/) })]);
+/** Where a piece of the text comes from, see `Span` in packages/reader: from, to, page, x, y, w, h, reader, how sure, doubtful letters */
+const Span = z.array(z.int().min(0)).min(9).max(60);
+const NewPage = z.union([z.strictObject({ text: words, from: z.array(Span).max(20_000).optional() }), z.strictObject({ /** Always a JPEG that the app drew itself, so where a photo was taken is gone */ picture: z.string().max(1_500_000).regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/) })]);
 export type NewPage = z.infer<typeof NewPage>;
 /** `hard`: the picture could not be read well */
-export type LetterPage = NewPage | { text: string; hard: true };
+export type LetterPage = NewPage | { text: string; hard: true; from?: number[][] };
 
 export const LETTERS = { text: 'A text', photo: 'A photo', pdf: 'A PDF', file: 'A text file' } as const;
 const kind = z.enum(Object.keys(LETTERS) as [keyof typeof LETTERS, ...(keyof typeof LETTERS)[]]);

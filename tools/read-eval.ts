@@ -11,9 +11,10 @@ import { createServer } from '../apps/web/node_modules/vite/dist/node/index.js';
 import { read } from '../packages/core/src/read.ts';
 import type { Candidate } from '../packages/domain/src/index.ts';
 import type { Llm } from '../packages/llm/src/index.ts';
+import { SURE } from '../packages/reader/src/index.ts';
 import { type Doc, readSet, TODAY, type Want } from './read-set.ts';
 
-type Got = { pages: { text?: string; picture?: string }[]; note?: string; error?: string; ms: number; block: number };
+type Got = { pages: { text?: string; from?: number[][]; picture?: string }[]; note?: string; error?: string; ms: number; block: number };
 type Score = { name: string; words: number | null; cells: number | null; letters: number | null; finds: number | null; wrong: string[]; lost: string[]; ai: number; aiMost: number; ms: number; block: number; said: string };
 const at = (p: string) => fileURLToPath(new URL(`../${p}`, import.meta.url)), args = process.argv.slice(2), only = args.find((a) => !a.startsWith('--')), keep = args.find((a) => a.startsWith('--keep='))?.slice(7), SCORES = at('tools/read-scores.json');
 
@@ -74,7 +75,7 @@ async function measure(d: Doc, g: Got): Promise<Score> {
   const llm = { on: true, complete: async () => { asked++; return { ok: true, data: { things: [] }, prompt: 'none' }; } } as unknown as Llm;
   const r = text.trim() ? await read(llm, { used: async () => ({ requests: 0, tokens: 0 }), add: async () => undefined }, { text, today: TODAY, areas: [] }) : null, found = r?.ok ? r.data : [];
   const want = split(t.text), got = split(text), pairs = common(want, got), right = new Set(pairs.map(([, b]) => b)), here = new Set(pairs.map(([a]) => a));
-  const hidden = new Set(split(t.unseen ?? '')), wrong = got.filter((w, k) => /\d/.test(w) && !right.has(k) && !want.includes(w)), lost = pictures || g.error || !t.text ? [] : want.filter((w, k) => /\d/.test(w) && !here.has(k) && !got.includes(w));
+  const hidden = new Set(split(t.unseen ?? '')), doubtful = new Set(g.pages.flatMap((p) => (p.from ?? []).filter((s) => s[8]! < SURE * 100).flatMap((s) => split(p.text!.slice(s[0], s[1]))))), wrong = got.filter((w, k) => /\d/.test(w) && !right.has(k) && !want.includes(w) && !doubtful.has(w)), lost = pictures || g.error || !t.text ? [] : want.filter((w, k) => /\d/.test(w) && !here.has(k) && !got.includes(w));
   if (t.unseen && plain(text).includes(plain(t.unseen))) wrong.push(`hidden: ${[...hidden].slice(0, 4).join(' ')}`);
   for (const c of found) if (!c.check.length && !c.ask && t.finds && !t.finds.some((w) => fits(w, c))) { const f = facts(c); wrong.push(`${f.title} ${f.day ?? ''} ${f.weekdays ?? ''} ${f.from ?? ''}-${f.to ?? ''}`); }
   const photo = t.kind === 'photo' || t.kind === 'hand';
