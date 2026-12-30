@@ -8,7 +8,7 @@ Claude: read this at the start of a session and update it after every finished s
 
 **All of version 1 (Phases 0 to 8) is built and online.** The phases are not closed, because what is left needs the user:
 
-1. **Backups:** the user puts the secrets into `assistant-private` (step 4 in `docs/08-free-setup.md`, section 3, and the Deploy Hook), then runs Backup once and Deploy once. Until then there is **no copy** of the data. Then slice 1.13 is done.
+1. **Backups:** done, the first copy is made and it runs every night (slice 1.13). Still to do once: run Deploy, and open a copy of the online data on this computer (`docs/09-when-something-breaks.md`).
 2. **The phone:** battery saver, speed, heat, sunlight, another Google account is refused, TalkBack (1.12, 1.14, 8.6 to 8.8).
 3. **AI:** is the Groq key in Render, made in the user's own account, with Zero Data Retention on? The user decides if GLM 5.3 at OpenRouter becomes the second AI (`docs/08-free-setup.md`, section 4).
 4. **Real texts:** a timetable, an exam notice, about 30 messages (6.3). Real days and weeks (exit gates of Phases 3 to 8).
@@ -16,7 +16,7 @@ Claude: read this at the start of a session and update it after every finished s
 
 After that comes Phase 9, real use.
 
-**How things go online:** push `main` to `Sagar44-Github/Assistant`, GitHub runs the checks. Then `assistant-private`, Actions, Deploy. Until its secrets are there: Render, Manual Deploy, and if the database changed, first `node --env-file=.env.production packages/db/src/cli.ts migrate` by the user. Claude never reads that file. Changes to backup or deploy are made in `infra/private` and then copied to `assistant-private`.
+**How things go online:** push `main` to `Sagar44-Github/Assistant`, GitHub runs the checks. Then `assistant-private`, Actions, Deploy. If that fails: Render, Manual Deploy, and if the database changed, first `node --env-file=.env.production packages/db/src/cli.ts migrate` by the user. Claude never reads that file. Changes to backup or deploy are made in `infra/private` and then copied to `assistant-private`.
 
 What Claude can still do alone: the chat examples with the new prompt `chat/v2` on the big model (`node tools/chat-eval.ts`, 100 a day, it goes on by itself, then once with `--keep`).
 

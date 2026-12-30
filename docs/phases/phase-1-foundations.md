@@ -22,7 +22,7 @@
 - [x] 1.10 Accounts created and the first deploy to Render and Supabase
 - [x] 1.11 `/internal/tick` with its secret, the Supabase timer, and the heartbeat row *(the timer gets 202 since 30 December 2026)*
 - [ ] 1.12 Web Push: ask permission after a tap, store the device, send a test reminder (NTF-1) *(arrived on the real phone, app closed and screen off, 30 December 2026)*. Still open on the phone: open the app, measure speed and heat, read it in sunlight (0.8)
-- [ ] 1.13 Daily encrypted backup, and one restore done into the local database *(copy and restore proved here. The nightly run is in `assistant-private`, it waits for the user's secrets)*
+- [x] 1.13 Daily encrypted backup, and one restore done into the local database *(copy and restore proved here. The first copy of the online data was made on 30 December 2026 in `assistant-private`, from now on every night)*
 - [ ] 1.14 The five open proofs in `docs/08-free-setup.md`, section 6
 
 ## Exit gate
@@ -31,5 +31,5 @@
 - [ ] A test reminder arrives with the app closed, the screen off and battery saver on *(arrived, only battery saver is not tried yet)*
 - [ ] The app answered at once after an hour in which nobody used it
 - [ ] The security test fails when a policy is removed, and passes when it is back
-- [ ] A backup was restored and the data was there
+- [ ] A backup was restored and the data was there *(proved with local data, a copy of the online data is not opened yet)*
 - [ ] No payment card is stored anywhere
