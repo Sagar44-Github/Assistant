@@ -138,19 +138,19 @@ Phase 1 must prove these on the real accounts. If one fails, tell the user and u
 
 ## 7. Forwarding from WhatsApp (D49)
 
-Checked on 30 December 2026 on Meta's pages: a test number is free, needs no card, and messages that come in cost nothing. We never send. The names of the buttons at Meta can change a little.
+Checked on 30 and 31 December 2026 on Meta's pages: a test number is free, needs no card, and messages that come in cost nothing. We never send. The names of the buttons at Meta can change a little.
 
 | # | Who | Step |
 | --- | --- | --- |
 | 1 | You | `Assistant` on GitHub: Actions, "Landing page", Run workflow. It also puts the privacy page online that Meta asks for: <https://sagar44-github.github.io/Assistant/privacy.html> |
-| 2 | You | <https://developers.facebook.com>: sign in with **your own** Facebook account, register as a developer, then My Apps, Create App. Choose the use case **Connect with customers through WhatsApp**, and a new business portfolio if it asks. Do not add a payment method. |
-| 3 | You | In the app: WhatsApp, API Setup. There is a **test number**. Copy it. |
-| 4 | You | In the app: App settings, Basic. Copy the **App secret**. Put the privacy page from step 1 into "Privacy policy URL" and save. |
+| 2 | You | <https://developers.facebook.com>: sign in with **your own** Facebook account, register as a developer, then My Apps, Create App. Choose the use case **Connect with customers through WhatsApp**, and a new business portfolio if it asks. No "WhatsApp" or "Meta" in the name of the app. Do not add a payment method. |
+| 3 | You | In the app: **Start using the API**, which opens API Setup (later: Use cases, Customize, API Setup). Create a WhatsApp Business account if it asks. Under "From" there is a **test number**. Copy it. No access token is needed, we never send. |
+| 4 | You | In the app: App settings, Basic. Copy the **App secret**. Put the privacy page from step 1 into "Privacy policy URL" and also into the address for data deletion. App icon: `apps/web/public/icon-512.png`. Save. |
 | 5 | You | Render, your service, Environment: `WHATSAPP_NUMBER` is the test number with the country, `WHATSAPP_SECRET` is the app secret, `WHATSAPP_WORD` is any text you invent (12 characters or more). Save. Render starts the app again. |
-| 6 | You | Back at Meta: WhatsApp, Configuration, Webhook. Callback URL is the address of your app + `/internal/whatsapp`, verify token is your `WHATSAPP_WORD`. Press Verify and save, then subscribe to the field **messages**. |
-| 7 | You | Switch the app from Development to **Live** (Publish). Before that Meta may only pass on its own test messages. |
+| 6 | You | Back at Meta: Use cases, Customize, Configuration (or WhatsApp, Configuration). Callback URL is the address of your app + `/internal/whatsapp`, verify token is your `WHATSAPP_WORD`. Press Verify and save, then subscribe to the field **messages**. |
+| 7 | You | Menu **Publish**, then Review, then the button Publish, so the app is **Live**. Before that Meta may only pass on its own test messages. |
 | 8 | You, on the phone | In the app: Settings, "Forward from WhatsApp", Open WhatsApp, send the sentence, come back. It says "Connected". Save the number in your contacts, for example as "Assistant", so you find it when you forward. |
 
-**Nothing arrives?** Step 6 says "refused": the word is not the same in both places. Step 8 stays "Not connected": look at step 7 first, then at the field **messages** in step 6. Render's log shows one line with `whatsapp` for every call from Meta, with numbers only.
+**Nothing arrives?** Step 6 says "refused": the word is not the same in both places. Step 8 stays "Not connected": look at step 7 first, then at the field **messages** in step 6. Render's log shows one line with `whatsapp` for every call from Meta, with numbers only. No line at all, though the app is Live: in API Setup add your own number under "To" once. Developers also report that the WhatsApp Business account sometimes is not subscribed to the app (`subscribed_apps`); Meta's pages do not explain that, so look at it together with Claude.
 
 **If Meta takes the test number away or wants money:** leave the three settings empty. Copying with "Paste what I copied" goes on working.
