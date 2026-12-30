@@ -49,7 +49,7 @@ const schema = z.object({
   AI_MAIN: z.string().default('openai/gpt-oss-120b'),
   AI_LIGHT: z.string().default('openai/gpt-oss-20b'),
   AI_VISION: z.string().default('qwen/qwen3.8-27b'),
-}).refine((c) => c.PUBLIC_URL.startsWith('http:') || (!!c.FILES_URL && !!c.FILES_KEY), { path: ['FILES_KEY'], message: 'is needed outside of this computer, together with FILES_URL. Files would be lost without them.' });
+}).refine((c) => c.PUBLIC_URL.startsWith('http:') || (!!c.FILES_URL && !!c.FILES_KEY), { path: ['FILES_KEY'], message: 'FILES_URL and FILES_KEY are both needed outside of this computer, and one of them is empty. Files would be lost without them.' });
 
 export type Config = z.output<typeof schema>;
 

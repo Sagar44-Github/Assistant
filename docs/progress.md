@@ -9,7 +9,7 @@ Claude: read this at the start of a session and update it after every finished s
 Phase 8 is built as far as it goes without a phone, not closed. Everything left needs the user:
 
 1. The accounts and the phone: steps 1 to 10 in `docs/08-free-setup.md`, section 3. Then slices 1.10 to 1.14, 8.6 to 8.8, and the exit gates of Phases 1 to 8.
-   **Online so far:** the code is on GitHub, and the database at Supabase is set up, with the bucket `papers`. Next: Google, then Render. The user skipped the private repository for now (30 December 2026), so there are **no backups yet**, and the database is set up from this computer: `node --env-file=.env.production packages/db/src/cli.ts migrate`. The user fills that file, Claude never reads it.
+   **Online so far:** the code is on GitHub, and the database at Supabase is set up, with the bucket `papers`. The app runs on Render, and the user is signed in with real Google. Next: the timer, then the phone. The user skipped the private repository for now (30 December 2026), so there are **no backups yet**, and the database is set up from this computer: `node --env-file=.env.production packages/db/src/cli.ts migrate`. The user fills that file, Claude never reads it.
 2. The name of the app. Then the icon (8.5).
 3. A new account that goes through the first start without help, and some real days. A real timetable, a real exam notice and about 30 real texts (6.3).
 
