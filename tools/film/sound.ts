@@ -1,8 +1,8 @@
 // The sound of the film: the voice where film.html wants it, a real piano under it, rain and the switch as they sound in the app. Then everything into one file.
-//   node tools/film/sound.ts [--only | --preview]      after film.ts. --only mixes the sound, --preview only makes the poster and the preview of the README
+//   node tools/film/sound.ts [--only | --sound | --preview]      after film.ts. --only mixes the sound, --sound also puts it into the finished film, --preview only makes the poster and the preview of the README
 // The piano: Chopin, Nocturne op. 15 no. 2, a recording of Musopen, CC0. https://commons.wikimedia.org/wiki/File:Chopin_-_Nocturne_Op._15_no._2_in_F_sharp_major.ogg
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { at, FFMPEG } from './house.ts';
 
 const dir = at('.cache/film'), html = readFileSync(at('tools/film/film.html'), 'utf8');
@@ -15,11 +15,14 @@ const click = (name: string, t: number, [a, b]: [number, number], v: number) => 
 const clicks = [...touches.map((t, i) => click(`c${i}`, t, [1900, 1200], 0.16)), ...off.map((t, i) => click(`o${i}`, t, [2300, 900], 0.75))], names = [...touches.map((_, i) => `[c${i}]`), ...off.map((_, i) => `[o${i}]`)];
 run(...lines.flatMap(([id]) => ['-i', `${dir}/voice/${id}.wav`]), '-ss', '4.3', '-t', String(LONG), '-i', `${dir}/music/op15-2.ogg`, '-filter_complex', [
   ...lines.map(([, t], i) => `[${i}]aresample=48000,adelay=${ms(t)}[v${i}]`),
-  `${lines.map((_, i) => `[v${i}]`).join('')}amix=${lines.length}:normalize=0,highpass=f=70,equalizer=f=170:t=q:w=1:g=1.5,equalizer=f=3400:t=q:w=1.4:g=1.2,acompressor=threshold=0.12:ratio=2.4:attack=8:release=140:makeup=1.7,aecho=0.9:0.5:23|41:0.05|0.035,apad=whole_dur=${LONG},aformat=channel_layouts=stereo,asplit[say][key]`,
-  `[${lines.length}]aresample=48000,volume=13dB,afade=t=in:d=1.2,afade=t=out:st=${LONG - 4.2}:d=4.2,apad=whole_dur=${LONG}[piano]`, '[piano][key]sidechaincompress=threshold=0.018:ratio=3.4:attack=120:release=1100:makeup=1[under]',
+  `${lines.map((_, i) => `[v${i}]`).join('')}amix=${lines.length}:normalize=0,highpass=f=70,equalizer=f=170:t=q:w=1:g=1.5,equalizer=f=3400:t=q:w=1.4:g=1.2,acompressor=threshold=0.12:ratio=2.4:attack=8:release=140:makeup=1.7,aecho=0.9:0.5:23|41:0.05|0.035,apad=whole_dur=${LONG},aformat=channel_layouts=stereo,asplit=3[say][key][voice]`,
+  `[${lines.length}]aresample=48000,loudnorm=I=-44:LRA=4:TP=-9,aresample=48000,afade=t=in:d=1.2,afade=t=out:st=${LONG - 4.2}:d=4.2,apad=whole_dur=${LONG},aformat=channel_layouts=stereo[piano]`, '[piano][key]sidechaincompress=threshold=0.02:ratio=2:attack=200:release=1800:makeup=1,asplit[under][alone]',
   `anoisesrc=d=${LONG}:c=white:r=48000:a=0.5,lowpass=f=900,volume=0.02,afade=t=in:d=2,afade=t=out:st=15.6:d=1.6,aformat=channel_layouts=stereo[rain]`, ...clicks,
-  `[say][under][rain]${names.join('')}amix=${3 + names.length}:normalize=0:duration=first,atrim=0:${LONG}[out]`].join(';'), '-map', '[out]', '-ar', '48000', `${dir}/mix.wav`);
+  `[say][under][rain]${names.join('')}amix=${3 + names.length}:normalize=0:duration=first,atrim=0:${LONG}[out]`].join(';'), '-map', '[out]', '-ar', '48000', `${dir}/mix.wav`, '-map', '[voice]', `${dir}/voice.wav`, '-map', '[alone]', `${dir}/piano.wav`);
 const measure = (f: string) => { const r = run('-i', f, '-af', 'ebur128=peak=true', '-f', 'null', '-'); return { loud: Number(/I:\s+(-[\d.]+) LUFS/.exec(r.slice(r.lastIndexOf('Summary')))![1]), peak: Number(/Peak:\s+(-?[\d.]+) dBFS/.exec(r.slice(r.lastIndexOf('Summary')))![1]) }; };
+// The recording swells, so its loudest three seconds count, not its average. They must stay far below the voice.
+const swell = Math.max(...[...run('-i', `${dir}/piano.wav`, '-af', 'ebur128', '-f', 'null', '-').matchAll(/ S:\s*(-[\d.]+)/g)].map((m) => Number(m[1]))), below = measure(`${dir}/voice.wav`).loud - swell;
+console.log(`the loudest piano is ${below.toFixed(1)} dB below the voice`); if (below < 12) throw new Error('The piano is too loud.');
 const gain = -15 - measure(`${dir}/mix.wav`).loud;
 run('-i', `${dir}/mix.wav`, '-af', `volume=${gain}dB,alimiter=limit=0.86:level=false`, '-ar', '48000', `${dir}/sound.wav`); console.log('sound', measure(`${dir}/sound.wav`));
 // The same words to read, for everybody who watches without sound.
@@ -33,4 +36,6 @@ function preview() {
   run(...parts.flatMap(([a, d]) => ['-ss', String(a), '-t', String(d), '-i', film]), '-filter_complex', `${parts.map((_, i) => `[${i}:v]${small},setpts=PTS-STARTPTS[p${i}]`).join(';')};${parts.map((_, i) => `[p${i}]`).join('')}concat=n=${parts.length},split[a][b];[a]palettegen=max_colors=80:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle`, at('docs/pictures/film.gif'));
 }
 if (process.argv.includes('--preview')) preview();
+// Only the sound is new: the pictures stay as they are.
+else if (process.argv.includes('--sound')) { run('-i', `${page}/latewindow.mp4`, '-i', `${dir}/sound.wav`, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-shortest', `${dir}/latewindow.mp4`); copyFileSync(`${dir}/latewindow.mp4`, `${page}/latewindow.mp4`); }
 else if (!process.argv.includes('--only')) { run('-i', `${dir}/pictures.mp4`, '-i', `${dir}/sound.wav`, '-c:v', 'libx264', '-vf', 'scale=in_range=full:in_color_matrix=bt601:out_range=tv:out_color_matrix=bt709,format=yuv420p,hqdn3d=1.5:1.2:4:4', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', '-preset', 'medium', '-crf', '28', '-aq-mode', '3', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-shortest', `${page}/latewindow.mp4`); preview(); }
