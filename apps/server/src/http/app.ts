@@ -83,7 +83,8 @@ export async function buildApp({ config, db, identity, google, changes, notifica
       return reply.type('text/plain').send(q.data['hub.challenge']);
     });
     w.post('/internal/whatsapp', often, async (req, reply) => {
-      if (!Buffer.isBuffer(req.body) || !whatsapp.signed(req.body, req.headers['x-hub-signature-256'])) throw new AppError('REQUEST_REFUSED');
+      // Meta checks the word when it is set up, but never the secret. Without this line a wrong secret loses every message in silence.
+      if (!Buffer.isBuffer(req.body) || !whatsapp.signed(req.body, req.headers['x-hub-signature-256'])) { req.log.warn({ job: 'whatsapp', refused: 'WHATSAPP_SECRET is not the app secret of the Meta app' }); throw new AppError('REQUEST_REFUSED'); }
       req.log.info({ job: 'whatsapp', ...(await whatsapp.take(req.body)) });
       return reply.code(200).send({ ok: true });
     });

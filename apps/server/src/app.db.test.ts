@@ -370,7 +370,8 @@ describe('forwarding from WhatsApp', () => {
   it('Meta proves itself with the word, and nobody else gets an answer', async () => {
     const ask = (word: string) => app.inject({ url: `/internal/whatsapp?hub.mode=subscribe&hub.verify_token=${encodeURIComponent(word)}&hub.challenge=12345`, remoteAddress: from() });
     expect((await ask('a word of mine')).body).toBe('12345'); expect((await ask('another word')).statusCode).toBe(403);
-    expect((await post(pack(text('IN.1', 'x')), 'b'.repeat(32))).statusCode).toBe(403);
+    expect(log.join('')).not.toContain('WHATSAPP_SECRET');
+    expect((await post(pack(text('IN.1', 'x')), 'b'.repeat(32))).statusCode).toBe(403); expect(log.join('')).toContain('WHATSAPP_SECRET');
   });
   it('connect, forward three things, get one letter. A stranger, a double and a photo do no harm', async () => {
     const me = await signIn(ME), letters = async () => (await me.call({ url: '/v1/inbox' })).json() as { name: string; status: string; id: string }[], state = async () => (await me.call({ url: '/v1/whatsapp' })).json();
