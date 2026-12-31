@@ -768,7 +768,7 @@ it('what another app shares is safe on the phone, signed out and offline, and is
     if (content) { const i = Object.assign(document.createElement('input'), { type: 'file', name: 'files' }), d = new DataTransfer(); d.items.add(new File([content], 'notice.txt', { type: 'text/plain' })); i.files = d.files; f.append(i); }
     document.body.append(f); f.submit();
   }, [text, file] as const);
-  await page.goto(URL_); await worker(context, page);
+  await page.goto(`${URL_}/start`); await worker(context, page); // the door: only the installed app is offered for sharing, and it never shows the landing page first
   await share('Bring the kite tomorrow');
   await page.getByText('What you shared is safe on this phone.').waitFor(); // signed out
   await page.getByRole('link', { name: 'Sign in with Google' }).click(); await page.getByRole('link', { name: 'me@example.com' }).click();
