@@ -1,5 +1,5 @@
 import { addDays, dayWords, longDay, mins, type Plan, reviewWords, weekWords } from '@app/domain';
-import { Button, Page } from '@app/ui';
+import { Button, Page, Row } from '@app/ui';
 import type { Visit } from '@app/ui/stage';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { type CSSProperties, useEffect, useMemo, useState } from 'react';
@@ -21,8 +21,8 @@ export function Review({ plan, onVisit, onHole }: Common & { plan: Plan; onVisit
       {!r ? <p className="small">{q.isError ? said(q.error) : 'One moment'}</p> : <div className={q.isPlaceholderData ? 'gone' : undefined}>
         {reviewWords(r).map((w) => <p key={w}>{w}</p>)}
         {!ago && soon.length > 0 && <p className="lamp">Next: {soon.slice(0, 3).map((i) => `${i.title} ${dayWords(i.day, plan.day)}`).join(', ')}.</p>}
-        {r.things.length > 0 && <><h2>Finished</h2><ul className="list">{r.things.map((i) => <li key={i.id} className="is-done"><span className="line"><b>{i.title}</b><span>{cap(longDay(i.day).split(',')[0]!)}, {mins(i.minutes)}</span></span></li>)}</ul></>}
-        {r.longer.length > 0 && <><h2>It took longer than I thought</h2><ul className="list">{r.longer.map((i) => <li key={i.id}><span className="line"><b>{i.title}</b><span>{mins(i.took)}, I guessed {mins(i.guess)}</span></span></li>)}</ul></>}
+        {r.things.length > 0 && <><h2>Finished</h2><ul className="list">{r.things.map((i) => <Row key={i.id} name={i.title} note={`${cap(longDay(i.day).split(',')[0]!)}, ${mins(i.minutes)}`} done />)}</ul></>}
+        {r.longer.length > 0 && <><h2>It took longer than I thought</h2><ul className="list">{r.longer.map((i) => <Row key={i.id} name={i.title} note={`${mins(i.took)}, I guessed ${mins(i.guess)}`} />)}</ul></>}
         <h2>The last eight weeks</h2>
         <div className="keys"><ul className="decided weeks">{[...r.weeks].reverse().map((w) => <li key={w.from}><span>{weekWords(w.from, plan.day).replace('The week of', 'From')}</span><i style={{ '--share': w.done / most } as CSSProperties} /><b>{w.done ? mins(w.done) : 'Nothing'}{w.missed > 0 && `, ${mins(w.missed)} missed`}</b></li>)}</ul></div>
         <div className="actions"><Button onClick={() => go('/work')}>All work</Button></div>
