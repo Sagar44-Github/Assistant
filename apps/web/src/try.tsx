@@ -19,7 +19,7 @@ type Props = Common & { plan: Plan; agree: Agree; onVisit(v: Visit | null): void
 export function Try({ plan, agree, onVisit, onHole, say, rowRef }: Props) {
   const today = plan.day, saturday = addDays(today, (6 - new Date(today).getUTCDay() + 7) % 7), [kind, choose] = useState<Kind>('gone'), [idea, think] = useState<{ ops: Op[]; day: string } | null>(null), [then, look] = useState(true), [busy, wait] = useState(false), [wrong, tell] = useState('');
   const dry = useQuery({ queryKey: ['dry', plan.seq, idea?.ops], queryFn: () => api.dry(idea!.ops), enabled: !!idea, retry: false, staleTime: Infinity }), would = idea ? dry.data?.plan : undefined, seen = would && then ? would : plan, diff = would && compare(plan, would);
-  const from = addDays(today, Math.max(0, Math.floor(daysBetween(today, idea?.day ?? today) / 7) * 7)), sel = Math.min(6, Math.max(0, daysBetween(from, idea?.day ?? today))), visit = useMemo(() => streetOf(seen, from, sel), [seen, from, sel]);
+  const at = diff?.lands ?? idea?.day ?? today, from = addDays(today, Math.max(0, Math.floor(daysBetween(today, at) / 7) * 7)), sel = Math.min(6, Math.max(0, daysBetween(from, at))), visit = useMemo(() => streetOf(seen, from, sel), [seen, from, sel]);
   useEffect(() => { onVisit(visit); }, [visit, onVisit]);
   useEffect(() => () => onVisit(null), [onVisit]);
   const make = (e: FormEvent<HTMLFormElement>) => {
@@ -28,7 +28,7 @@ export function Try({ plan, agree, onVisit, onHole, say, rowRef }: Props) {
     if (kind === 'hours' && v('from') === v('to')) return tell('Give it a start and an end.');
     const op: Op = kind === 'more' ? { op: 'item.create', item: { type: 'work', kind: 'deadline', title: v('title').trim() || 'The new task', scene: 'desk', day, minutes: +v('minutes') } satisfies NewItem }
       : { op: 'day.change', change: kind === 'gone' ? { kind: 'less', from: day, to: last, percent: 0, ease: 0 } : kind === 'less' ? { kind: 'less', from: day, to: last, percent: +v('percent'), ease: 0 } : kind === 'hours' ? { kind: 'away', day, from: v('from'), to: v('to') } : { kind: 'longer', day, minutes: +v('longer') } };
-    think({ ops: [op], day }); look(true);
+    think({ ops: [op], day: kind === 'more' ? today : day }); look(true); // a new task is shown where it lands, not where it is due
   };
   const yes = () => { if (!idea || !dry.data) return; wait(true); void agree(dry.data.seq, ...idea.ops).then((ok) => { if (ok) go('/week'); }).catch((x) => say(said(x))).finally(() => wait(false)); };
   const on = (l: string[]) => (l.length ? l.map((d) => dayWords(d, today).replace(/^on /, '')).join(', ') : 'nowhere'), load = (d: string) => seen.entries.reduce((s, e) => s + (e.day === d && e.kind !== 'goal' ? e.minutes : 0), 0), room = (d: string) => seen.caps[daysBetween(today, d)] ?? 0;

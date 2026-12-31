@@ -278,7 +278,7 @@ export function changeWords(c: DayChange, today: string) {
   if (c.kind === 'away') return `You are away ${on(c.day)}, ${at(c.from)} to ${at(c.to)}.`;
   if (c.kind === 'over') return `You call it a day ${c.day === today ? '' : `${on(c.day)} `}at ${at(c.from)}.`;
   if (c.kind === 'longer') return `Your day is ${mins(c.minutes)} longer ${on(c.day)}.`;
-  const days = c.from === c.to ? on(c.from) : `${on(c.from)} until ${on(c.to)}`, then = c.ease ? ` After that it gets more again, slowly, until ${on(addDays(c.to, c.ease + 1))}.` : '';
+  const bare = (day: string) => on(day).replace(/^on /, ''), days = c.from === c.to ? on(c.from) : `from ${bare(c.from)} until ${bare(c.to)}`, then = c.ease ? ` After that it gets more again, slowly, until ${bare(addDays(c.to, c.ease + 1))}.` : '';
   return `${c.percent ? `I plan only ${c.percent}% of your time ${days}` : `I plan nothing ${days}`}.${then}`;
 }
 /** One thing the way the user would say it, so one fact of it can be changed. */
