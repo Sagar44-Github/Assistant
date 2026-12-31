@@ -23,9 +23,9 @@ export const Offline = () => (useOnline() ? null : <p className="small lamp">You
 
 /** What went wrong, in words that say what to do. */
 export const said = (e: unknown) => ({
-  OFFLINE: 'I cannot reach the building right now. Try it again in a moment.', VALIDATION_FAILED: e instanceof ApiError ? e.detail : undefined, CHANGED_MEANWHILE: e instanceof ApiError ? e.detail : undefined, RATE_LIMITED: 'That was a few times too often. Wait a minute, then try again.',
+  OFFLINE: 'I cannot reach the building right now. Try it again in a moment.', RATE_LIMITED: 'That was a few times too often. Wait a minute, then try again.',
   NOT_ALLOWED: 'This building is private, and this account has no key. Ask the owner, or take another account.', SIGN_IN_FAILED: 'The sign-in did not work. Nothing happened. Please try again.',
-}[e instanceof ApiError ? e.code : String(e)] ?? 'Something went wrong on my side. Nothing was changed.');
+}[e instanceof ApiError ? e.code : String(e)] ?? (e instanceof ApiError ? e.detail : undefined) ?? 'Something went wrong on my side. Nothing was changed.');
 
 // ---------- reminders on this phone ----------
 export const useCalls = () => {

@@ -40,7 +40,7 @@ export function createPapers({ db, store, now }: { db: Db; store: Store; now: ()
         body.on('error', (e) => check.destroy(e));
         let broken: unknown;
         check.on('error', (e) => { broken = e; });
-        try { await store.put(stored, body.pipe(check), TYPE[form]); } catch (e) { body.unpipe(check); body.resume(); await store.drop(stored).catch(() => {}); throw broken ?? e; }
+        try { await store.put(stored, body.pipe(check), TYPE[form], length); } catch (e) { body.unpipe(check); body.resume(); await store.drop(stored).catch(() => {}); throw broken ?? e; }
       } else body.resume();
       await db.asUser(userId, async (tx) => {
         // the letter may have been read before its file was here. Locked, so its words come from one side or the other.
