@@ -18,7 +18,8 @@ import { Search } from './search.tsx';
 import { isNew, Start, type Step, useSteps } from './start.tsx';
 import { Full } from './full.tsx';
 import { Life } from './life.tsx';
-import { type Effects, forget, go, lastUser, useEffects, useMinutes, useOnline, usePath, useStored } from './device.ts';
+import { type Effects, forget, go, lastUser, useEffects, useMinutes, useOnline, usePath, useStored, remember, stored } from './device.ts';
+import { STOPS, Tour } from './tour.tsx';
 import { how, Inbox, OneLetter, toSort, useInbox } from './inbox.tsx';
 import { Later } from './later.tsx';
 import { Month } from './month.tsx';
@@ -56,12 +57,14 @@ export function App() {
   // Who is here? The last answer counts until the server says something else, so the app opens at once and without a connection.
   const user = useQuery({ queryKey: ['me'], queryFn: api.me, ...(known.success && { initialData: known.data, initialDataUpdatedAt: 0 }) });
   const refused = user.error instanceof ApiError && user.error.code === 'UNAUTHENTICATED', me = refused ? undefined : user.data;
-  useEffect(() => { if (me) lastUser.write(me); else if (refused) forget(); }, [me, refused]);
-  useEffect(() => { if (refused && path !== '/start') go('/start', true); else if (me && location.pathname !== path) go(path, true); }, [refused, me, path]);
+  useEffect(() => { if (me) { lastUser.write(me); remember('been', 'yes'); } else if (refused) forget(); }, [me, refused]);
+  // Somebody who never was in here sees the landing page first. On the home screen, or with a letter in the hand, it is always the door.
+  const door = known.success || stored('been') || matchMedia('(display-mode: standalone)').matches || path === '/share';
+  useEffect(() => { if (refused && path !== '/start') { if (door) go('/start', true); else location.replace('/welcome'); } else if (me && location.pathname !== path) go(path, true); }, [refused, me, path, door]);
   useEffect(() => { document.title = `${NAMES[path] ?? (path.startsWith('/inbox/') ? 'One letter' : path.startsWith('/folders/') ? 'One folder' : 'One thing')}, Latewindow`; }, [path]);
   // on a new page the keys and the screen reader begin at its top
   const was = useRef(path);
-  useEffect(() => { if (was.current !== path) { sound('slide'); document.querySelector('main')?.focus({ preventScroll: true }); } was.current = path; }, [path]);
+  useEffect(() => { if (was.current !== path) { sound('slide'); (document.querySelector<HTMLElement>('.tour') ?? document.querySelector('main'))?.focus({ preventScroll: true }); } was.current = path; }, [path]);
 
 
   const plan = usePlan(!!me), { send, agree, question } = useChange(say), focus = path.startsWith('/focus/'), thing = focus || path.startsWith('/items/') ? path.slice(7) : null, look = (id: string) => go(`/items/${id}`), limit = useRef<HTMLButtonElement>(null), [slip, fillIn] = useState<Slip | null>(null), [dump, throwIn] = useState(() => PASTE), [visit, show] = useState<Visit | null>(null), street = useRef<HTMLDivElement>(null), house = useRef<(k: number) => void>(null), cord = useRef<(dy: number | null) => void>(null), [life, change] = useState(false), tz = me?.timezone ?? 'UTC';
@@ -91,6 +94,9 @@ export function App() {
 
   const { steps, open: floors } = useSteps(!!me, plan.data), fresh = !!me && !!plan.data && isNew(plan.data);
   useEffect(() => { if (fresh && path === '/today') go('/start', true); }, [fresh, path]);
+  // The tour begins by itself once, for somebody new, and goes on where they were. Who walks off is met at the next stop, or not at all.
+  const stop = useStored('tour'), [shown, seen] = useState(false), step = stop !== null ? Math.min(Math.max(0, +stop || 0), STOPS.length - 1) : plan.data?.tour && !shown && !fresh && path === '/today' ? 0 : null, tour = step === null || !me || !plan.data ? -1 : STOPS[step]!.path === path ? step : STOPS.findIndex((s) => s.path === path);
+  const toured = (all: boolean) => { seen(true); remember('tour', null); if (plan.data?.tour) void send({ op: 'hint.seen', what: 'tour' }).catch(() => undefined); if (all) go('/today'); };
   const lit = path === '/start' ? steps.join() : '';
   const plants = usePlants(!!me && path !== '/start', plan.data), sky = useWeather(!!me && path !== '/start', plan.data?.city ?? null).data ?? null, day = useMemo<Day>(() => ({ plants, sky, ...building(path === '/start' || !me ? undefined : plan.data, tz, now, !online), ...(lit && { tasks: (lit.split(',') as Step[]).map((s, i) => ({ id: s, type: 'task' as const, min: 45, scene: ROOMS[s], done: false, u: 0, by: 1200 + i })) }) }), [lit, path, me, plan.data, plants, sky, tz, now, online]);
   useRain(useStored('sound') === 'on' && (!sky || sky.rain > 0));
@@ -112,7 +118,7 @@ export function App() {
     return () => removeEventListener('keydown', key);
   }, [ready]);
 
-  const { scene, type } = plan.data?.items.find((i) => i.id === thing) ?? {}, door = path === '/today/full' && !!plan.data?.overflow.length, eye = useMemo<Eye>(() => (door ? 'door' : thing && scene ? { id: thing, scene, task: type === 'work' } : null), [door, thing, scene, type]);
+  const { scene, type } = plan.data?.items.find((i) => i.id === thing) ?? {}, queue = path === '/today/full' && !!plan.data?.overflow.length, eye = useMemo<Eye>(() => (queue ? 'door' : thing && scene ? { id: thing, scene, task: type === 'work' } : null), [queue, thing, scene, type]);
   // the words on the brass line go where the line goes
   const onLine = useCallback((y: number | null) => { const e = limit.current; if (!e) return; e.hidden = y === null; if (y !== null) e.style.transform = `translateY(${Math.round(y)}px)`; }, []);
 
@@ -151,7 +157,7 @@ export function App() {
   // links inside the app change the page without loading it again
   const follow = (e: MouseEvent) => {
     const a = (e.target as Element).closest('a');
-    if (!a || a.origin !== location.origin || a.pathname.startsWith('/v1/') || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    if (!a || a.origin !== location.origin || /^\/(v1\/|welcome$|enter$)/.test(a.pathname) || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
     e.preventDefault(); go(a.pathname + a.hash);
   };
   return (
@@ -162,6 +168,7 @@ export function App() {
       {me && <Dump open={dump} paste={PASTE} onSent={(id) => { throwIn(false); sent(id); go('/inbox'); }} onSafe={() => { throwIn(false); void q.invalidateQueries({ queryKey: ['outbox'] }); say('No connection. It is safe on this phone, and I read it as soon as I can.'); }} onHand={byHand} onClose={() => throwIn(false)} />}
       {plan.data && <><ThrowIn slip={slip} folder={folder} areas={plan.data.areas} day={plan.data.day} tz={tz} send={send} onClose={() => fillIn(null)} /><Life open={life} plan={plan.data} send={send} onThrow={() => { change(false); fillIn('new'); }} onClose={() => change(false)} /></>}
       <Sheet title="Is that all right?" open={!!question} onClose={() => question?.answer(false)}><p>{question?.ask}</p><div className="actions"><Button look="main" data-first="" onClick={() => question?.answer(true)}>Yes, do it</Button><Button onClick={() => question?.answer(false)}>No, leave it</Button></div></Sheet>
+      {tour >= 0 && <Tour at={tour} onStep={(n) => remember('tour', String(n))} onEnd={toured} />}
       <Toast message={message} onGone={() => setMessage(null)} />
       <Sheet title="How much may move?" open={asks} onClose={() => choose('light')}><p className="small">Your phone asks for less movement. The building can move, stand still, or be only words. You can change it in Settings.</p><Choose list={EFFECTS} chosen="light" onChoose={choose} /></Sheet>
     </div>

@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { basename, dirname, join } from 'node:path';
+import pg from 'pg';
 
 const freePort = () => new Promise<number>((done, fail) => {
   const s = createServer().once('error', fail).listen(0, '127.0.0.1', () => {
@@ -35,4 +36,15 @@ export async function startPostgres({ dir, keep }: { dir: string; keep: boolean 
   }
   const url = (database: string, role = 'postgres', password = 'postgres') => `postgresql://${role}:${password}@127.0.0.1:${port}/${database}`;
   return { url, stop };
+}
+
+/** An empty database beside the others, for the demo house. The ones from earlier demos go. Gives back its name. */
+export async function fresh(ownerUrl: string) {
+  const c = new pg.Client(ownerUrl), name = `demo_${Date.now()}`;
+  await c.connect();
+  try {
+    for (const { n } of (await c.query<{ n: string }>("select datname as n from pg_database where datname like 'demo\\_%'")).rows) await c.query(`drop database ${c.escapeIdentifier(n)} with (force)`);
+    await c.query(`create database ${name}`);
+    return name;
+  } finally { await c.end(); }
 }

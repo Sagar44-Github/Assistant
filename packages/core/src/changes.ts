@@ -255,7 +255,7 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
     }
     case 'hint.seen':
       await tx.update(users).set({ hints: { ...n.hints, [op.what]: n.today } });
-      return { back: { op: 'hint.put', hints: n.hints }, words: op.what === 'habit' ? 'Good, everything stays as it is. I do not ask again for a month.' : op.what === 'away' ? 'Good to have you back.' : 'Good.' };
+      return { back: { op: 'hint.put', hints: n.hints }, words: op.what === 'habit' ? 'Good, everything stays as it is. I do not ask again for a month.' : op.what === 'away' ? 'Good to have you back.' : op.what === 'tour' ? 'The tour waits for you in Settings.' : 'Good.' };
     case 'hint.put':
       await tx.update(users).set({ hints: op.hints });
       return { back: op };

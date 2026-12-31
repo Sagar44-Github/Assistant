@@ -10,7 +10,7 @@ declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: (string | { url:
 // ---------- the app is there without a connection ----------
 cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
-registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html'), { denylist: [/^\/(v1|internal|healthz|readyz)(\/|$)/] }));
+registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html'), { denylist: [/^\/(v1|internal|healthz|readyz|enter|welcome)(\/|$)/] }));
 // Their names change when their content does, so one download is enough.
 registerRoute(({ url }) => url.origin === self.location.origin && url.pathname.startsWith('/assets/') && /\.(bin|woff2|wasm)$/.test(url.pathname), new CacheFirst({ cacheName: 'people-and-fonts', plugins: [new ExpirationPlugin({ maxEntries: 80, purgeOnQuotaError: true })] }));
 // A new version waits until the user says yes.

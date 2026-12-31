@@ -103,7 +103,7 @@ main:focus-visible { outline: 0; }
 .street { position: relative; margin-bottom: 6px; }
 .street button { min-height: 58px; text-shadow: 0 0 6px #000; }
 .street span { font: var(--text-note); line-height: 1; color: var(--soft); }
-.span { display: flex; align-items: center; gap: 18px; min-height: var(--touch); }
+.span { flex-wrap: wrap; white-space: nowrap; display: flex; align-items: center; gap: 0 18px; min-height: var(--touch); }
 .span .button { margin: 0; }
 .list .with-grab { grid-template-columns: minmax(0, 1fr) auto; }
 .grab { min-width: var(--touch); min-height: var(--touch); padding-left: 16px; text-align: end; color: var(--lamp); touch-action: none; cursor: grab; user-select: none; }
@@ -203,6 +203,14 @@ main:focus-visible { outline: 0; }
 .toast.up { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition-delay: 0s; }
 .toast:has(button) { padding: 2px 6px 2px 16px; }
 .toast button { flex: none; padding: 0 12px; }
+
+/* the tour: the page gets dark, and one lit window lies around the thing it is about */
+.tour-window { position: fixed; z-index: 5; pointer-events: none; border-radius: var(--radius); box-shadow: inset 0 0 0 2px var(--lamp), 0 0 26px color-mix(in srgb, var(--lamp) 34%, transparent), 0 0 0 200vmax color-mix(in srgb, var(--night) 66%, transparent); transition: left var(--ms-arrive) var(--out), top var(--ms-arrive) var(--out), width var(--ms-arrive) var(--out), height var(--ms-arrive) var(--out); }
+.tour { position: fixed; z-index: 6; display: grid; gap: var(--row-gap); width: min(360px, 100vw - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; padding: 18px var(--pad) 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sheet); outline: 0; transition: left var(--ms-picture-in) var(--out), top var(--ms-picture-in) var(--out), opacity var(--ms-sheet); }
+@starting-style { .tour, .tour-window { opacity: 0; } }
+.tour h2 { font: var(--text-section); }
+.tour p { color: var(--soft); }
+.tour .skip { margin-inline-start: auto; }
 
 @media (hover: hover) and (pointer: fine) {
   .button:not(.main, .other, .danger):hover, .bar > :not(.slot):hover, .list button:hover b { color: var(--ink); }
@@ -433,6 +441,7 @@ blockquote { margin: 4px 0 0; padding: 2px 0 2px 12px; border-inline-start: 3px 
 [data-effects=off] .bar { width: 100%; }
 [data-effects=off] .toast { left: 50%; bottom: calc(var(--nav) + 10px); }
 :is([data-effects=light], [data-effects=off]) :is(.sheet, .toast, .more) { transition: opacity var(--ms-tick); }
+:is([data-effects=light], [data-effects=off]) :is(.tour, .tour-window) { transition: opacity var(--ms-tick); }
 :is([data-effects=light], [data-effects=off]) .rank .moving li { transition: none; }
 :is([data-effects=light], [data-effects=off]) .toast { transform: translate(-50%, 0); }
 @starting-style { :is([data-effects=light], [data-effects=off]) .sheet[open] { transform: none; } }

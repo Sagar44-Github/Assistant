@@ -11,7 +11,7 @@ import rateLimit from '@fastify/rate-limit';
 import files from '@fastify/static';
 import fastify, { type FastifyRequest, type FastifyServerOptions, LogController } from 'fastify';
 import { z } from 'zod';
-import { auth, me } from './auth.ts';
+import { auth, me, stranger } from './auth.ts';
 import { problems, read, sendProblem } from './problem.ts';
 
 export type Deps = {
@@ -91,7 +91,7 @@ export async function buildApp({ config, db, identity, google, changes, notifica
 
   // ---------- the app ----------
   const account = createAccount({ db, papers, now: () => new Date() }), wrong = createWrong({ db, changes, now: () => new Date() });
-  const signedIn = auth(app, { identity, google, dataKey: config.DATA_KEY, secure });
+  const signedIn = auth(app, { identity, google, dataKey: config.DATA_KEY, secure, welcome: config.WELCOME_URL });
   await app.register(async (v1) => {
     v1.addHook('preHandler', signedIn);
     const id = z.strictObject({ id: z.uuid() }), few = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
@@ -178,7 +178,10 @@ export async function buildApp({ config, db, identity, google, changes, notifica
   });
   app.setNotFoundHandler((req, reply) => {
     const page = built && (req.method === 'GET' || req.method === 'HEAD') && !/^\/(v1|internal|assets)(\/|$)/.test(req.url) && !/\.\w+$/.test(req.url.split('?')[0]!);
-    return page ? reply.sendFile('index.html') : sendProblem(req, reply, 'NOT_FOUND');
+    if (!page) return sendProblem(req, reply, 'NOT_FOUND');
+    // Who has no key comes to the landing page first. The door itself and what another app shares stay open.
+    if (config.WELCOME_URL && stranger(req, secure) && !/^\/(start|share)(\/|\?|$)/.test(req.url)) return reply.header('cache-control', 'no-store').redirect(config.WELCOME_URL);
+    return reply.sendFile('index.html');
   });
   return app;
 }

@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUIDv7 } from 'node:crypto';
 import { auditLog, authIdentities, type Db, desc, eq, sessions, type Tx, users } from '@app/db';
-import { AppError } from '@app/domain';
+import { AppError, NEW } from '@app/domain';
 
 const DAY = 86_400_000, SLIDING = 30 * DAY, LONGEST = 90 * DAY, HOUR = 3_600_000;
 const hash = (token: string) => createHash('sha256').update(token).digest();
@@ -28,7 +28,7 @@ export function createIdentity({ db, now, allowed }: { db: Db; now: () => Date; 
       await db.asUser(userId, async (tx) => {
         if (known) { await tx.update(users).set({ email: p.email, displayName: p.name }).where(eq(users.id, userId)); await back(tx, userId, at); }
         else {
-          await tx.insert(users).values({ id: userId, email: p.email, displayName: p.name });
+          await tx.insert(users).values({ id: userId, email: p.email, displayName: p.name, hints: { tour: NEW } });
           await tx.insert(authIdentities).values({ id: randomUUIDv7(), userId, provider: p.provider, subject: p.subject });
         }
         await tx.insert(sessions).values({ id: randomUUIDv7(), userId, tokenHash: hash(token), userAgent: userAgent.slice(0, 300), createdAt: at, lastSeenAt: at, expiresAt });

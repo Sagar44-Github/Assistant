@@ -42,7 +42,7 @@ type Props = Common & { me: Me; steps: Step[]; plan: Plan | undefined; letters: 
 export function Start({ me, steps, plan, letters, send, onThrow, onHole, say }: Props) {
   const has = (s: Step) => steps.includes(s), after = (n: number) => { const i = ALL.findIndex(([s], k) => k >= n && !has(s)); return i < 0 ? null : i; };
   const [at, turn] = useState<number | null>(() => { const k = kept(stored('first')); return k ? (k.at > 5 ? null : after(k.at)) : 0; }), full = steps.length === ALL.length;
-  const to = (n: number) => { const i = n > 5 ? null : after(n); keep({ at: i ?? 6 }); turn(i); }, home = () => { keep({ at: 6 }); go('/today'); };
+  const to = (n: number) => { const i = n > 5 ? null : after(n); keep({ at: i ?? 6 }); turn(i); }, home = () => { keep({ at: 6 }); go('/today'); }, look = () => { keep({ at: 1 }); go('/today'); };
   if (at === null) return (
     <Page look="bare" onHole={onHole} head={<><h1>{full ? 'All six floors have light' : 'Getting started'}</h1><p className="small">{full ? 'The building is yours.' : `${COUNT[steps.length]} light. Do the rest whenever you want.`}</p><Offline /></>}>
       <ul className="list">{ALL.map(([s, name], i) => <Row key={s} name={name} note={s === 'sign' ? `Done, ${me.email}` : has(s) ? 'Done' : 'Still dark'} done={has(s)} {...(!has(s) && { onOpen: () => { keep({ at: i }); turn(i); } })} />)}</ul>
@@ -52,7 +52,7 @@ export function Start({ me, steps, plan, letters, send, onThrow, onHole, say }: 
   const [step, , title, text] = ALL[at]!, later = <Button onClick={() => to(at + 1)}>Later</Button>, next = () => { sound('switch'); to(at + 1); }, done = has(step);
   return (
     <Page look="bare" onHole={onHole} head={<><p className="date">{at + 1} of 6</p><h1>{title}</h1><p className="small">{text}</p><Offline /></>}>
-      {done || !plan ? <div className="actions"><Button look="main" onClick={() => to(at + 1)}>Go on</Button></div>
+      {done || !plan ? <div className="actions"><Button look="main" onClick={() => to(at + 1)}>Go on</Button>{step === 'sign' && plan?.tour && <Button onClick={look}>Look around first</Button>}</div>
         : step === 'day' ? <Day send={send} say={say} onDone={next} later={later} />
         : step === 'order' ? <Order plan={plan} send={send} say={say} onDone={next} later={later} />
         : step === 'push' ? <Ring me={me} say={say} onDone={next} later={later} />

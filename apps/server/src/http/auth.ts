@@ -6,14 +6,21 @@ declare module 'fastify' {
   interface FastifyRequest { session: Session | null }
 }
 
-export type AuthDeps = { identity: Identity; google: Google; dataKey: Buffer; secure: boolean };
+export type AuthDeps = { identity: Identity; google: Google; dataKey: Buffer; secure: boolean; /** The landing page */ welcome: string | undefined };
 const TEN_MINUTES = 600;
+// With __Host- the browser itself makes sure that no other address can set or read it.
+const key = (secure: boolean) => (secure ? '__Host-session' : 'session');
+/** Somebody who carries no key at all. If a key still fits is asked with every request to /v1. */
+export const stranger = (req: FastifyRequest, secure: boolean) => !req.cookies[key(secure)];
 
-export function auth(app: FastifyInstance, { identity, google, dataKey, secure }: AuthDeps) {
-  // With __Host- the browser itself makes sure that no other address can set or read it.
-  const name = secure ? '__Host-session' : 'session', waiting = secure ? '__Host-signin' : 'signin';
+export function auth(app: FastifyInstance, { identity, google, dataKey, secure, welcome }: AuthDeps) {
+  const name = key(secure), waiting = secure ? '__Host-signin' : 'signin';
   const cookie = { path: '/', httpOnly: true, secure, sameSite: 'lax' } as const;
   const limit = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
+
+  // The door. The landing page leads to /enter: with a key straight to the day, without one to the sign-in page. /welcome leads back out.
+  app.get('/enter', async (req, reply) => reply.header('cache-control', 'no-store').redirect(stranger(req, secure) ? '/start' : '/today'));
+  app.get('/welcome', async (_req, reply) => reply.header('cache-control', 'no-store').redirect(welcome ?? '/start'));
 
   app.get('/v1/auth/google/start', limit, async (_req, reply) => {
     const { url, pending } = await google.start();

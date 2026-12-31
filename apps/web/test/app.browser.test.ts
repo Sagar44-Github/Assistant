@@ -80,10 +80,21 @@ const worker = (c: BrowserContext, page: Page) => page.evaluate(async () => { aw
 it('a stranger stays outside, the owner comes in, and signing out closes the door', async () => {
   const { page, complaints, context } = await open();
   await signIn(page, 'stranger@example.com');
-  expect(await page.getByRole('alert').textContent()).toContain('this account has no key');
+  expect(await page.getByRole('alert').textContent()).toContain('has no key here yet');
   await healthy(page);
   await signIn(page);
   await page.getByRole('heading', { name: 'An empty building' }).waitFor();
+  // Somebody new is shown around: forth and back, over three pages, and a reload does not begin again
+  const stop = (n: number) => page.getByRole('dialog', { name: `Tour, ${n} of 6` }), next = (name = 'Next') => page.getByRole('button', { name, exact: true }).click();
+  await stop(1).waitFor(); await healthy(page);
+  await next('Show me around'); await stop(2).waitFor(); await next(); await stop(3).waitFor(); await next('Previous'); await stop(2).waitFor();
+  await page.reload(); await stop(2).waitFor(); await next(); await next(); await stop(4).waitFor();
+  expect(new URL(page.url()).pathname).toBe('/week');
+  await next(); await stop(5).waitFor(); await healthy(page); await next(); await stop(6).waitFor(); await next('Finish');
+  await line(page, 'The tour waits for you in Settings.');
+  expect(new URL(page.url()).pathname).toBe('/today');
+  await page.reload(); await page.getByRole('heading', { name: 'An empty building' }).waitFor();
+  expect(await page.locator('.tour').count()).toBe(0); // once is enough
   await page.getByRole('button', { name: 'More' }).click();
   await healthy(page);
   await page.getByRole('link', { name: 'Settings' }).click();

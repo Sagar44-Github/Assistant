@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
@@ -18,6 +18,7 @@ import { createTick } from './jobs/tick.ts';
 const ME = 'me@example.com', FRIEND = 'friend@example.com', STRANGER = 'stranger@example.com', URL_ = 'http://localhost:3000';
 const clock = fakeClock(), log: string[] = [], pushed: { to: Subscription; message: string; ttlS: number }[] = [];
 let answer: PushResult | ((to: Subscription) => Promise<PushResult>) = 'sent', t: Awaited<ReturnType<typeof testDatabase>>, google: Awaited<ReturnType<typeof startFakeGoogle>>, app: FastifyInstance, changes: Changes, tick: ReturnType<typeof createTick>;
+let deps: Parameters<typeof buildApp>[0];
 const problemsOfJobs: string[] = [];
 
 beforeAll(async () => {
@@ -35,11 +36,12 @@ beforeAll(async () => {
   const llm = createLlm({ models: { main: [], vision: [] } }), inbox = createInbox({ db: t.db, now, onError: () => problemsOfJobs.push('letter'), llm }); // no key: a letter is only kept
   const papers = createPapers({ db: t.db, now, store: folderStore(mkdtempSync(join(tmpdir(), 'papers-'))) });
   tick = createTick({ db: t.db, changes, calendar: { lookDue: async () => {} }, notifications, inbox, papers, now, onError: (job) => problemsOfJobs.push(job) });
-  app = await buildApp({
+  deps = {
     config, db: t.db, changes, notifications, inbox, papers, history: createHistory({ db: t.db, now }), weather: createWeather({ db: t.db, now, onError: () => {} }), calendar: createCalendar({ db: t.db, changes, dataKey: config.DATA_KEY, now: () => new Date(), onError: () => {}, load: async () => ({ status: 404, text: '' }) }), whatsapp: createWhatsapp({ db: t.db, inbox, dataKey: config.DATA_KEY, allowed: config.ALLOWED_EMAILS, now, settings: { number: '15551234567', secret: 'a'.repeat(32), word: 'a word of mine' } }), chat: createChat({ db: t.db, changes, inbox, llm, now }), tick: () => void tick.minute(), startedAt: now(), webRoot,
     identity: createIdentity({ db: t.db, now, allowed: config.ALLOWED_EMAILS }), google: createGoogle({ issuer: google.issuer, clientId: 'id', clientSecret: 'secret', redirectUri: `${URL_}/v1/auth/google/callback` }),
     logger: { level: 'info', stream: new Writable({ write(chunk, _e, done) { log.push(String(chunk)); done(); } }) } as object,
-  });
+  };
+  app = await buildApp(deps);
 });
 afterAll(async () => { await app.close(); await tick.settled(); await google.stop(); await t.close(); });
 beforeEach(() => { pushed.length = 0; answer = 'sent'; });
@@ -93,12 +95,37 @@ describe('the address', () => {
   });
 });
 
+describe('the door', () => {
+  it('sends a stranger to the landing page, and nobody else', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'web-')), welcome = 'https://example.com/house/';
+    writeFileSync(join(root, 'index.html'), '<title>the app</title>');
+    const house = await buildApp({ ...deps, config: { ...deps.config, WELCOME_URL: welcome }, webRoot: root }), go = async (url: string, cookies = {}) => { const r = await house.inject({ url, cookies }); return r.headers.location ?? r.body; };
+    for (const path of ['/', '/today', '/chat?x=1', '/startle', '/welcome']) expect(await go(path)).toBe(welcome);
+    for (const path of ['/start', '/start?problem=NOT_ALLOWED', '/share?missed=1']) expect(await go(path)).toContain('the app');
+    expect(await go('/enter')).toBe('/start');
+    expect(await go('/enter', { session: 'x' })).toBe('/today');
+    expect(await go('/today', { session: 'x' })).toContain('the app'); // if the key fits is asked by the app itself
+    expect((await house.inject('/v1/plan')).statusCode).toBe(401);
+    await house.close(); rmSync(root, { recursive: true, force: true });
+  });
+  it('without a landing page it is the sign-in page', async () => { expect((await app.inject('/welcome')).headers.location).toBe('/start'); });
+});
+
 describe('signing in', () => {
   it('lets the right account in and knows it again', async () => {
     const u = await signIn(ME);
     expect(u.to).toBe('/today');
     expect(u.session).toMatchObject({ httpOnly: true, sameSite: 'Lax', path: '/' });
     expect((await u.call({ url: '/v1/me' })).json()).toMatchObject({ email: ME, name: 'Me' });
+  });
+  it('shows somebody new around once, and nobody who was here before', async () => {
+    const u = await signIn(FRIEND), plan = async (x = u) => Plan.parse((await x.call({ url: '/v1/plan' })).json()).tour;
+    expect(await plan()).toBe(true);
+    await u.call({ method: 'POST', url: '/v1/changesets', headers: { 'idempotency-key': randomUUID() }, payload: { ops: [{ op: 'hint.seen', what: 'tour' }] } });
+    expect(await plan()).toBe(false);
+    expect(await plan(await signIn(FRIEND))).toBe(false); // on another phone too
+    await t.owner.query("update users set hints = null where email = $1", [FRIEND]);
+    expect(await plan()).toBe(false);
   });
   it('is the same person the next time', async () => {
     const [a, b] = [await signIn(ME), await signIn(ME)];

@@ -45,10 +45,10 @@ export function useSwitchCalls(me: Me, devices: Device[], state: Calls | undefin
 
 // ---------- the door ----------
 export const SignIn = ({ now, problem, waits, onHole }: { now: number; problem: string | null; /** Something lies on this phone */ waits: boolean; onHole(hole: Hole): void }) => (
-  <Page look="bare" onHole={onHole} head={<><h1>{hello(now)}</h1><p className="small">This building is private. Come in with your key.</p></>}>
-    {problem && <p className="alarm" role="alert">{said(problem)}</p>}
+  <Page look="bare" onHole={onHole} head={problem === 'NOT_ALLOWED' ? <><h1>This building is by invitation</h1><p className="small" role="alert">Your Google account has no key here yet. Only the owner can make one. Was it the wrong account? Then take another one.</p></> : <><h1>{hello(now)}</h1><p className="small">This building is private. Come in with your key.</p></>}>
+    {problem && problem !== 'NOT_ALLOWED' && <p className="alarm" role="alert">{said(problem)}</p>}
     {waits && <p>What you shared is safe on this phone. Sign in, and I read it.</p>}
-    <div className="actions"><a className="button main" href="/v1/auth/google/start">Sign in with Google</a></div>
+    <div className="actions"><a className="button main" href="/v1/auth/google/start">{problem === 'NOT_ALLOWED' ? 'Take another account' : 'Sign in with Google'}</a><a className="button" href="/welcome">What is Latewindow?</a></div>
   </Page>
 );
 export const Nobody = ({ onAgain, onHole }: { onAgain?(): void; onHole(hole: Hole): void }) => (
@@ -118,6 +118,7 @@ export function Settings({ me, plan, send: save, effects, onEffects, onSignedOut
         {part('You')}
         <Row mark={fuse('all', 'push')} name="Take everything with you" note="Your plan, your talk, your papers, as one file" onOpen={() => ask('all')} />
         <Row mark={fuse('start', 'push')} name="Getting started" note="Six steps" onOpen={() => go('/start')} />
+        <Row mark={fuse('tour', 'push')} name="Show me around" note="The tour, six short stops" onOpen={() => { remember('tour', '0'); go('/today'); }} />
         <Row mark={fuse('out', 'push', 0, { red: true })} name="Sign out" note={me.email} onOpen={() => ask('out')} />
         <Row mark={fuse('gone', 'push', 0, { red: true })} name="Delete my account" note="Everything, for good" onOpen={() => { type(''); ask('gone'); }} />
       </ul></div>

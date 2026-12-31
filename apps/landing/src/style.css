@@ -34,10 +34,11 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #stage, #stage canvas { position: fixed; z-index: -1; inset: 0; width: 100%; height: 100lvh; }
 #stage { opacity: 0; transition: opacity var(--ms-picture-in); }
 #stage.ready { opacity: 1; }
-.top { position: fixed; z-index: 5; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center; padding: max(10px, env(safe-area-inset-top)) var(--side) 0; font: var(--text-field); pointer-events: none; }
+.top { position: fixed; z-index: 5; inset: 0 0 auto; display: flex; gap: 24px; align-items: center; padding: max(10px, env(safe-area-inset-top)) var(--side) 0; font: var(--text-field); pointer-events: none; }
 .top > * { pointer-events: auto; min-height: var(--touch); display: inline-flex; align-items: center; }
 .name { text-decoration: none; font-weight: var(--weight-strong); }
-.move { gap: 12px; color: var(--soft); }
+.move { gap: 12px; color: var(--soft); margin-inline-start: auto; }
+.enter { color: var(--lamp); }
 .move i { width: 20px; height: 28px; border-radius: var(--radius); position: relative; background: linear-gradient(#5b5750, #45423c); box-shadow: 0 0 0 1px #0008; transition: background var(--ms-tick); }
 .move i::after { content: ''; position: absolute; inset: 5px; border-radius: 2px; background: linear-gradient(#5f5a51 0 46%, #8d867a 54%); }
 .move[aria-checked=true] i { background: linear-gradient(#e9e2d3, #b9b1a1); }

@@ -14,6 +14,7 @@ services:
     envVars:
       - { key: COREPACK_ENABLE_DOWNLOAD_PROMPT, value: '0' }
       - { key: PUBLIC_URL, sync: false }
+      - { key: WELCOME_URL, value: 'https://sagar44-github.github.io/Assistant/' }
       - { key: DATABASE_URL, sync: false }
       - { key: GOOGLE_CLIENT_ID, sync: false }
       - { key: GOOGLE_CLIENT_SECRET, sync: false }

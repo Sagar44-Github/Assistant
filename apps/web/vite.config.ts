@@ -23,5 +23,5 @@ export default defineConfig({
   optimizeDeps: { exclude: ['onnxruntime-web'] }, // it looks for its own file beside itself
   worker: { format: 'es' }, // so a worker can load the big readers only when it needs them
   build: { license: { fileName: 'licences.md' }, target: 'es2023', assetsInlineLimit: 0, chunkSizeWarningLimit: 1200 },
-  server: { port: 5173, strictPort: true, proxy: { '/v1': server, '/healthz': server } },
+  server: { port: 5173, strictPort: true, proxy: { '/v1': server, '/healthz': server, '/enter': server, '/welcome': server } },
 });

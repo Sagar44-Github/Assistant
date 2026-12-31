@@ -129,8 +129,10 @@ export const Candidate = z.strictObject({ ask: Question.optional(), item: NewIte
 export type Candidate = z.infer<typeof Candidate>;
 
 /** What the app says or asks by itself, and the day the user last answered it */
-export const HINTS = ['habit', 'away', 'review'] as const;
+export const HINTS = ['habit', 'away', 'review', 'tour'] as const;
 export type Hints = Partial<Record<(typeof HINTS)[number], string>>;
+/** Stands there for the tour until the person has seen it. Who was here before the tour existed has nothing there and is left alone. */
+export const NEW = 'new';
 
 // ---------- changes. Nothing else may change what belongs to the user. ----------
 export const Op = z.discriminatedUnion('op', [
@@ -224,6 +226,7 @@ export const Plan = z.object({
   /** Its weather is outside the window. Empty: it always rains a little */ city: City.nullable().default(null),
   /** Empty until the user said how their days are. Then USUAL counts. */ routine: Routine.nullable(),
   /** The real days look different from the usual one that was said. It is only a question. */ habit: Habit.nullable().default(null),
+  /** Somebody new, who was not shown around yet */ tour: z.boolean().default(false),
   changes: z.array(z.object({ id: z.uuid(), change: DayChange })), /** Not done on the days before, and planned again */ missed: z.array(z.uuid()), /** Everything is done early: this part could come today */ offer: z.uuid().nullable(),
 });
 export type Plan = z.infer<typeof Plan>;
