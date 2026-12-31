@@ -22,7 +22,11 @@ export function folderStore(dir: string): Store {
 export function supabaseStore({ url, key: secret, bucket = 'papers' }: { url: string; key: string; bucket?: string }): Store {
   const ask = async (method: string, path: string, more: RequestInit & { duplex?: 'half' } = {}) => {
     const r = await fetch(`${url}/storage/v1/object/${path}`, { method, ...more, headers: { authorization: `Bearer ${secret}`, apikey: secret, ...more.headers }, signal: AbortSignal.timeout(120_000) }).catch((e: unknown) => { throw down(e); });
-    if (!r.ok && !(method === 'DELETE' && r.status < 500)) throw down(new Error(`storage ${r.status}`)); // what is gone already is gone
+    if (!r.ok && !(method === 'DELETE' && r.status < 500)) { // what is gone already is gone
+      // Supabase says 400 to nearly everything and the real reason in the body. Only the short code is kept, its sentence can hold a path.
+      const said = (await r.json().catch(() => null)) as { statusCode?: unknown; error?: unknown; code?: unknown } | null;
+      throw down(Object.assign(new Error('storage'), { code: ['storage', r.status, said?.statusCode, said?.error, said?.code].filter((x) => /^[\w ]{1,40}$/.test(String(x ?? ''))).join(' ') }));
+    }
     return r;
   };
   return {

@@ -31,8 +31,9 @@ export function problems(app: FastifyInstance) {
   app.setErrorHandler((e: Error & { statusCode?: number; code?: string }, req, reply) => {
     const code = codeOf(e);
     // Messages of errors can hold what the user wrote (a database repeats the value), so only the kind and the place are logged.
+    const cause = e.cause as { code?: string } | undefined;
+    if (code === 'NOT_READY' && cause) req.log.warn({ traceId: req.id, code: cause.code }, 'not ready'); // the user only hears "try it again"
     if (code === 'INTERNAL') {
-      const cause = e.cause as { code?: string } | undefined;
       req.log.error({ traceId: req.id, kind: e.name, code: e.code ?? cause?.code, at: places(e) }, 'request failed');
     }
     return sendProblem(req, reply, code, e instanceof AppError ? e.detail : undefined);
