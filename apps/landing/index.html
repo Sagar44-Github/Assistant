@@ -13,7 +13,7 @@
     <meta property="og:image" content="./src/pictures/evening.jpg">
     <link rel="icon" href="./icon.svg" type="image/svg+xml">
     <script>
-      // Before the first picture: does this page move, or does it stand still? (D37: the choice is remembered, and nobody is left guessing)
+      // Before the first picture: does this page move, or does it stand still? (the choice is remembered, and nobody is left guessing)
       (() => { let kept = new URLSearchParams(location.search).get('film'), flat = false; try { flat = !!sessionStorage.getItem('flat'); if (kept) localStorage.setItem('film', kept); else kept = localStorage.getItem('film'); } catch { /* private window */ } const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, on = !flat && (kept ? kept === 'on' : !calm); document.documentElement.className = on ? 'film' : 'still'; if (!kept && calm && !flat) document.documentElement.classList.add('asks'); document.documentElement.style.setProperty('--roomy', Math.max(1, 844 / innerHeight)); })();
     </script>
     <link rel="stylesheet" href="./src/style.css">

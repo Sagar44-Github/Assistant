@@ -2,7 +2,7 @@ import { below } from './folders.ts';
 import { type Item, names, type Plan } from './plan.ts';
 import { dayWords, mins } from './time.ts';
 
-// How a project stands (MEM-3). A project is a folder with everything below it. Every number is counted, nobody guesses.
+// How a project stands. A project is a folder with everything below it. Every number is counted, nobody guesses.
 
 /** What is still open in a folder and in all folders below it, the next one first */
 export const openIn = (plan: Plan, id: string): Item[] => { const all = below(plan.folders, id), dated = (i: Item) => i.type !== 'later' && i.type !== 'goal'; return plan.items.filter((i) => i.folder && all.includes(i.folder) && !(i.type === 'work' && !i.left)).sort((a, b) => +!dated(a) - +!dated(b) || a.day.localeCompare(b.day)); };

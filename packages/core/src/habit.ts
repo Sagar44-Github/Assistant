@@ -3,7 +3,7 @@ import { type Active, addDays, habitOf, kindOn, usual } from '@app/domain';
 import { type Now, wakingDay } from './planning.ts';
 
 const BACK = 30, QUIET = 30; // changes are kept for a month, and a no counts for a month
-/** Do the real days look like the usual ones? Read from the times at which the user changed something, so nothing new is kept about them (RTN-4). */
+/** Do the real days look like the usual ones? Read from the times at which the user changed something, so nothing new is kept about them. */
 export async function habitNow(tx: Tx, n: Now) {
   if (n.hints.habit && n.hints.habit > addDays(n.today, -QUIET)) return null;
   const days = new Map<string, Active>();

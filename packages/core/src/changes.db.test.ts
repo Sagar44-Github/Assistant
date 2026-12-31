@@ -200,7 +200,7 @@ describe('the day', () => {
     const p = await u.plan();
     expect(p).toMatchObject({ day: '2026-12-30', items: [{ left: 600 }] });
     expect(p.entries.reduce((s, e) => s + e.minutes, 0)).toBe(600);
-    expect((await u.reminders('pending')).map((r) => r.at.toISOString().slice(0, 10))).toEqual(['2026-12-30', '2026-12-30']); // the part of this day, and the missed one on top (D47)
+    expect((await u.reminders('pending')).map((r) => r.at.toISOString().slice(0, 10))).toEqual(['2026-12-30', '2026-12-30']); // the part of this day, and the missed one on top
   });
   it('late in the evening nothing more is put into today', async () => {
     const u = await person({ start: '2026-12-29T23:30:00Z' }), r = await u.add(work('Report', '2027-01-04', 60));
@@ -215,7 +215,7 @@ describe('the usual day', () => {
     expect(plain((await u.ask(ops) as Proposal).ask)).toBe('Your weekdays go from 10 AM to 3 AM. Everything stays on its day.');
     expect((await u.plan()).routine).toBeNull();
     const c = await u.send(...ops);
-    expect(c.plan.entries[0]!.by! > p.entries[0]!.by!).toBe(true); // awake until 3 AM, so there is time after midnight (RTN-3)
+    expect(c.plan.entries[0]!.by! > p.entries[0]!.by!).toBe(true); // awake until 3 AM, so there is time after midnight
     u.clock.add({ hours: 18 }); // 2 AM, still Tuesday for somebody who is awake
     expect((await u.plan()).day).toBe('2026-12-29');
     u.clock.add({ hours: 5 });
@@ -309,7 +309,7 @@ describe('when life changes', () => {
     expect(p.missed).toEqual([p.items[0]!.id]);
     expect(p.entries.reduce((s, e) => s + e.minutes, 0)).toBe(300);
   });
-  describe('what was missed (D47)', () => {
+  describe('what was missed', () => {
     /** Tuesday holds 1 hour, every other day 2. The essay is for Tuesday, the report fills Wednesday to the line. */
     const full = async (...first: Op[]) => {
       const u = await person(); await u.send({ op: 'limits.set', limits: [120, 120, 60, 120, 120, 120, 120] }, ...first);
@@ -339,7 +339,7 @@ describe('when life changes', () => {
       const { plan } = await u.send({ op: 'day.change', change: { kind: 'less', from: '2026-12-30', to: '2026-12-30', percent: 30, ease: 0 } });
       expect(plan.longer).toBe(0); expect(plan.entries.filter((e) => e.day === plan.day).reduce((s, e) => s + e.minutes, 0)).toBeLessThanOrEqual(60);
     });
-    it('without finish-by times: today stays today until the night, and only a real end has a time (D48)', async () => {
+    it('without finish-by times: today stays today until the night, and only a real end has a time', async () => {
       const u = await full(), shown = (p: Plan) => p.entries.filter((e) => e.day === p.day).map((e) => e.by?.slice(11, 16) ?? null), off = await u.send({ op: 'times.set', show: false });
       expect(shown(off.plan)).toEqual([null]); expect(off.plan.times).toBe(false);
       await u.send({ op: 'limits.set', limits: null }); const { plan } = await u.add(work('Form', '2026-12-29', 60, '17:00'));
@@ -465,13 +465,13 @@ describe('when life changes', () => {
     const before = await u.all(), r = await u.send({ op: 'entry.late', id: part.id }); expect(plain(r.summary)).toContain('Essay was done yesterday.'); expect(r.plan.items[0]!.left).toBe(300 - part.minutes); expect(r.plan.missed).toEqual([]);
     await u.undo(r); expect(await u.all()).toEqual(before);
   });
-  it('looks back at a week, and lists what is finished (NTF-7)', async () => {
+  it('looks back at a week, and lists what is finished', async () => {
     const u = await person(), box = createHistory({ db: t.db, now: u.clock.now }), a = (await u.add(work('Essay', '2027-01-08', 60))).plan; await u.add({ ...work('Maths', '2026-12-30', 60), kind: 'exam' } as NewItem); // it is Tuesday
     await u.send({ op: 'entry.done', id: a.entries[0]!.id, done: true }); u.clock.add({ days: 2 }); await u.plan();
     const r = await box.review(u.id, 0); expect(r).toMatchObject({ from: '2026-12-28', things: [{ title: 'Essay', day: '2026-12-29', minutes: 60 }], missed: [{ title: 'Maths' }] }); expect(r.days[1]!.done).toHaveLength(1); expect(r.weeks.at(-1)).toMatchObject({ from: '2026-12-28', done: 60 });
     expect(plain(reviewWords(r)[0]!)).toBe('1 h of work done, on Tuesday.'); expect((await box.review(u.id, 1)).weeks.at(-1)!.done).toBe(0); expect((await box.finished(u.id)).map((i) => i.title)).toEqual(['Essay']);
   });
-  it('what comes again: done, and the next one is planned; open again, and it is gone (RPT-1)', async () => {
+  it('what comes again: done, and the next one is planned; open again, and it is gone', async () => {
     const u = await person(), a = (await u.add({ ...work('Laundry', '2026-12-29', 60), again: { n: 10, unit: 'day' } } as NewItem)).plan, before = await u.all(), r = await u.tick(a, 'Laundry'), next = (p: Plan) => p.items.filter((i) => i.title === 'Laundry' && i.left);
     expect(plain(r.summary)).toBe('Laundry is done. The next time is on 8 January.'); expect(next(r.plan)).toMatchObject([{ day: '2027-01-08', left: 60, again: { n: 10, unit: 'day' } }]);
     expect(r.plan.entries.find((e) => !e.done)!.day >= '2027-01-05').toBe(true); expect(r.plan.notToday[0]?.code).toBe('AGAIN');
@@ -483,7 +483,7 @@ describe('when life changes', () => {
     u.clock.add({ days: 4 }); const p = await u.plan(); expect(p.items.find((i) => i.title === 'Birthday of A')).toMatchObject({ day: '2027-12-30' }); expect(p.items.find((i) => i.title === 'Haircut')).toMatchObject({ day: '2027-01-31', at: '2027-01-31T17:00:00.000Z' });
     const named = await u.send({ op: 'item.update', id: p.items.find((i) => i.title === 'Haircut')!.id, item: { type: 'fixed', title: 'Hair', scene: 'quiet', day: '2027-01-31', from: '17:00', to: '18:00', again: { n: 1, unit: 'month' } } }); expect(named.summary).toBe('Haircut is called Hair now.');
   });
-  it('waits for somebody: on no day, asked again, and back in the plan (WAI-1); the focus room only counts (FOC-1)', async () => {
+  it('waits for somebody: on no day, asked again, and back in the plan; the focus room only counts', async () => {
     const u = await person(), a = (await u.add(work('Report', '2027-01-08', 60))).plan, id = a.items[0]!.id, before = await u.all(), r = await u.send({ op: 'item.wait', id, waiting: { for: 'the answer of R', ask: '2027-01-01' } });
     expect(plain(r.summary)).toBe('Report waits for the answer of R. I ask you again on Friday.'); expect(r.plan.entries).toEqual([]); expect(r.plan.overflow).toEqual([]); expect(r.plan.items[0]).toMatchObject({ waiting: { for: 'the answer of R' }, left: 60 });
     await u.undo(r); expect(await u.all()).toEqual(before);
@@ -491,7 +491,7 @@ describe('when life changes', () => {
     expect((await u.send({ op: 'item.wait', id, waiting: null })).plan.entries).toMatchObject([{ minutes: 60 }]);
     await u.send({ op: 'item.spent', id, minutes: 25 }); const t2 = await u.send({ op: 'item.spent', id, minutes: 10 }); expect(t2.plan.items[0]).toMatchObject({ spent: 35, left: 60 }); await u.undo(t2); expect((await u.plan()).items[0]!.spent).toBe(25);
   });
-  it('keeps the study days for an exam apart, also when they are ticked one by one, and the last one is right before it (PLN-12)', async () => {
+  it('keeps the study days for an exam apart, also when they are ticked one by one, and the last one is right before it', async () => {
     const studied: Record<number, number[]> = {};
     for (const [minutes, ahead] of [[60, 10], [300, 20]] as const) {
       const u = await person(), end = addDays('2026-12-29', ahead); let p = (await u.add({ ...work('Exam', end, minutes), kind: 'exam' } as NewItem)).plan; const days: number[] = [];
@@ -500,7 +500,7 @@ describe('when life changes', () => {
     }
     expect(studied).toEqual({ 60: [0, 4, 9], 300: [0, 8, 19] });
   });
-  it('first this, then that (PLN-10): in this order in the plan, never in a circle, and back again', async () => {
+  it('first this, then that: in this order in the plan, never in a circle, and back again', async () => {
     const u = await person(); await u.add(work('Print', '2026-12-31', 60)); await u.add(work('Extra', '2027-01-20', 30)); const p = (await u.add({ ...work('Write', '2027-01-15', 120), kind: 'task' } as NewItem)).plan, id = (t: string) => p.items.find((i) => i.title === t)!.id, before = await u.all();
     const r = await u.send({ op: 'item.after', id: id('Print'), after: [id('Write')] }), days = (t: string) => r.plan.entries.filter((e) => e.itemId === id(t)).map((e) => `${e.day} ${e.by}`);
     expect(r.summary).toMatch(/^First Write, then Print\./); expect(days('Write').at(-1)! < days('Print')[0]!).toBe(true); expect(r.plan.items.find((i) => i.title === 'Print')!.after).toEqual([id('Write')]); expect(r.plan.overflow).toEqual([]);
@@ -512,12 +512,12 @@ describe('when life changes', () => {
     // it is done: nothing holds the others any more
     await u.send({ op: 'item.wait', id: id('Write'), waiting: null }); const d = (await u.send({ op: 'item.progress', id: id('Write'), percent: 100 })).plan; expect(d.items.find((i) => i.title === 'Print')!.after).toEqual([]); expect(d.entries.some((e) => e.itemId === id('Print') && !e.done)).toBe(true);
   });
-  it('tries it first (TRY-1): the plan as it would be, and nothing is changed', async () => {
+  it('tries it first: the plan as it would be, and nothing is changed', async () => {
     const u = await person(); await u.add(work('Essay', '2027-01-04', 600)); const before = await u.all(), r = await u.changes.apply(u.id, crypto.randomUUID(), [{ op: 'day.change', change: { kind: 'less', from: '2026-12-30', to: '2026-12-31', percent: 0, ease: 0 } }], undefined, true);
     if (!('ask' in r)) throw new Error('it was done'); expect(await u.all()).toEqual(before);
     const { moved, short } = compare(before.plan, r.plan!); expect(r.plan!.entries.some((e) => ['2026-12-30', '2026-12-31'].includes(e.day))).toBe(false); expect(moved.map((m) => m.title)).toEqual(['Essay']); expect(short).toEqual([]);
   });
-  it('puts hard work where the head is fresh, and gives it another time when that is over (PLN-11)', async () => {
+  it('puts hard work where the head is fresh, and gives it another time when that is over', async () => {
     const u = await person({ start: '2026-12-29T08:00:00Z' }); await u.add(work('Emails', '2026-12-29', 30)); await u.add({ ...work('Essay', '2026-12-29', 60), scene: 'write' } as NewItem);
     const by = (p: Plan, t: string) => p.entries.find((e) => e.itemId === p.items.find((i) => i.title === t)!.id)!.by?.slice(11, 16), before = await u.all(), plain = await u.plan(); expect(by(plain, 'Essay')! > '18:00' && by(plain, 'Emails')! > '18:00').toBe(true);
     const r = await u.send({ op: 'fresh.set', fresh: { from: '09:00', to: '12:00' } }); expect(by(r.plan, 'Essay')).toBe('12:00'); expect(by(r.plan, 'Emails')! > '18:00').toBe(true);
@@ -544,7 +544,7 @@ describe('when life changes', () => {
     }
   });
 
-  it('keeps the city and asks for its weather once an hour (WEA-1)', async () => {
+  it('keeps the city and asks for its weather once an hour', async () => {
     const u = await person(), asked: string[] = []; let code = 63, down = false;
     const box = createWeather({ db: t.db, now: u.clock.now, onError: () => {}, load: async (url) => { asked.push(url); if (down) throw new Error('down'); return url.includes('geocoding') ? { results: [{ name: 'Berlin', latitude: 52.52437, longitude: 13.41053, admin1: 'State of Berlin', country: 'Germany' }] } : { current: { time: '2026-12-29T10:00', weather_code: code, cloud_cover: 90, temperature_2m: 3.2, snow_depth: null } }; } });
     expect(await box.sky(u.id)).toBeNull(); expect(asked).toEqual([]); // no city, nobody is asked
@@ -557,7 +557,7 @@ describe('when life changes', () => {
     await expect(box.places('Berlin')).rejects.toThrow('NOT_READY');
     await u.undo(r); expect((await u.plan()).city).toBeNull();
   });
-  it('notes that nobody was here, and says once what was missed (REC-1)', async () => {
+  it('notes that nobody was here, and says once what was missed', async () => {
     const u = await person(), door = createIdentity({ db: t.db, now: u.clock.now, allowed: ['back@example.com'] }), who = { provider: 'test', subject: u.id, email: 'back@example.com', emailVerified: true, name: 'B' };
     const { token } = await door.signIn(who, 'phone'), id = (await door.session(token))!.userId, changes = createChanges({ db: t.db, now: u.clock.now }), box = createHistory({ db: t.db, now: u.clock.now });
     const send = async (...ops: Op[]) => (await changes.apply(id, randomUUIDv7(), ops)) as Changed, essay = (await send({ op: 'item.create', item: work('Essay', '2027-01-08', 300) })).plan.items[0]!;

@@ -17,7 +17,7 @@ type Limit = { requests: number; tokens: number };
 /** One model at one provider. `free` is a little below its free plan, so we stop before the provider does. `think`: room for models that always think first. */
 export type Model = { model: string; url: string; key: string | undefined; free: { minute: Limit; day: Limit }; think?: number; extra?: object };
 
-/** Who answers, the best one first. The next one steps in when one is used up, does not answer or talks nonsense. Checked on 30 December 2026, see docs/08-free-setup.md, section 4. All of them neither keep nor train on what they get. */
+/** Who answers, the best one first. The next one steps in when one is used up, does not answer or talks nonsense. Checked on 30 December 2026, see docs/setup.md, section 4. All of them neither keep nor train on what they get. */
 export function freeModels(keys: { groq: string | undefined; openrouter: string | undefined; cloudflare: string | undefined; account: string | undefined }): Record<Slot, Model[]> {
   const groq = { url: 'https://api.groq.com/openai/v1', key: keys.groq, free: { minute: { requests: 9, tokens: 7800 }, day: { requests: 95, tokens: 190_000 } } };
   // shortcut: Cloudflare has one budget of 10,000 neurons a day for everything, here it is split by guess. Count neurons when both parts are really used up.

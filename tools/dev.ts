@@ -28,7 +28,7 @@ const [pg, google] = await Promise.all([
 const appUrl = pg.url('postgres', 'app', 'local-app');
 await migrate({ ownerUrl: pg.url('postgres'), appUrl });
 
-if (existsSync(at('.env.local'))) process.loadEnvFile(at('.env.local')); // here the user puts the AI key, see docs/08-free-setup.md
+if (existsSync(at('.env.local'))) process.loadEnvFile(at('.env.local')); // here the user puts the AI key, see docs/setup.md
 const env = { ...process.env, ...secrets, PUBLIC_URL: address, PORT: '3000', DATABASE_URL: appUrl, OIDC_ISSUER: google.issuer, GOOGLE_CLIENT_ID: 'local', GOOGLE_CLIENT_SECRET: 'local', ALLOWED_EMAILS: 'me@example.com' };
 const parts = [spawn(process.execPath, [...(built ? [] : ['--watch', '--watch-preserve-output']), 'apps/server/src/main.ts'], { cwd: at('.'), env, stdio: 'inherit' })];
 if (!built) parts.push(spawn(process.execPath, [vite], web));

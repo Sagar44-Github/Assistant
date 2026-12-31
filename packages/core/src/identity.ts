@@ -8,7 +8,7 @@ const hash = (token: string) => createHash('sha256').update(token).digest();
 export type Person = { provider: string; subject: string; email: string; emailVerified: boolean; name: string };
 export type Session = { userId: string; sessionId: string; email: string; name: string; timezone: string; expiresAt: Date };
 
-/** The user is here. After two days or more without them it is noted when they left and when they came back (REC-1). On any device: the last one counts.
+/** The user is here. After two days or more without them it is noted when they left and when they came back. On any device: the last one counts.
  *  shortcut: only the newest absence is kept, a list when somebody goes away twice in a few days and misses the first one. */
 async function back(tx: Tx, userId: string, at: Date) {
   const [last] = await tx.select({ at: sessions.lastSeenAt }).from(sessions).orderBy(desc(sessions.lastSeenAt)).limit(1);

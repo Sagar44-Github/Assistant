@@ -1,4 +1,4 @@
-// Our own signs. Grid 26 x 26, line 1.5, square corners, and exactly one part of every sign has light in it (docs/design/icons.md).
+// Our own signs. Grid 26 x 26, line 1.5, square corners, and exactly one part of every sign has light in it (docs/design.md).
 const SIGNS = {
   today: '<path d="M7 24V3h12v21M3 24h20"/><path class="lit" d="M9.7 14.5h6.6v4H9.7z"/><path d="M9.7 6.5h6.6M9.7 10.5h6.6"/>',
   week: '<path d="M1 22h24M3 22V13h4v9M7 22V8h4v14M15 22V10h4v12M19 22v-7h4v7"/><path class="lit" d="M11 5h4v17h-4z"/>',

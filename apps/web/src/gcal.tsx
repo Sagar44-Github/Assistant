@@ -6,7 +6,7 @@ import { said } from './pages.tsx';
 
 export const useCalendar = () => useQuery({ queryKey: ['calendar'], queryFn: api.calendar });
 
-/** The secret address of the calendar, pasted once. From then on it is only read (FIX-4, D50). */
+/** The secret address of the calendar, pasted once. From then on it is only read. */
 export function GoogleCalendar({ open, onClose, say }: { open: boolean; onClose(): void; say(text: string): void }) {
   const q = useQueryClient(), state = useCalendar().data, [address, type] = useState('');
   const fresh = (words: string) => { for (const k of ['calendar', 'plan']) void q.invalidateQueries({ queryKey: [k] }); type(''); say(words); onClose(); };

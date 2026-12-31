@@ -2,7 +2,7 @@ import { Button, Page } from '@app/ui';
 import { Component, type ReactNode } from 'react';
 import { go } from './device.ts';
 
-/** Catches what breaks while a page is drawn. Around one page, the rest of the app goes on (04, section 6.2). */
+/** Catches what breaks while a page is drawn. Around one page, the rest of the app goes on. */
 export class Net extends Component<{ children: ReactNode; page?: boolean }, { broken: boolean }> {
   override state = { broken: false };
   static getDerivedStateFromError = () => ({ broken: true });

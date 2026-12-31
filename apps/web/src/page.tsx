@@ -30,7 +30,7 @@ const asContent = (p: OwnPage | null) => (p ?? { type: 'doc', content: [{ type: 
 type Row = { key: string; name: string; about: string; run(): void };
 type Menu = { rows: Row[]; on: number } | null;
 
-/** Your page in a folder: write, "/" for blocks, "@" for a task (04, section 7.10). It saves itself when you leave it, and until then every letter is safe on this phone. */
+/** Your page in a folder: write, "/" for blocks, "@" for a task. It saves itself when you leave it, and until then every letter is safe on this phone. */
 export function Own({ folder, page, plan, send, say, onOpen }: { folder: Folder; page: OwnPage | null; plan: Plan; send: Send; say: Say; onOpen(id: string): void }) {
   const q = useQueryClient(), place = `page/${folder.id}`, [menu, show] = useState<Menu>(null), now = useRef<Menu>(null), things = useRef(plan.items), box = useRef<HTMLDivElement>(null);
   const [first] = useState(() => { const d = OwnPage.safeParse(JSON.parse(stored(place) ?? 'null')); return d.success ? d.data : null; }), was = useRef(JSON.stringify(page)); // what the server has

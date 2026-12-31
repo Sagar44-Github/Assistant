@@ -27,9 +27,9 @@ export type Day = {
   late: boolean;
   offline: boolean;
   sick: boolean;
-  /** Finished projects, the newest first. They stand in front of the house (MEM-4). `size`: 0 to 1 */
+  /** Finished projects, the newest first. They stand in front of the house. `size`: 0 to 1 */
   plants?: { seed: number; size: number }[];
-  /** The real weather, everything from 0 to 1 (WEA-1). Empty: a fine rain, as always. */
+  /** The real weather, everything from 0 to 1. Empty: a fine rain, as always. */
   sky?: { rain: number; snow: number; cloud: number; fog: number; storm: boolean; /** Snow lies on the house */ white: number; warm: boolean; season: 'spring' | 'autumn' | null } | null;
 };
 /** A usual day, in minutes from 4 AM (240) to 4 AM (1680). */

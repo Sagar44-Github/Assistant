@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { mins } from './time.ts';
 
-// ---------- the letter board: what comes first (PRI-1) ----------
+// ---------- the letter board: what comes first ----------
 /** Until the user puts up their own lines. */
 export const AREAS = ['Studies', 'Health', 'Family', 'Money', 'Errands', 'Hobbies'];
 export const area = z.string().trim().min(1).max(22);

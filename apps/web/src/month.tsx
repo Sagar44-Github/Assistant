@@ -10,7 +10,7 @@ import { type Common, Offline } from './pages.tsx';
 const FAR = 6, HEADS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']; // how many months ahead
 type Props = Common & { plan: Plan; tz: string; send: Send; onOpen(id: string): void; onVisit(v: Visit | null): void };
 
-/** One window for each day (VEW-6). Light means something is on, and the fuller the day, the brighter. Moving works the same way as in the week. */
+/** One window for each day. Light means something is on, and the fuller the day, the brighter. Moving works the same way as in the week. */
 export function Month({ plan, tz, send, say, onHole, onOpen, onVisit }: Props) {
   const today = plan.day, grid = useRef<HTMLDivElement>(null), [at, flip] = useState(0), [sel, select] = useState(today), days = useDays(plan, tz, send, say, select), first = monthStart(today, at), pad = (weekday(first) + 6) % 7, shown = days.to ?? sel;
   const all = daysOf(first).map((d) => {

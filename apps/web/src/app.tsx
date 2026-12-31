@@ -101,7 +101,7 @@ export function App() {
   // Something was thrown in from the guide. When it is sorted, the guide goes on.
   const guide = useRef(false), had = useRef(false), open = toSort(letters);
   useEffect(() => { if (guide.current && had.current && !open && path === '/inbox') { guide.current = false; go('/start', true); } had.current = open > 0; }, [open, path]);
-  // What was shared or thrown in without a connection goes by itself, as soon as it can (CAP-3)
+  // What was shared or thrown in without a connection goes by itself, as soon as it can
   const waiting = useOutbox(!!me && online, plan.dataUpdatedAt, (id, name) => { sent(id); if (location.pathname === '/share') go(`/inbox/${id}`, true); else say(`${name} is in your Inbox now.`, ['Look', () => go(`/inbox/${id}`)]); });
   useTicks(!!me && online, plan.dataUpdatedAt, say);
   // N is the mail slot and / the chat, on every page

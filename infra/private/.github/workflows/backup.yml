@@ -1,5 +1,5 @@
 name: Backup
-# This runs in the private repository. The code comes from the public one, the copies stay here (D43).
+# This runs in the private repository. The code comes from the public one, the copies stay here.
 on:
   schedule:
     - cron: '23 20 * * *' # every night

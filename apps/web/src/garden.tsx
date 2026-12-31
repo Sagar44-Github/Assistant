@@ -8,7 +8,7 @@ import { useBoard } from './board.ts';
 import { back, go } from './device.ts';
 import { type Common, Offline, said } from './pages.tsx';
 
-// The building remembers (MEM-4): what is finished stays as a plant, in front of the house and on the wall of the terrace.
+// The building remembers: what is finished stays as a plant, in front of the house and on the wall of the terrace.
 
 const seedOf = (id: string) => [...id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7), sizeOf = (minutes: number) => Math.min(1, Math.sqrt(minutes / 3000)); // fifty hours are a full-grown one
 /** Asked again only when something was finished or opened again */

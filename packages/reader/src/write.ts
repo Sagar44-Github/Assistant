@@ -4,7 +4,7 @@ import { around, READERS, say, type Sheet, SURE, type Word } from './word.ts';
 
 /** Where a piece of the text comes from: from, to (places in the text), page, x, y, w, h (thousandths of the page), reader (its number in READERS), how sure in percent, and then the places of doubtful letters. */
 export type Span = number[];
-/** One page as text. A heading begins with "# ", a table is written as "| a | b |", a timetable as "Monday, 09:00 to 09:50: Maths, B204" (D45). */
+/** One page as text. A heading begins with "# ", a table is written as "| a | b |", a timetable as "Monday, 09:00 to 09:50: Maths, B204". */
 export type Leaf = { text: string; from: Span[] };
 
 export function write(blocks: Block[], size: (page: number) => { w: number; h: number }): Leaf {

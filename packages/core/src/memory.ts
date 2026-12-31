@@ -1,7 +1,7 @@
 import { and, type Db, desc, eq, folders, isNotNull, isNull, items, or, papers, sql } from '@app/db';
 import { above, belongs, bestOf, type Hit, match, plain, sought } from '@app/domain';
 
-// What the user wrote down and put away. The search finds it again, and the AI gets the part that fits when it guesses how long something takes (MEM-2).
+// What the user wrote down and put away. The search finds it again, and the AI gets the part that fits when it guesses how long something takes.
 
 const MOST = 40, PAGE = 1200, SYLLABUS = 800;
 

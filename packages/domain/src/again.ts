@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { addDays, daysBetween, longDay } from './time.ts';
 
-// What comes again (RPT-1, D51). Of something to do there is always one: when it is done, the next one is made. A birthday or a monthly date is always its next time.
+// What comes again. Of something to do there is always one: when it is done, the next one is made. A birthday or a monthly date is always its next time.
 
 export const Again = z.strictObject({ n: z.int().min(1).max(365), unit: z.enum(['day', 'week', 'month', 'year']), /** Counted from the day it was done, not from its own day */ after: z.literal(true).optional(), /** The last day it can be on */ until: z.iso.date().optional() });
 export type Again = z.infer<typeof Again>;

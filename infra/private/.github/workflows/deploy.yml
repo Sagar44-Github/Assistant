@@ -1,5 +1,5 @@
 name: Deploy
-# This runs in the private repository, for the code of the public one (D43).
+# This runs in the private repository, for the code of the public one.
 # Started by hand: Actions, Deploy, Run workflow. First a copy, then the database, then the app.
 on:
   workflow_dispatch:

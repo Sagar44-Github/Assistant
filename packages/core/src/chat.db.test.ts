@@ -44,7 +44,7 @@ it('a whole day by talking, like in the requirements (10.4)', async () => {
   expect(u.asked).toHaveLength(2); // everything else needed no AI
 });
 
-it('nothing big happens without a yes, and undo works after every change made by talking (exit gate)', async () => {
+it('nothing big happens without a yes, and undo works after every change made by talking', async () => {
   const u = await person(), n = (p: Plan, title: string) => u.at(p, title);
   const list = async () => { const p = await u.plan(), first = p.entries.filter((e) => e.day === p.day && !e.done); return { p, of: (title: string) => [...new Set(first.map((e) => p.items.find((i) => i.id === e.itemId)!.title))].concat(p.items.map((i) => i.title).filter((x) => !first.some((e) => p.items.find((i) => i.id === e.itemId)!.title === x))).indexOf(title) + 1 }; };
   expect(n(await u.plan(), 'Report outline')).toBeGreaterThan(0);
@@ -98,7 +98,7 @@ it('sent twice is done once, "it" is what was talked about, and one short questi
   expect((await p.chat.say(p.id, { id: randomUUIDv7(), text: 'x', pick: { id: q.id, n: 1 } })).at(-1)!.text).toMatch(/^That question is over/);
 });
 
-it('every number and day in an answer is the one in the plan (CHT-4, exit gate)', async () => {
+it('every number and day in an answer is the one in the plan', async () => {
   const u = await person(), { mins, dayWords, addDays } = await import('@app/domain');
   await u.say('half of the report');
   for (let d = 1; d < 4; d++) {
@@ -126,7 +126,7 @@ it('without the AI simple sentences work and nothing is lost, a long text goes t
   expect(await t.db.asUser((await person()).id, (tx) => tx.select().from(messages))).toEqual([]); // nobody reads the talk of somebody else
 });
 
-it('too full: it says how much, tries the ways out, and does not say it again after the decision (OVL-1, TRU-6)', async () => {
+it('too full: it says how much, tries the ways out, and does not say it again after the decision', async () => {
   const u = await person(), l = await u.say('thesis due tomorrow, 30 hours', { ok: true, prompt: 'x', data: { acts: [], say: null, add: [{ title: 'Thesis', kind: 'deadline', day_words: 'tomorrow', day_guess: null, from_words: null, to_words: null, minutes: 1800, minutes_said: true, scene: 'desk', area: null, parts: [], quote: 'thesis due tomorrow, 30 hours', unclear: 'no' }] } });
   const card = l.change ? l : await u.say('yes'), p = await u.plan(), lack = p.overflow.reduce((s, o) => s + o.minutes, 0);
   expect(lack).toBeGreaterThan(0);
@@ -141,7 +141,7 @@ it('too full: it says how much, tries the ways out, and does not say it again af
   expect((await t.db.asUser(u.id, (tx) => tx.select().from(items))).length).toBe(4);
 });
 
-it('"What if" only tries it, and does it after a yes (TRY-1)', async () => {
+it('"What if" only tries it, and does it after a yes', async () => {
   const u = await person(), before = shape(await u.plan()), l = await u.say('What if I am away from Wednesday to Thursday?');
   expect(l.text).toMatch(/^It would be like this: /); expect(l.text).toContain('Nothing has changed yet.'); expect(l.change).toBeNull(); expect(shape(await u.plan())).toEqual(before);
   await u.tap(l, 'Yes, do it'); expect((await u.plan()).changes.map((c) => c.change)).toMatchObject([{ kind: 'less', from: '2026-12-30', to: '2026-12-31', percent: 0 }]);

@@ -29,7 +29,7 @@ export const lineOf = (i: Item, plan: Plan, tz: string) => (i.type === 'work' ? 
 
 type Props = Common & { plan: Plan; /** Empty: all folders */ at: string | null; tz: string; send: Send; onOpen(id: string): void; /** Something new for this folder */ onNew(): void; /** This one is being read now */ onRead(letter: string): void; onVisit(v: Visit | null): void; tapRef: RefObject<((paper: string) => void) | null> };
 type Tab = 'folders' | 'papers' | 'todo' | 'page';
-/** Everything that belongs to one thing lies in one place (FLD-1, FLD-2). In the picture you walk through the archive, and then the papers lie on the desk. */
+/** Everything that belongs to one thing lies in one place. In the picture you walk through the archive, and then the papers lie on the desk. */
 export function Folders({ plan, at, tz, send, say, onHole, onOpen, onNew, onRead, onVisit, tapRef }: Props) {
   const all = plan.folders, f = all.find((x) => x.id === at) ?? null, kids = inside(all, at).filter((x) => at || !x.away), away = at ? [] : inside(all, null).filter((x) => x.away);
   const data = usePapers().data, papers = data?.papers ?? NONE, mine = papers.filter((p) => p.folder === at && at), inner = useQuery({ queryKey: ['folder', at], queryFn: () => api.folder(at!), enabled: !!f }), own = inner.data?.page ?? null;
@@ -82,7 +82,7 @@ export function Folders({ plan, at, tz, send, say, onHole, onOpen, onNew, onRead
   );
 }
 
-/** One paper: what it is, what I used it for, and everything you can do with it (FLD-6). */
+/** One paper: what it is, what I used it for, and everything you can do with it. */
 function OnePaper({ paper: p, plan, send, say, onRead, onClose }: Pick<Props, 'plan' | 'send' | 'say' | 'onRead'> & { paper: Paper; onClose(): void }) {
   const [what, ask] = useState<'name' | 'kind' | 'move' | 'used' | 'words' | null>(null), [busy, wait] = useState(false), q = useQueryClient(), words = useQuery({ queryKey: ['words', p.id], queryFn: () => api.paperWords(p.id), enabled: what === 'words', staleTime: Infinity });
   const set = (more: Partial<Extract<Op, { op: 'paper.set' }>>, then = () => ask(null)) => void send({ op: 'paper.set', id: p.id, ...more }).then((ok) => { if (ok) then(); }).catch((e) => say(said(e))), leave = () => ask(null);
@@ -113,7 +113,7 @@ async function readPaper(p: Paper) {
 
 /** What only lies there costs no reading: its words are kept, and it can be looked through later. */
 const LOOKS: Record<PaperKind, boolean> = { syllabus: true, timetable: true, other: true, material: false, notes: false };
-/** A photo, a file or a link goes into a folder (FLD-3, FLD-4). The app says where it thinks it belongs, you decide (FLD-5). */
+/** A photo, a file or a link goes into a folder. The app says where it thinks it belongs, you decide. */
 function PutIn({ plan, into, send, say, onRead, onWrite, onClose }: Pick<Props, 'plan' | 'send' | 'say' | 'onRead'> & { into: Folder | null; onWrite?(): void; onClose(): void }) {
   const [part, take] = useState<Part | 'link' | null>(null), [busy, wait] = useState(false), [wrong, tell] = useState(''), [kind, call] = useState<PaperKind>('other'), [to, choose] = useState(into?.id ?? ''), [picking, pick] = useState(false), camera = useRef<HTMLInputElement>(null), files = useRef<HTMLInputElement>(null), folder = plan.folders.find((f) => f.id === to);
   const open = async (input: HTMLInputElement) => {

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { Candidate } from './plan.ts';
 
-// What the user throws in (CAP-1, CAP-2). Everything that came in together is one letter. A file never leaves the phone: only its words do, or pictures of pages that have no words.
+// What the user throws in. Everything that came in together is one letter. A file never leaves the phone: only its words do, or pictures of pages that have no words.
 
 /** The most in one letter. A picture costs a whole question to the AI, and there are about 95 of those a day. */
 export const MOST = { pages: 200, pictures: 10, /** Pages without words that this device reads itself */ scans: 30, letters: 400_000, megabytes: 20, side: 1600 };
@@ -21,7 +21,7 @@ export const NewLetter = z.strictObject({ kind, name: z.string().trim().min(1).m
   .refine((l) => l.pages.filter((p) => 'picture' in p).length <= MOST.pictures && l.pages.reduce((n, p) => n + ('text' in p ? p.text.length : 0), 0) <= MOST.letters, { path: ['pages'] });
 export type NewLetter = z.infer<typeof NewLetter>;
 
-/** One thing that was found. It is only a suggestion until the user keeps it (CAP-4). */
+/** One thing that was found. It is only a suggestion until the user keeps it. */
 export const Find = Candidate.extend({ state: z.enum(['open', 'kept', 'gone']) });
 export type Find = z.infer<typeof Find>;
 /** The user has to look at it before it is kept */

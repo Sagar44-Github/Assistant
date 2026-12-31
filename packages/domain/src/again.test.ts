@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { againOf, againWords, type Chain, comes, early, nextOne } from './again.ts';
 
-describe('what comes again (RPT-1)', () => {
+describe('what comes again', () => {
   const rent: Chain = { n: 1, unit: 'month', first: '2026-12-31' }, wash: Chain = { n: 10, unit: 'day', first: '2026-12-29' };
   it('the 31st stays the 31st after a short month', () => {
     expect(['2027-01-01', '2027-02-01', '2027-03-01', '2027-04-01'].map((d) => comes(rent, d))).toEqual(['2027-01-31', '2027-02-28', '2027-03-31', '2027-04-30']);

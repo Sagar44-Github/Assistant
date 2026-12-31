@@ -12,7 +12,7 @@ import { short } from './why.tsx';
 const AWAY = 1200; // until the case is carried off the shelf
 type Props = Common & { plan: Plan; send: Send; onOpen(id: string): void; onAdd(): void; onVisit(v: Visit | null): void };
 
-/** The left luggage (VEW-3): everything without a date. The longer it waits, the more dust. */
+/** The left luggage: everything without a date. The longer it waits, the more dust. */
 export function Later({ plan, send, say, onHole, onOpen, onAdd, onVisit }: Props) {
   const board = useRef<HTMLDivElement>(null), [give, ask] = useState<Item | null>(null), [gone, take] = useState<{ item: Item; tag: string } | null>(null);
   const waiting = plan.items.filter((i) => i.type === 'later'), list = [...waiting, ...(gone && !waiting.some((i) => i.id === gone.item.id) ? [gone.item] : [])].sort((a, b) => b.waited - a.waited || a.title.localeCompare(b.title));

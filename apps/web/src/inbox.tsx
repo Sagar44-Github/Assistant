@@ -73,7 +73,7 @@ function useTable(letters: Letter[], today: string, at: Shown, onVisit: (v: Visi
 }
 
 const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']] as const;
-/** A timetable as a week, to check with one look (FIX-1). */
+/** A timetable as a week, to check with one look. */
 function Timetable({ classes, on, onPick }: { classes: Class[]; on: number; onPick(n: number): void }) {
   const all = classes.flatMap((f) => f.item.weekdays.map((w) => ({ f, w, a: minuteOf(f.item.from), z: minuteOf(f.item.to) }))), a = Math.floor(Math.min(...all.map((x) => x.a)) / 60), z = Math.ceil(Math.max(...all.map((x) => x.z)) / 60);
   // two that come every second week may share a time, if they never have the same week
@@ -121,7 +121,7 @@ export function KeptLetters({ plan, send, say }: Pick<Props, 'plan' | 'send' | '
     </>
   );
 }
-/** The letter itself may stay in a folder (FLD-5). Then what is kept out of it belongs there too. */
+/** The letter itself may stay in a folder. Then what is kept out of it belongs there too. */
 function IntoFolder({ letter: l, text, home, plan, send, say }: Pick<Props, 'plan' | 'send' | 'say'> & { letter: Letter; text: string; home: string | undefined }) {
   const [pick, ask] = useState(false), words = `${l.name}\n${text}`, guess = belongs(words, plan.folders.filter((f) => !f.away)), name = plan.folders.find((f) => f.id === home)?.name;
   const put = (folder: string | null) => { ask(false); if (folder) void send({ op: 'letter.file', id: l.id, folder, kind: kindOf(words) }).then((ok) => { if (ok) sound('case'); }).catch((e) => say(said(e))); };
@@ -148,7 +148,7 @@ function Evidence({ letter, find: f, spot, onFix }: { letter: string; find: Open
   );
 }
 
-/** One letter: what was found in it, one after the other. Each one is changed, kept or thrown away (CAP-4). */
+/** One letter: what was found in it, one after the other. Each one is changed, kept or thrown away. */
 export function OneLetter({ letter: l, letters, plan, send, say, onHole, onVisit, onHand, pickRef }: Props & { letter: Letter; onHand(): void; pickRef: RefObject<((n: number) => void) | null> }) {
   const q = useQueryClient(), left = open(l), [n, pick] = useState(0), [edit, change] = useState<NewItem | null>(null), [busy, wait] = useState(false), f = left.find((x) => x.n === n) ?? left[0], ask = f?.ask, first = left.find(unsure);
   const classes = left.filter(isClass), week = classes.length > 1 && !!f && isClass(f), rest = classes.length > 1 ? left.filter((x) => !isClass(x)) : left, first0 = classes.map((x) => x.item.day).sort()[0] ?? plan.day, [start, begin] = useState(''), from = start || (first0 < plan.day ? plan.day : first0), last = new Set(classes.map((x) => x.item.until ?? '')), [end, finish] = useState<string | null>(null), until = end ?? (last.size === 1 ? [...last][0]! : ''), alternate = classes.some((x) => x.item.every);

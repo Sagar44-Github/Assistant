@@ -11,7 +11,7 @@ export type Want = { title: string; day?: string; weekdays?: number[]; from?: st
 export type Truth = {
   /** pdf: words in a file. photo: printed. hand: handwriting. file: office and calendar. text: thrown in as text. bad: nobody can read it, it has to say so. */
   kind: 'pdf' | 'photo' | 'hand' | 'file' | 'text' | 'bad';
-  /** What a person reads, from top to bottom, written the way our readers write (D45) */ text: string;
+  /** What a person reads, from top to bottom, written the way our readers write */ text: string;
   /** The rows of a table, or the lines of a timetable */ cells?: string[][]; lines?: string[];
   /** What code alone has to find */ finds?: Want[];
   /** Days and times that are written somewhere, as code should understand them */ marks?: string[];

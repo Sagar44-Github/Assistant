@@ -1,6 +1,6 @@
 import { endOfPart, type Entry, type Item, type Plan } from './plan.ts';
 
-// "I have 20 minutes" (FOC-2): what can really be done in them. Nothing is planned here, it only looks at the plan that is there.
+// "I have 20 minutes": what can really be done in them. Nothing is planned here, it only looks at the plan that is there.
 
 /** whole: a part of today that fits. bit: a longer one, so only a piece of it. early: from another day. goal: a little of a goal. */
 export type Fit = { how: 'whole' | 'bit' | 'early' | 'goal'; item: Item; entry: Entry; minutes: number };

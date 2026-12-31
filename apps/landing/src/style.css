@@ -3,7 +3,7 @@
 @import '@fontsource/barlow/500.css';
 @import '@app/ui/tokens.css';
 
-/* The landing page. Colors, small sizes and times are those of the app (docs/design/tokens.json). Only the big words are new. */
+/* The landing page. Colors, small sizes and times are those of the app (packages/ui/tokens.json). Only the big words are new. */
 :root {
   --big: 300 clamp(2.5rem, 1.35rem + 3.7vw, 5.4rem)/1.02 var(--font);
   --hero: 300 clamp(2.65rem, 1.2rem + 4.5vw, 6.2rem)/.98 var(--font);

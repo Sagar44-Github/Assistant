@@ -25,7 +25,7 @@ const onKept = listen('kept');
 export const useStored = (key: string) => useSyncExternalStore(onKept, () => stored(key));
 export function useEffects() {
   const [chosen, choose] = useState<Effects | null>(() => { const v = stored('effects'); return v === 'full' || v === 'light' || v === 'off' ? v : null; });
-  // Many phones and computers ask for less movement by accident, so the app asks once (D37)
+  // Many phones and computers ask for less movement by accident, so the app asks once
   const asks = chosen === null && matchMedia('(prefers-reduced-motion: reduce)').matches;
   return { effects: chosen ?? (asks ? 'light' : 'full'), asks, choose: (v: Effects) => { remember('effects', v); choose(v); } } as const;
 }

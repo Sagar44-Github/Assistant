@@ -125,7 +125,7 @@ describe('what was missed (3.14)', () => {
       }
     }
   });
-  it('asks for three longer days in a row at most, and counts the ones before today (OVL-3)', () => {
+  it('asks for three longer days in a row at most, and counts the ones before today', () => {
     const items: ItemInput[] = [{ id: 'a', kind: 'exam', remaining: 9000, deadlineDay: 6, categoryRank: 1, categoriesTotal: 1, daysSinceProgress: 0 }], days = Array.from({ length: 14 }, (_, i) => day({}, i));
     const of = (row?: number, stretched = 0) => { const { overload } = plan({ days, items, config: { ...CONFIG, ...(row && { stretchRow: row }) }, stretched }); return [overload!.stretchPlan.map((s) => s.day).sort(), overload!.resting] as const; };
     expect(of()[0]).toHaveLength(5); const [d, rest] = of(3); expect(rest).toBe(true); expect(d.some((x) => [1, 2, 3].every((k) => d.includes(x + k)))).toBe(false); expect(of(3, 3)[0]).not.toContain(0);

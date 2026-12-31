@@ -78,7 +78,7 @@ export function createInbox({ db, llm, now, onError }: { db: Db; llm: Llm; now: 
   const full = async (tx: Tx) => { if ((await tx.select({ id: inboxSources.id }).from(inboxSources).where(isNull(inboxSources.doneAt))).length >= FULL) throw new AppError('VALIDATION_FAILED', `${FULL} letters wait in your Inbox. Look through some of them first.`); };
 
   return {
-    /** Forwarded in WhatsApp (D49). What comes within a few seconds is one letter, so the timer starts the reading a little later. */
+    /** Forwarded in WhatsApp. What comes within a few seconds is one letter, so the timer starts the reading a little later. */
     pass: (userId: string, words: string) => db.asUser(userId, async (tx) => {
       await lock(tx, userId);
       const text = clean(words), at = now(), again = new Date(at.getTime() + TOGETHER), all = await tx.select({ id: inboxSources.id, pages: inboxSources.pages }).from(inboxSources).where(and(isNull(inboxSources.doneAt), eq(inboxSources.status, 'waiting'), isNull(inboxSources.why), isNotNull(inboxSources.again)));

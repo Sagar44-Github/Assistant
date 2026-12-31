@@ -202,7 +202,7 @@ it('the whole loop: throw something in, see its time, tick it, take it back, tic
   await page.getByRole('button', { name: '1 light already off' }).click();
   expect(await light.getAttribute('aria-checked')).toBe('true');
 
-  // an event is one thing on its day, and nothing comes before it (UND-5)
+  // an event is one thing on its day, and nothing comes before it
   await throwIn(page);
   await page.getByText('Something that happens').click();
   await page.getByLabel('What is it called?').fill('Fishing');

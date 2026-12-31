@@ -1,7 +1,7 @@
 import { and, desc, eq, isNotNull, items, ne, or, type Tx } from '@app/db';
 import { atPace, type NewItem, paceOf } from '@app/domain';
 
-/** What the last hundred guesses of the app became: corrected, agreed to, or simply done (EFF-3, EFF-4). Nothing is stored twice, so an undo is forgotten here too. */
+/** What the last hundred guesses of the app became: corrected, agreed to, or simply done. Nothing is stored twice, so an undo is forgotten here too. */
 export async function paceNow(tx: Tx) {
   const l = await tx.select({ area: items.area, guess: items.firstGuess, took: items.effortMin }).from(items)
     .where(and(eq(items.type, 'work'), isNotNull(items.firstGuess), ne(items.status, 'archived'), or(eq(items.guessed, false), eq(items.status, 'done')))).orderBy(desc(items.id)).limit(100);

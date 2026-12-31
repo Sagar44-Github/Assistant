@@ -1,1 +1,0 @@
-../../postgres-database-migration/SKILL.md

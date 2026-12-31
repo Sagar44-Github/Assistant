@@ -6,7 +6,7 @@ import { said } from './pages.tsx';
 /** Looks again when the user comes back from WhatsApp */
 export const useWhatsapp = () => useQuery({ queryKey: ['whatsapp'], queryFn: api.whatsapp, refetchOnWindowFocus: 'always' });
 
-/** Forward a message there, and it lies in the Inbox here (CAP-5). */
+/** Forward a message there, and it lies in the Inbox here. */
 export function Whatsapp({ open, onClose, say }: { open: boolean; onClose(): void; say(text: string): void }) {
   const q = useQueryClient(), connected = !!useWhatsapp().data?.connected, link = useQuery({ queryKey: ['whatsapp', 'link'], queryFn: api.whatsappLink, enabled: open && !connected, staleTime: 10 * 60_000, gcTime: 0 });
   const leave = () => void api.whatsappLeave().then(() => { void q.invalidateQueries({ queryKey: ['whatsapp'] }); onClose(); say('WhatsApp is not connected any more.'); }).catch((e) => say(said(e)));

@@ -22,7 +22,7 @@ export function One({ plan, id, tz, say, send, onHole, onChange }: Props) {
   const state = i.waiting ? `It waits for ${i.waiting.for}, so it is on no day. ${i.waiting.ask > day ? `I ask you ${dayWords(i.waiting.ask, day)}.` : 'Is it here?'}` : work ? (!i.left ? 'Done, the light is off.' : !next ? (not?.code === 'AFTER' ? `${whyNotToday(not, plan)} That waits, so this is on no day.` : 'It has no place in the plan yet.') : next.day === day ? `${mins(next.minutes)} today${until(next, plan, tz, 'finish by')}.` : `${mins(next.minutes)}, planned ${dayWords(next.day, day)}. Until then the light is off.`)
     : i.type === 'later' ? `It waits without a date${i.waited ? `, since ${i.waited === 1 ? 'yesterday' : `${i.waited} days`}` : ''}.` : i.type === 'goal' ? 'A little of it, on every day that has time left. It never pushes anything away.' : i.feed ? 'It comes from your Google Calendar. Change it there, and it changes here too.' : i.type === 'fixed' ? 'It has a fixed time. I never move it.' : 'It is one thing on its day.';
   const because = [not && `Not today: ${whyNotToday(not, plan)}`, ...new Set(mine.filter((e) => !e.done).map(why))].filter(Boolean);
-  // What may come first: everything open that does not come after it already (PLN-10)
+  // What may come first: everything open that does not come after it already
   const later = comesAfter(plan.items, i.id), then = plan.items.filter((x) => x.after.includes(i.id)), could = work && i.left ? plan.items.filter((x) => x.type === 'work' && x.left && x.id !== i.id && !later.has(x.id)).sort((a, b) => a.day.localeCompare(b.day)) : [], titles = (l: string[]) => names(l.flatMap((id) => plan.items.find((x) => x.id === id)?.title ?? []));
   return (
     <>
@@ -94,7 +94,7 @@ export function Write({ children, onSave, onLeave }: { children: React.ReactNode
   return <form className="form" onSubmit={(e: FormEvent<HTMLFormElement>) => { e.preventDefault(); tell(onSave(new FormData(e.currentTarget)) ?? ''); }}>{children}{wrong && <p className="alarm" role="alert">{wrong}</p>}<div className="actions"><Button look="main" type="submit">Save it</Button><Button onClick={onLeave}>Leave it</Button></div></form>;
 }
 
-/** What waited gets a last day and a length, and comes into the plan (VEW-3). */
+/** What waited gets a last day and a length, and comes into the plan. */
 export const GiveTime = ({ plan, me, onGive, onLeave }: { plan: Plan; me: Item; onGive(item: NewItem, day: string): void; onLeave(): void }) => (
   <Dated plan={plan} me={me} day={addDays(plan.day, 7)} last={addDays(plan.day, 730)} time="" yes="Take it along" onLeave={onLeave} onSave={(day, time, f) => { const m = Number(f.get('minutes')); onGive({ type: 'work', kind: 'task', title: me.title, scene: me.scene, day, minutes: m || GUESS, guessed: !m, ...(time && { time }) }, day); }}>
     <Field name="How long does it take?"><select name="minutes" defaultValue="30"><option value="">I do not know yet</option>{LONG.map((m) => <option key={m} value={m}>{mins(m)}</option>)}</select></Field>

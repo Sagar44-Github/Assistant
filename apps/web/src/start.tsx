@@ -10,7 +10,7 @@ import { type Common, CALLS, Offline, said, useCalls, useSwitchCalls } from './p
 import { calls } from './push.ts';
 import { sound } from './sound.ts';
 
-// The first start: a dark building. Every step you finish lights a floor (04, 7.17). Nothing has to be done, and all of it can be done later.
+// The first start: a dark building. Every step you finish lights a floor. Nothing has to be done, and all of it can be done later.
 
 const ALL = [
   ['sign', 'Sign in', 'This building is yours', 'It is dark and empty. In a few minutes there is light in it.'],

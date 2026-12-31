@@ -1,11 +1,11 @@
 import { z } from 'zod';
 
-/** How long things really take the user: `times` the first guess of the app (EFF-4). area null: everything together. */
+/** How long things really take the user: `times` the first guess of the app. area null: everything together. */
 export const Pace = z.array(z.object({ area: z.string().nullable(), times: z.number(), n: z.int() }));
 export type Pace = z.infer<typeof Pace>;
 
 const FEW = 3, CALM = 5, NEW = 0.3, between = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
-/** The oldest first. New ones count more, one odd thing changes little, and a few things change less than many (03, section 15.2). */
+/** The oldest first. New ones count more, one odd thing changes little, and a few things change less than many. */
 export function paceOf(seen: { area: string | null; guess: number; took: number }[]): Pace {
   const one = (area: string | null, l: typeof seen) => {
     const logs = l.map((x) => Math.log(between(x.took / x.guess, 0.25, 4))), mean = logs.reduce((m, x, k) => (k ? m + NEW * (x - m) : x), 0);

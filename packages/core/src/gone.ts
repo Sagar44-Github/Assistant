@@ -2,7 +2,7 @@ import { and, asc, eq, gte, inArray, items, lt, ne, planEntries, type Tx } from 
 import { addDays, type Gone } from '@app/domain';
 import { dayOf, goneNow, type Now, nowOf, wakingDay } from './planning.ts';
 
-/** What happened while the user was away (REC-1). Without an absence: in the last seven days. */
+/** What happened while the user was away. Without an absence: in the last seven days. */
 export async function goneOf(tx: Tx, n: Now): Promise<Gone> {
   const away = goneNow(n), from = away?.from ?? addDays(n.today, -7), to = away?.to ?? n.today, first = addDays(n.today, -7);
   const parts = (await tx.select({ e: planEntries, i: items }).from(planEntries).innerJoin(items, eq(items.id, planEntries.itemId))

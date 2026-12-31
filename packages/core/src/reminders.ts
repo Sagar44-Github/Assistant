@@ -4,7 +4,7 @@ import { and, eq, gte, inArray, notifications, notInArray, or, type PushPayload,
 import { addDays, clock, dayWords, glance, inDanger, longDay, mins, moment, names, nextDay, type CallKind, type Plan, usual, wall, watch } from '@app/domain';
 import type { Now } from './planning.ts';
 
-// What the app wants to say today, and when. Made new with every change of the plan, so nothing can go out about something that is done or was moved (03, section 14).
+// What the app wants to say today, and when. Made new with every change of the plan, so nothing can go out about something that is done or was moved.
 
 type Wish = { kind: string; key: string; level: number; at: Date; until: Date; payload: PushPayload };
 const MIN = 60_000, plus = (d: Date, m: number) => new Date(d.getTime() + m * MIN);
@@ -34,7 +34,7 @@ function wishes(p: Plan, n: Now, told: ReadonlySet<string>): Wish[] {
     if (i.day === day && i.at && c.lead) add('event_reminder', `start:${i.id}:${i.day}`, 0, plus(new Date(i.at), -c.lead), new Date(i.at), { ...to, title: i.title, body: `It begins at ${t(i.at)}.` });
   }
 
-  // On a day without work there is nothing to ask (NTF-6). The week ends on Sunday (NTF-7).
+  // On a day without work there is nothing to ask. The week ends on Sunday.
   const sunday = new Date(day).getUTCDay() === 0;
   if (on('evening') && tasks.length) add('checkin', `checkin:${day}`, 0, at(sleep - c.evening), at(sleep - c.evening + 120), {
     ...(open.length && !p.times ? { title: `${mins(open.reduce((s, e) => s + e.minutes, 0))} of work is still open`, body: `${open.length > 3 ? `${open.length} things` : names([...new Set(open.map((e) => title(e.itemId)))])}. Finish ${open.length === 1 ? 'it' : 'them'} today${p.onTop ? `, or ${open.length === 1 ? 'it comes' : 'they come'} on top of tomorrow` : ''}.` }

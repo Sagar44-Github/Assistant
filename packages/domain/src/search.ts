@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// Finding something again (VEW-7). What is in the plan is found on the phone. Pages, papers and what is done are found on the server.
+// Finding something again. What is in the plan is found on the phone. Pages, papers and what is done are found on the server.
 
 /** The words go in the body, because addresses end up in logs. */
 export const Hunt = z.strictObject({ q: z.string().trim().min(2).max(100) });

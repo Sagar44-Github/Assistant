@@ -1,6 +1,6 @@
 import type { Plan } from './plan.ts';
 
-// Try it first (TRY-1): two plans side by side, the one that is and the one that would be.
+// Try it first: two plans side by side, the one that is and the one that would be.
 
 export type Moved = { id: string; title: string; from: string[]; to: string[] };
 const days = (p: Plan, id: string) => [...new Set(p.entries.filter((e) => e.itemId === id && !e.done && e.kind !== 'goal').map((e) => e.day))].sort();

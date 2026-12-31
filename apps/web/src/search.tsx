@@ -10,7 +10,7 @@ import { type Common, Offline, said } from './pages.tsx';
 type Found = { name: string; note: string; to: string };
 const KEPT = 8, PAUSE = 250, before = (): Found[] => { try { const l = JSON.parse(stored('searched') ?? '[]') as unknown; return Array.isArray(l) ? (l as Found[]).slice(0, KEPT) : []; } catch { return []; } };
 
-/** Finds what is in the plan at once, also offline, and what is written on pages and in papers as soon as the server answers (VEW-7). */
+/** Finds what is in the plan at once, also offline, and what is written on pages and in papers as soon as the server answers. */
 export function Search({ plan, tz, places, onHole }: Pick<Common, 'onHole'> & { plan: Plan; tz: string; places: { href: string; name: string }[] }) {
   const [text, type] = useState(''), [calm, settle] = useState(''), [at, light] = useState(0), [recent] = useState(before), online = useOnline(), field = useRef<HTMLInputElement>(null), list = useRef<HTMLUListElement>(null), papers = usePapers().data?.papers, q = text.trim();
   useEffect(() => { field.current?.focus(); }, []);

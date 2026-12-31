@@ -9,7 +9,7 @@ export type CallKind = keyof typeof CALLS;
 export const TONES = { gentle: 'Gentle', normal: 'Normal', firm: 'Firm' } as const;
 const step = (max: number) => z.int().min(0).max(max).multipleOf(5);
 export const Calls = z.strictObject({
-  off: z.array(z.enum(Object.keys(CALLS) as [CallKind, ...CallKind[]])).max(5), tone: z.enum(['gentle', 'normal', 'firm']), /** Only what is urgent comes while the user sleeps (D10) */ quiet: z.boolean(),
+  off: z.array(z.enum(Object.keys(CALLS) as [CallKind, ...CallKind[]])).max(5), tone: z.enum(['gentle', 'normal', 'firm']), /** Only what is urgent comes while the user sleeps */ quiet: z.boolean(),
   /** Minutes after waking up */ morning: step(240), /** Minutes before sleep */ evening: step(360), /** Minutes before an appointment. 0: only the evening before */ lead: step(240),
 });
 export type Calls = z.infer<typeof Calls>;

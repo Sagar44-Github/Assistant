@@ -1,4 +1,4 @@
-// The planning engine, exactly as docs/07-planner-spec.md says. No clock, no database, no randomness.
+// The planning engine, exactly as docs/planner.md says. No clock, no database, no randomness.
 
 export type Config = typeof CONFIG & { /** So many longer days in a row at most. Left out: no limit (3.10) */ stretchRow?: number; /** So many study sessions for an exam at least, with days between them (3.17) */ examParts?: number };
 export const CONFIG = {

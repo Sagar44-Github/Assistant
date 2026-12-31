@@ -59,7 +59,7 @@ export const tree = <T extends Tree>(l: T[], up: string | null = null, deep = 0)
 
 const wordsOf = (s: string) => s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !SMALL.has(w));
 const SMALL = new Set(['the', 'and', 'for', 'with', 'from', 'class', 'course', 'project', 'notes', 'folder', 'semester', 'year']);
-/** Where does it belong (FLD-5)? The folder whose name is in the words most often. Only a suggestion, and only when one of them is clearly ahead. */
+/** Where does it belong? The folder whose name is in the words most often. Only a suggestion, and only when one of them is clearly ahead. */
 export function belongs<T extends Tree>(text: string, folders: T[]): T | undefined {
   const said = new Map<string, number>();
   for (const w of wordsOf(text)) said.set(w, (said.get(w) ?? 0) + 1);

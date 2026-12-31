@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { Inbox } from './inbox.ts';
 import { seal, unseal } from './seal.ts';
 
-// The user forwards a message to the number of this app, and Meta passes it on (CAP-5, D49). It only receives: that is free, and nothing is ever sent.
+// The user forwards a message to the number of this app, and Meta passes it on. It only receives: that is free, and nothing is ever sent.
 
 const WHO = 'whatsapp', WAIT = 15 * 60_000;
 const caption = z.object({ caption: z.string().optional() }).optional();

@@ -15,12 +15,12 @@ export function createHistory({ db, now }: { db: Db; now: () => Date }) {
   });
   return {
     finished,
-    /** Finished projects and the months behind (MEM-4) */
+    /** Finished projects and the months behind */
     async kept(userId: string): Promise<Kept> {
       const done = await finished(userId);
       return db.asUser(userId, async (tx) => remember(await allFolders(tx), (await tx.select({ folder: items.folderId }).from(items).where(and(eq(items.status, 'open'), inArray(items.type, ['work', 'later', 'goal']), isNotNull(items.folderId)))).map((i) => i.folder), done));
     },
-    /** What the user missed while they were away (REC-1) */
+    /** What the user missed while they were away */
     gone: (userId: string): Promise<Gone> => db.asUser(userId, async (tx) => goneOf(tx, await here(tx, userId, now()))),
     /** `back`: how many weeks ago. A week begins on Monday. */
     async review(userId: string, back: number): Promise<Review> {

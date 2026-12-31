@@ -1,1 +1,0 @@
-../../../schema-exploration/SKILL.md

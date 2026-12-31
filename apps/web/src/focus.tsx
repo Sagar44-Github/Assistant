@@ -7,7 +7,7 @@ import { Choose, type Common, Offline, said } from './pages.tsx';
 import { sound } from './sound.ts';
 import { LONG } from './today.tsx';
 
-// The focus room (FOC-1): one window, one task, and the time that runs. The clock lives on this phone, so it goes on without a connection and after a reload.
+// The focus room: one window, one task, and the time that runs. The clock lives on this phone, so it goes on without a connection and after a reload.
 
 /** `since`: it runs from this moment. `before`: what ran before the last break. In milliseconds. */
 type Run = { id: string; since: number | null; before: number; /** There is only so much time: then it rings */ stop?: number };
@@ -65,7 +65,7 @@ export function Focus({ plan, id, tz, send, say, onHole }: Common & { plan: Plan
   );
 }
 
-// ---------- "I have 20 minutes" (FOC-2) ----------
+// ---------- "I have 20 minutes" ----------
 const GAPS = [10, 20, 30, 45, 60, 90], HOW: Record<Fit['how'], string> = { whole: 'All of it, today', bit: 'A piece of it', early: 'Not today yet, you take it early', goal: 'A little of it' };
 export function Gap({ plan, open, send, say, onOpen, onClose }: Pick<Common, 'say'> & { plan: Plan; open: boolean; send: Send; onOpen(id: string): void; onClose(): void }) {
   const [now] = useState(() => Date.now()), next = untilNext(plan, now), [gap, set] = useState(next?.minutes ?? 20), l = fits(plan, gap);

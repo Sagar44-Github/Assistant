@@ -7,7 +7,7 @@ import { habitNow } from './habit.ts';
 import { paceNow } from './pace.ts';
 import { remind } from './reminders.ts';
 
-// The planner knows no clock and no calendar. This part turns the user's life into its numbers and back (03, section 9.2).
+// The planner knows no clock and no calendar. This part turns the user's life into its numbers and back.
 
 type ItemRow = typeof items.$inferSelect;
 /** Everything is worked out for one moment: where the user is in the day, and when the day began. */
@@ -38,7 +38,7 @@ export function meets(i: ItemRow, day: string, tz: string) {
   const s = wall(i.startAt!, tz);
   return !comesOn(i, s.day, day) ? null : { startAt: moment(day, s.minute, tz), endAt: moment(day, s.minute + (i.endAt!.getTime() - i.startAt!.getTime()) / 60_000, tz) };
 }
-/** A birthday, or a date every month: always its next time (RPT-1). What is to do stays as it is, its next one comes when it is done. */
+/** A birthday, or a date every month: always its next time. What is to do stays as it is, its next one comes when it is done. */
 export function nowOf(i: ItemRow, n: Pick<Now, 'tz' | 'today' | 'routine'>): ItemRow {
   if (!i.again || (i.type !== 'event' && i.type !== 'fixed')) return i;
   if (i.type === 'event') return { ...i, day: comes(i.again, n.today) };
@@ -77,7 +77,7 @@ async function think(tx: Tx, n: Now, more = 0, slipped: Slipped[] = []) {
     return after > c.ease ? f : (f * (c.percent + ((100 - c.percent) * after) / (c.ease + 1))) / 100;
   }, 1));
   const calm = factor(today) === 1, strict = n.onTop && calm; // whoever is ill or has less time does not have to catch up (3.14)
-  const rowsOpen = (await tx.select().from(items).where(eq(items.status, 'open')).orderBy(asc(items.id))).map((i) => nowOf(i, n)), stuck = stuckBy(rowsOpen), open = rowsOpen.filter((i) => !i.waiting && !stuck.has(i.id)); // what waits for somebody is on no day (WAI-1), and neither is what comes after it
+  const rowsOpen = (await tx.select().from(items).where(eq(items.status, 'open')).orderBy(asc(items.id))).map((i) => nowOf(i, n)), stuck = stuckBy(rowsOpen), open = rowsOpen.filter((i) => !i.waiting && !stuck.has(i.id)); // what waits for somebody is on no day, and neither is what comes after it
   const past = new Map((await tx.select({
     id: planEntries.itemId, slice: max(planEntries.sliceIdx), doneOn: sql<string | null>`max(${planEntries.planDate}) filter (where ${planEntries.status} = 'done')`,
     doneToday: sql<number>`coalesce(sum(${planEntries.plannedMin}) filter (where ${planEntries.status} = 'done' and ${planEntries.planDate} = ${today}), 0)::int`,
@@ -95,7 +95,7 @@ async function think(tx: Tx, n: Now, more = 0, slipped: Slipped[] = []) {
       id: i.id, kind: i.kind!, remaining: Math.ceil(i.leftMin! / 5) * 5, total: Math.ceil(i.effortMin! / 5) * 5, deadlineDay, ...(i.dueAt && { deadlineMin: Math.max(0, minuteIn(i.dueAt, deadlineDay)) }),
       ...place(i), daysSinceProgress: Math.max(0, daysBetween(p?.doneOn ?? wakingDay(i.createdAt, n).day, today)), missedMin7d: p?.missed ?? 0, ...(!strict && p?.missed && { spread: true }),
       ...(i.after.length && { after: i.after }), ...(n.fresh && isHeavy(i) && { heavy: true }), ...(i.again?.last && { notBefore: Math.max(0, deadlineDay - early(i.again, i.leftMin!)) }), // the one before was done just now
-      ...(p?.doneOn === today && { notBefore: 1 }), // its part of today is done. More of it is offered, never forced (EAR-1).
+      ...(p?.doneOn === today && { notBefore: 1 }), // its part of today is done. More of it is offered, never forced.
     };
   }, work = open.filter((i) => i.type === 'work').map(asWork);
   // What the user put on a day stays there, but never more than is left to do. After the end only when the user said yes to that (PINNED_LATE), not when the end came earlier later on.
@@ -154,7 +154,7 @@ export async function seen(tx: Tx, n: Now, item?: string): Promise<Record<string
 }
 
 const LATER = 30;
-/** Too full: later ends, each as little as possible, until everything has a place. What is kept, and every exam, keeps its end (OVL-1). */
+/** Too full: later ends, each as little as possible, until everything has a place. What is kept, and every exam, keeps its end. */
 export async function laterEnds(tx: Tx, n: Now, keep: string[]) {
   const { old, frozen, goals, known, open, asWork, all, reach } = await think(tx, n, LATER), rows = open.filter((i) => i.type === 'work'), stays = new Set([...keep, ...rows.filter((i) => i.kind === 'exam').map((i) => i.id)]), previous = old.filter((e) => e.kind !== 'goal').map(known);
   const moved = (i: ItemRow, by: number): ItemRow => { if (!by) return i; const w = i.dueAt && wall(i.dueAt, n.tz); return { ...i, day: i.day && addDays(i.day, by), dueAt: w && moment(addDays(w.day, by), w.minute, n.tz) }; };
@@ -174,7 +174,7 @@ export async function laterEnds(tx: Tx, n: Now, keep: string[]) {
   return rows.filter((i) => by.has(i.id)).map((was) => ({ was, now: moved(was, by.get(was.id)!) }));
 }
 
-/** Longer days in a row: three, then one that is not longer (OVL-3) */
+/** Longer days in a row: three, then one that is not longer */
 const RULES = { ...CONFIG, stretchRow: 3, examParts: 3 };
 async function longerBefore(tx: Tx, today: string) {
   const days = new Set((await tx.select({ change: dayChanges.change }).from(dayChanges).where(and(gte(dayChanges.until, addDays(today, -RULES.stretchRow)), lt(dayChanges.until, today)))).flatMap(({ change: c }) => (c.kind === 'longer' ? [c.day] : [])));
@@ -249,9 +249,9 @@ export async function view(tx: Tx, n: Now): Promise<Plan> {
   const doneOn = new Map(all.filter((e) => e.status === 'done').map((e) => [e.itemId, e.planDate])); // the last one wins, they are in order
   const counted = all.map((e) => { const part = (parts.get(e.itemId) ?? 0) + 1; parts.set(e.itemId, part); return { e, part }; });
   const report = r?.report, today = all.filter((e) => e.planDate === n.today), changes = await tx.select().from(dayChanges).where(gte(dayChanges.until, n.today)).orderBy(asc(dayChanges.id));
-  // Everything is done early? Then the next part that fits is offered. Nothing happens without a yes (EAR-1, EAR-2).
+  // Everything is done early? Then the next part that fits is offered. Nothing happens without a yes.
   const room = Math.min((r?.capacityMin ?? 0) - today.reduce((s, e) => s + e.plannedMin, 0), usual(n.routine, n.today).sleep - CONFIG.windDown - n.minute), early = today.some((e) => e.kind !== 'goal') && today.every((e) => e.status === 'done' || e.kind === 'goal');
-  // Falling behind: more than a quarter of a usual day was missed in three days (03, section 14.4).
+  // Falling behind: more than a quarter of a usual day was missed in three days.
   // shortcut: what was missed counts for three days, also when the user caught up in the meantime. Count what was done on top when that is annoying.
   const [slow] = await tx.select({ min: sql<number>`coalesce(sum(${planEntries.plannedMin}), 0)::int` }).from(planEntries).innerJoin(items, eq(items.id, planEntries.itemId)).where(and(eq(items.status, 'open'), eq(planEntries.status, 'missed'), ne(planEntries.kind, 'goal'), gte(planEntries.planDate, addDays(n.today, -3)))), week = (report?.caps ?? []).slice(1, 8);
   const ends = new Map(rows.filter(({ i }) => i.type === 'work' && i.dueAt).map(({ i, day }) => [`${i.id} ${day}`, i.dueAt]));

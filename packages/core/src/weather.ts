@@ -2,7 +2,7 @@ import { eq, users, type Db } from '@app/db';
 import { AppError, City, coarse, type Sky, skyOf } from '@app/domain';
 import { z } from 'zod';
 
-// Real weather outside the window (WEA-1). Open-Meteo: free for private use, no key, no account. It gets a point rounded to ten kilometres and the name while somebody looks for a city, never who asks.
+// Real weather outside the window. Open-Meteo: free for private use, no key, no account. It gets a point rounded to ten kilometres and the name while somebody looks for a city, never who asks.
 
 const HOUR = 3_600_000, FEW = 5 * 60_000;
 export type WeatherBox = ReturnType<typeof createWeather>;

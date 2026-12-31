@@ -334,7 +334,7 @@ it('the log holds no address, no name, no code from the sign-in and no key', () 
   for (const secret of [ME, FRIEND, STRANGER, 'code=', 'state=', 'fcm.googleapis.com', 'My phone', 't'.repeat(40)]) expect(all).not.toContain(secret);
 });
 
-describe('forwarding from WhatsApp (CAP-5)', () => {
+describe('forwarding from WhatsApp', () => {
   let n = 0;
   const post = (body: unknown, secret = 'a'.repeat(32)) => { const raw = JSON.stringify(body); return app.inject({ method: 'POST', url: '/internal/whatsapp', payload: raw, remoteAddress: from(), headers: { 'content-type': 'application/json', 'x-hub-signature-256': `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}` } }); };
   const pack = (...messages: object[]) => ({ object: 'whatsapp_business_account', entry: [{ id: '1', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', messages } }] }] });

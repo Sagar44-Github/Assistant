@@ -25,11 +25,11 @@ export const users = pgTable('users', {
   routine: jsonb().$type<Routine>(), // the usual weekday and weekend. Empty: not said yet.
   calls: jsonb().$type<Calls>(), // when and how the app may call. Empty: USUAL_CALLS.
   areas: jsonb().$type<string[]>(), // the letter board, the first line wins. Empty: AREAS.
-  missedOnTop: boolean('missed_on_top').notNull().default(true), // what was missed comes on top of the next day, also when it is full (D47)
-  finishTimes: boolean('finish_times').notNull().default(true), // off: only how long things take, not when they have to be done (D48)
-  away: jsonb().$type<{ from: string; to: string }>(), // the last time the user was not here for two days or more: last seen, and back again (REC-1)
-  city: jsonb().$type<City>(), // whose weather is outside the window (WEA-1), only about where
-  fresh: jsonb().$type<Fresh>(), // when the head is fresh, for hard work (PLN-11). Empty: not said.
+  missedOnTop: boolean('missed_on_top').notNull().default(true), // what was missed comes on top of the next day, also when it is full
+  finishTimes: boolean('finish_times').notNull().default(true), // off: only how long things take, not when they have to be done
+  away: jsonb().$type<{ from: string; to: string }>(), // the last time the user was not here for two days or more: last seen, and back again
+  city: jsonb().$type<City>(), // whose weather is outside the window, only about where
+  fresh: jsonb().$type<Fresh>(), // when the head is fresh, for hard work. Empty: not said.
   keepLetters: boolean('keep_letters').notNull().default(false), // the words of a letter stay after it was sorted
   /** The secret address of the Google Calendar, encrypted. `at`: last looked at. `mark`: so nothing is done twice */
   calendar: jsonb().$type<{ address: string; at: string; state: 'ok' | 'gone'; count: number; mark: string }>(),
@@ -103,7 +103,7 @@ export const notifications = pgTable('notifications', {
   index('notifications_user').on(t.userId, t.scheduledFor),
 ]);
 
-// ---------- folders and papers (D30) ----------
+// ---------- folders and papers ----------
 /** Everything that belongs to one thing. `gone_at`: deleted, and thrown away for real a week later, so the undo works. */
 export const folders = pgTable('folders', {
   id: uuid().primaryKey(),
@@ -153,15 +153,15 @@ export const items = pgTable('items', {
   weekdays: smallint().array(), // fixed: comes every week on these days, 0 is Sunday. start_at is then the first time.
   until: date({ mode: 'string' }), // the last day it can be on. Empty: it goes on.
   every: smallint(), // 2: every second week. Empty: every week.
-  again: jsonb().$type<Chain>(), // it comes every 10 days, every month (RPT-1). Not for what has weekdays.
+  again: jsonb().$type<Chain>(), // it comes every 10 days, every month. Not for what has weekdays.
   effortMin: integer('effort_min'),
   leftMin: integer('left_min'), // whole minutes, so nothing is lost by rounding
-  guessed: boolean().notNull().default(false), // nobody said yet that the effort is right (EFF-2)
-  firstGuess: integer('first_guess'), // what the app guessed before it looked at the pace of the user (EFF-3, EFF-4)
-  spentMin: integer('spent_min').notNull().default(0), // in the focus room (FOC-1)
-  waiting: jsonb().$type<Waiting>(), // for somebody else, and when I ask again (WAI-1)
-  after: uuid('after_ids').array().notNull().default([]), // these have to be done first (PLN-10)
-  heavy: boolean(), // it needs a fresh head (PLN-11). Empty: the app guesses.
+  guessed: boolean().notNull().default(false), // nobody said yet that the effort is right
+  firstGuess: integer('first_guess'), // what the app guessed before it looked at the pace of the user
+  spentMin: integer('spent_min').notNull().default(0), // in the focus room
+  waiting: jsonb().$type<Waiting>(), // for somebody else, and when I ask again
+  after: uuid('after_ids').array().notNull().default([]), // these have to be done first
+  heavy: boolean(), // it needs a fresh head. Empty: the app guesses.
   notes: text(),
   area: text(), // a line of users.areas
   folderId: uuid('folder_id').references(() => folders.id, { onDelete: 'set null' }),

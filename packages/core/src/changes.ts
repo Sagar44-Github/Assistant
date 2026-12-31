@@ -67,7 +67,7 @@ type Did = { back: InverseOp | InverseOp[]; id?: string; words?: string | undefi
 /** A row that was kept as text gets its real dates back. */
 const real = (row: Record<string, unknown>) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, k.endsWith('At') && typeof v === 'string' ? new Date(v) : v]));
 
-/** Two fixed things at once, or a fixed thing on the day of an event: never without a question (UND-6). */
+/** Two fixed things at once, or a fixed thing on the day of an event: never without a question. */
 async function clashes(tx: Tx, n: Now, row: typeof items.$inferInsert) {
   if (row.type !== 'fixed' && row.type !== 'event') return [];
   const others = (await tx.select().from(items).where(and(eq(items.status, 'open'), inArray(items.type, ['fixed', 'event']), ne(items.id, row.id)))).map((o) => nowOf(o, n)), mine = row as ItemRow;
@@ -84,7 +84,7 @@ async function clashes(tx: Tx, n: Now, row: typeof items.$inferInsert) {
 /** The folder of a thing must be there, and it counts as used now */
 const intoFolder = async (tx: Tx, n: Now, id: string | null | undefined, was?: string | null) => { if (!id || id === was) return id ? (await allFolders(tx)).find((f) => f.id === id)?.name : undefined; const f = await folderOf(tx, id); await tx.update(folders).set({ usedAt: n.at }).where(eq(folders.id, id)); return f.name; };
 
-/** Something that comes again is done: its next one is made. It is open again: the next one goes, if nobody worked on it (RPT-1). */
+/** Something that comes again is done: its next one is made. It is open again: the next one goes, if nobody worked on it. */
 async function follow(tx: Tx, n: Now): Promise<Did[]> {
   const f = sql`from items f where f.again->>'last' = ${items.id}::text`, out: Did[] = [];
   for (const i of await tx.select().from(items).where(and(eq(items.status, 'done'), eq(items.type, 'work'), eq(items.completedAt, n.at), isNotNull(items.again), sql`not exists (select 1 ${f} and f.status <> 'archived')`))) {
@@ -112,12 +112,12 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
       if (i.status === 'archived') throw meanwhile();
       const folder = await intoFolder(tx, n, row.folderId, i.folderId), small = smallWords(i, row, n.tz, folder);
       if (i.feed && (!small || row.title !== i.title)) throw managed();
-      // what is done already counts, also when the estimate changes. Both numbers stay in the change set, so estimates can learn from it (EFF-3).
+      // what is done already counts, also when the estimate changes. Both numbers stay in the change set, so estimates can learn from it.
       const leftMin = row.type === 'work' ? Math.max(0, row.effortMin! - (i.type === 'work' ? i.effortMin! - i.leftMin! : 0)) : null, over = leftMin === 0;
       await tx.update(items).set({ ...row, leftMin, status: over ? 'done' : 'open', completedAt: over ? i.completedAt ?? n.at : null }).where(eq(items.id, id));
       return { back: { op: 'item.put', id, row: was }, id, clash: await clashes(tx, n, row), words: small ?? (over ? `${row.title} is done.` : undefined) };
     }
-    case 'item.took': { // it stays done, only the next guess learns from it (EFF-4)
+    case 'item.took': { // it stays done, only the next guess learns from it
       const i = await itemOf(tx, op.id), { effortMin, guessed } = i;
       if (i.type !== 'work' || i.status !== 'done') throw meanwhile();
       await tx.update(items).set({ effortMin: op.minutes, guessed: false }).where(eq(items.id, i.id));
@@ -300,7 +300,7 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
       const found = l.found.map((f, k) => ({ ...f, state: op.kept.includes(k) ? 'kept' as const : gone.includes(k) ? 'gone' as const : f.state }));
       const done = op.gone === 'all' || found.every((f) => f.state !== 'open');
       await tx.update(inboxSources).set({ found, doneAt: done ? n.at : null, keep: done && n.keep && found.some((f) => f.state === 'kept') }).where(eq(inboxSources.id, l.id));
-      // the papers it came with say what they were used for (FLD-6)
+      // the papers it came with say what they were used for
       const theirs = op.kept.length ? await tx.select({ id: papers.id, used: papers.used }).from(papers).where(eq(papers.letterId, l.id)) : [], all = found.filter((f) => f.state === 'kept').map((f) => f.item.title);
       if (theirs.length) await tx.update(papers).set({ used: `I read this: ${all.length > 3 ? `${all.length} things` : names(all)} out of it ${all.length > 1 ? 'are' : 'is'} in your plan.` }).where(eq(papers.letterId, l.id));
       return { back: [{ op: 'letter.put', id: l.id, states }, ...theirs.map(({ id, used }): InverseOp => ({ op: 'paper.put', id, row: { used } }))], words: op.kept.length ? '' : op.gone === 'all' ? `“${l.name}” is thrown away.` : `${names(gone.map((k) => l.found[k]!.item.title))} ${gone.length > 1 ? 'are' : 'is'} thrown away.` };
@@ -343,7 +343,7 @@ function where(p: Plan, i: Item, n: Now) {
   return `${parts.length > 1 ? `${i.title} is in ${parts.length} parts, the first ${on(first.day)}` : `${i.title} is ${on(first.day)}`}${by}.${late && ` ${late}`}`;
 }
 
-/** What else happened because of it, in words. `big`: enough of it to ask first (TRU-1). */
+/** What else happened because of it, in words. `big`: enough of it to ask first. */
 function effects(before: PlanBefore | null, p: Plan, full: string[], mine: Set<string>, parts: Set<string>) {
   const say: string[] = [], title = (id: string) => p.items.find((i) => i.id === id)?.title ?? '', was = new Map(before?.entries.filter((e) => e.status === 'planned' && e.kind !== 'goal').map((e) => [e.id, e.planDate]));
   const moved = p.entries.filter((e) => !e.done && !mine.has(e.itemId) && was.has(e.id) && was.get(e.id) !== e.day), to = new Map<string, string>();
@@ -419,7 +419,7 @@ export function createChanges({ db, now }: { db: Db; now: () => Date }) {
       return { id: c.id, summary: `Taken back: “${c.summary}”`, plan: p };
     }),
 
-    /** What the calendar of the user says now (FIX-4). The user agreed to it when they connected it. It is a change like every other, only the undo of the user goes past it. */
+    /** What the calendar of the user says now. The user agreed to it when they connected it. It is a change like every other, only the undo of the user goes past it. */
     fromCalendar: (userId: string, list: Appointment[]): Promise<number> => locked(userId, async (tx, n) => {
       const all = await tx.select().from(items).where(isNotNull(items.feed)), open = new Map(all.filter((i) => i.status === 'open').map((i) => [i.feed!.ref, i])), out = new Set(all.filter((i) => i.status === 'archived' && !i.feed!.gone).map((i) => i.feed!.ref)); // deleted here stays deleted here
       const back: InverseOp[] = [], count = { fresh: 0, other: 0, gone: 0 };

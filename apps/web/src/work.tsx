@@ -16,7 +16,7 @@ type State = 'fresh' | 'begun' | 'waits' | 'done';
 const HEADS: [State, string, string][] = [['fresh', 'Not begun', 'Everything has begun already.'], ['begun', 'Begun', 'Nothing is half done.'], ['waits', 'Waiting', 'Nothing waits for somebody else.'], ['done', 'Done', 'Nothing is finished yet.']];
 const stateOf = (i: Item): State => (i.waiting ? 'waits' : i.type === 'later' || i.left === i.minutes ? 'fresh' : 'begun');
 
-/** All work at once, by how far it is (VEW-6). The key hangs on its hook until you have begun. */
+/** All work at once, by how far it is. The key hangs on its hook until you have begun. */
 export function Work({ plan, onOpen, onVisit, onHole }: Common & { plan: Plan; onOpen(id: string): void; onVisit(v: Visit | null): void }) {
   const board = useRef<HTMLDivElement>(null), [tab, turn] = useState<State>('begun'), [more, show] = useState(FEW), done = useFinished(tab === 'done'), work = plan.items.filter((i) => i.type === 'later' || (i.type === 'work' && i.left));
   const of = (s: State) => work.filter((i) => stateOf(i) === s).sort((a, b) => +(a.type === 'later') - +(b.type === 'later') || a.day.localeCompare(b.day)), next = (i: Item) => plan.entries.find((e) => e.itemId === i.id && !e.done), folder = (id: string | null) => plan.folders.find((f) => f.id === id)?.name;

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// The weather outside the window (WEA-1). It changes only what the building looks like, never the plan.
+// The weather outside the window. It changes only what the building looks like, never the plan.
 
 /** The place the user named. The point is rounded to about ten kilometres, more is not needed and more never leaves the server. */
 export const City = z.strictObject({ name: z.string().trim().min(1).max(120), lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) });

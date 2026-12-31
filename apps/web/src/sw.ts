@@ -16,7 +16,7 @@ registerRoute(({ url }) => url.origin === self.location.origin && url.pathname.s
 // A new version waits until the user says yes.
 self.addEventListener('message', (e) => { if (e.data?.type === 'SKIP_WAITING') void self.skipWaiting(); });
 
-// ---------- shared from another app (CAP-3) ----------
+// ---------- shared from another app ----------
 // Kept on this phone first, so it is safe without a connection and without being signed in. The page reads and sends it.
 registerRoute(({ url }) => url.pathname === '/share', async ({ request }) => {
   let missed = '';

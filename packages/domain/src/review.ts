@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { above, below } from './folders.ts';
 import { addDays, dayWords, mins } from './time.ts';
 
-// Looking back (NTF-7). Everything is counted from what was ticked and what was not. It praises nobody and blames nobody.
+// Looking back. Everything is counted from what was ticked and what was not. It praises nobody and blames nobody.
 
 const day = z.iso.date();
 /** Something that is finished, on the day it was finished */
@@ -30,7 +30,7 @@ export function reviewWords(r: Review): string[] {
 }
 export const weekWords = (from: string, today: string) => (from === mondayOf(today) ? 'This week' : from === addDays(mondayOf(today), -7) ? 'Last week' : `The week ${dayWords(from, addDays(from, -30)).replace(/^on \w+, /, 'of ')}`);
 
-// ---------- what the building remembers (MEM-4) ----------
+// ---------- what the building remembers ----------
 export const Kept = z.object({
   /** Finished folders, and single things that were big. Each one is a plant. */
   projects: z.array(z.object({ id: z.uuid(), name: z.string(), folder: z.boolean(), day, things: z.int(), minutes: z.int() })),

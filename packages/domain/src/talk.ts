@@ -5,7 +5,7 @@ import { mins, addDays, dayWords, hhmm } from './time.ts';
 import { againOf, EVERY } from './again.ts';
 import { timeOf, whenOf } from './when.ts';
 
-// Talking to the app. Simple sentences are understood here, by code. Everything else goes to the AI, which only says what is meant (D41).
+// Talking to the app. Simple sentences are understood here, by code. Everything else goes to the AI, which only says what is meant.
 
 /** What a sentence asks for. Every word, day and number of the answer is made from the plan, never by the AI. */
 export type Act =
@@ -57,7 +57,7 @@ export function evening(words: string, late: boolean, end = '') { const t = time
 const life = (change: DayChange): Act => ({ do: 'ops', ops: [{ op: 'day.change', change }] });
 export const away = (p: Plan, day: string, from: string | null, to: string | null): Act => (from ? life({ kind: 'away', day, from, to: to ?? bedtime(p, day) })
   : { do: 'ask', words: 'From when?', picks: ['17:00', '18:00', '19:00', '20:00', '21:00'].filter((t) => t < bedtime(p, day) || bedtime(p, day) < '05:00').map((t) => ({ label: `${+t.slice(0, 2) - 12}\u00a0PM`, act: away(p, day, t, to) })) });
-/** After days in bed it gets more again slowly (SUD-4). */
+/** After days in bed it gets more again slowly. */
 export const less = (from: string, to: string, percent: number, and?: string): Act => ({ do: 'ops', ops: [{ op: 'day.change', change: { kind: 'less', from, to, percent, ease: percent === 0 && to > from ? 2 : 0 } }], ...(and && { and }) });
 export const CARE = 'Take care.';
 export const howMuch = (from: string, to: string): Act => ({ do: 'ask', words: 'How much can you still do?', picks: ([['Nothing', 0], ['A little', 25], ['Half of it', 50], ['Most of it', 75]] as const).map(([label, percent]) => ({ label, act: less(from, to, percent) })) });
@@ -96,14 +96,14 @@ export function understand(text: string, plan: Plan, topic?: string): Act | null
   if (cmd === 'add' && !rest) return { do: 'say', words: 'Write what it is right after it: /add essay by Friday, 2 hours' };
   if (cmd && !['why', 'day'].includes(cmd)) return null;
 
-  // "laundry every 10 days", "pay the rent every month on the 1st" (RPT-1)
+  // "laundry every 10 days", "pay the rent every month on the 1st"
   const rep = againOf(s), often = rep && !cmd && /^(?:add |remind me to |i (?:have|need) to |i must )?(.+?)[, ]+(?:(?:every|each|once an?) .+|\w+ly)$/i.exec(raw.replace(/[.!?]+$/, ''));
   if (rep && often && !MAYBE.test(often[1]!) && !/\?|^(?:what|when|which|who|why|how|do|does|is|are|can)\b/.test(raw.toLowerCase())) {
     const [tail = ''] = raw.slice(raw.search(EVERY)).split(EVERY).slice(-1), words = tail.replace(/[.!]+$/, '').replace(/^[ ,]*(?:on|from|starting|beginning|by)?[ ,]*(?:the )?/i, '').trim(), when = words && !minutesOf(words) ? whenOf(words, plan.day) : null, m = minutesOf(often[1]!), title = often[1]!.trim().replace(/^\p{Ll}/u, (c) => c.toUpperCase()), there = plan.items.find((i) => (i.type === 'work' || i.type === 'event') && i.title.toLowerCase() === title.toLowerCase());
     if ((!words || (when && !when.or)) && !m && title.length <= 80 && !there) { const feast = /\b(?:birthday|anniversary)\b/i.test(title), day = when?.day ?? (rep.unit === 'day' || rep.unit === 'week' ? addDays(plan.day, 1) : null); if (day && day >= plan.day) return { do: 'ops', ops: [{ op: 'item.create', item: feast ? { type: 'event', title, scene: 'friends', day, again: rep } : { type: 'work', kind: 'task', title, scene: 'desk', day, minutes: 30, guessed: true, again: rep } }], and: feast ? undefined : `I guessed ${mins(30)} for it.` } as Act; }
   }
 
-  // "print the report after writing it", "first the essay, then the slides" (PLN-10). Only when both are there already.
+  // "print the report after writing it", "first the essay, then the slides". Only when both are there already.
   const turns = raw.replace(/[.!]+$/, ''), o = cmd || /\?|^(?:what|when|which|who|why|how|do i|does|is|are|can|move|put|add|remind|i'?m|i am|i've|i have|i did|i finished)\b/i.test(raw) ? null
     : /^(?:first|start with|begin with) (?<a>.+?),? (?:and then|only then|then|before) (?<b>.+)$/i.exec(turns) ?? /^(?:do )?(?<a>.+?) (?:(?:comes|goes|is|(?:has to|must) (?:come|be done|be finished)) )?before (?<b>.+)$/i.exec(turns) ?? /^(?:do |i can only |only )?(?<b>.+?) (?:(?:comes|goes) )?(?:only )?(?:after|once|when) (?<a>.+?)(?: is (?:done|finished|ready))?$/i.exec(turns);
   if (o) {
@@ -112,11 +112,11 @@ export function understand(text: string, plan: Plan, topic?: string): Act | null
     if (a.length && b.length && a.every((x) => pair(x).length)) return which(a, plan, (x) => which(pair(x), plan, (y) => ({ do: 'ops', ops: [{ op: 'item.after', id: y.id, after: [...new Set([...y.after, x.id])] }] })), 'What comes first?');
   }
 
-  // "the report waits for Ravi", "waiting for Ravi on the report" (WAI-1)
+  // "the report waits for Ravi", "waiting for Ravi on the report"
   const w = /^(?:i'm |i am |we are |we're )?waiting (?:for|on) (?<who>.+?) (?:for|about|on|with|to finish) (?<what>.+)$/i.exec(raw.replace(/[.!]+$/, '')) ?? /^(?<what>.+?) (?:waits|(?:is |am )?waiting) (?:for|on) (?<who>.+)$/i.exec(raw.replace(/[.!]+$/, ''));
   if (w && !/^(?:what|which|who|why|when)\b/i.test(raw)) { const l = meant(w.groups!['what']!), who = w.groups!['who']!.slice(0, 80); if (l.length) return which(l, plan, (i) => ({ do: 'ops', ops: [{ op: 'item.wait', id: i.id, waiting: { for: who, ask: askDay(plan.day, i.type === 'work' ? i.day : null) } }] })); }
 
-  // what is written down somewhere (MEM-2)
+  // what is written down somewhere
   const hunt = /^(?:search|find|look (?:up|for)) (?:for )?(.+) in (?:my |the )?(?:notes?|papers?|folders?|pages?)$/.exec(s) ?? /^what (?:did i (?:write|note)(?: down)?|(?:do|does) my (?:notes?|papers?|pages?|folders?) say) (?:about|on|for) (.+)$/.exec(s) ?? /^where did i (?:write|note) (?:down )?(.+)$/.exec(s);
   if (hunt) return { do: 'find', text: hunt[1]! };
 
@@ -138,7 +138,7 @@ export function understand(text: string, plan: Plan, topic?: string): Act | null
   m = /^(?:i(?:'ve| have)?(?: got)?(?: only)?(?: have)?|what (?:fits|can i do) in(?:to)?)(?: only| just| about)? ((?:\d+|an?|one|two|three|half an) ?(?:h|hrs?|hours?|m|mins?|minutes?)(?: and a half)?)(?: (?:left|free|now|right now|to spare|of time|time))*$/.exec(s);
   const gap = m && minutesOf(m[1]!);
   if (gap && gap <= 480) return { do: 'gap', minutes: gap };
-  // "I think best in the morning", "my head is fresh from 9 to 12" (PLN-11)
+  // "I think best in the morning", "my head is fresh from 9 to 12"
   m = /^(?:my head is (?:fresh|clear)|(?:i'm|i am) (?:fresh|sharpest|most awake|at my best)|i (?:think|work|study|focus|concentrate|learn) best) (?:in the (mornings?|afternoons?|evenings?)|at (nights?)|from ([\d:.]+ ?(?:[ap]\.?m\.?)?) (?:to|until|till) ([\d:.]+ ?(?:[ap]\.?m\.?)?))$/.exec(s);
   if (m) {
     const part = (m[1] ?? m[2] ?? '').replace(/s$/, ''), late = usual(plan.routine ?? USUAL, plan.day).sleep, early = usual(plan.routine ?? USUAL, plan.day).wake + 30, set = part === 'morning' ? [hhmm(early), hhmm(Math.max(720, early + 120))] : part === 'afternoon' ? ['14:00', '17:00'] : part === 'evening' ? ['18:00', '21:00'] : part ? [hhmm((late - 210) % 1440), hhmm((late - 30) % 1440)] : [evening(m[3]!, false, m[4]), evening(m[4]!, false)];

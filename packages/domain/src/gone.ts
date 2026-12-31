@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { names } from './plan.ts';
 import { dayWords, mins } from './time.ts';
 
-// "What did I miss?" (REC-1). After some days away: what was planned and not ticked, what had its day, what was over. It blames nobody.
+// "What did I miss?". After some days away: what was planned and not ticked, what had its day, what was over. It blames nobody.
 
 const day = z.iso.date();
 export const Gone = z.object({

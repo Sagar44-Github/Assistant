@@ -8,7 +8,7 @@ import { back, go } from './device.ts';
 import { type Common, Offline, said } from './pages.tsx';
 import { cap } from './today.tsx';
 
-/** The street of a week that is over: each building has light for what was done in it (NTF-7). */
+/** The street of a week that is over: each building has light for what was done in it. */
 export function Review({ plan, onVisit, onHole }: Common & { plan: Plan; onVisit(v: Visit | null): void }) {
   const [ago, flip] = useState(0), q = useQuery({ queryKey: ['review', ago], queryFn: () => api.review(ago), placeholderData: keepPreviousData }), r = q.data;
   const visit = useMemo<Visit | null>(() => r ? { at: 'week', from: r.from, sel: ago ? 6 : Math.max(0, r.days.findIndex((d) => d.day === plan.day)), days: r.days.map((d) => ({ cap: Math.max(60, d.done.reduce((s, e) => s + e.min, 0) + d.missed), event: false, tasks: d.done })) } : null, [r, ago, plan.day]);

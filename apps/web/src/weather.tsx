@@ -4,7 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { api } from './api.ts';
 import { said } from './pages.tsx';
 
-/** The weather of the city the user named. Asked when the app is opened or looked at again, at most once an hour (WEA-1). */
+/** The weather of the city the user named. Asked when the app is opened or looked at again, at most once an hour. */
 export const useWeather = (on: boolean, city: City | null) => useQuery({ queryKey: ['weather', city?.name], queryFn: api.weather, enabled: on && !!city, staleTime: 3_600_000, refetchOnWindowFocus: true, retry: false });
 
 export function Weather({ open, onClose, plan, save, say }: { open: boolean; onClose(): void; plan: Plan; save(...ops: Op[]): Promise<unknown>; say(words: string): void }) {

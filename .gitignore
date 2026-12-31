@@ -7,10 +7,19 @@ dist/
 coverage/
 playwright-report/
 test-results/
-.claude/settings.local.json
-CLAUDE.local.md
 *.log
 .DS_Store
 Thumbs.db
 .cache/
 storybook-static/
+
+# Working notes, sketches and tools of the owner. They stay on the owner's computer and in a private archive.
+/.claude/
+/CLAUDE*.md
+/SKILLS.md
+/skills-lock.json
+/tools/skills*
+/archive/
+/design-lab/
+/notes/
+/ARCHIVE.md

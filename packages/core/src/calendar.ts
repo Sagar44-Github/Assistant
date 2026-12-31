@@ -6,7 +6,7 @@ import type { Changes } from './changes.ts';
 import { here } from './planning.ts';
 import { seal, unseal } from './seal.ts';
 
-// The Google Calendar of the user, only to read (FIX-4, D50). Google gives every calendar a secret address. The user pastes it once, and nobody has to sign in, pay or review anything.
+// The Google Calendar of the user, only to read. Google gives every calendar a secret address. The user pastes it once, and nobody has to sign in, pay or review anything.
 // Only this one form of an address is ever opened, so nobody can send the server anywhere else.
 
 const FORM = /^https:\/\/calendar\.google\.com\/calendar\/ical\/([^/?#\s]{3,200})\/private-[\w-]{10,100}\/basic\.ics$/, EVERY = 3 * 3_600_000, MOST = 8_000_000, USE = 'calendar';

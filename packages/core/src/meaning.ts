@@ -14,7 +14,7 @@ type Said1 = Meant['acts'][number];
 
 const MOST = 40, TITLE = 60, safe = (s: string, most: number) => s.replace(/[<>|\s]+/g, ' ').trim().slice(0, most), plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}%]+/gu, ' ').trim();
 const KIND: Record<string, string> = { exam: 'exam', deadline: 'work', task: 'work that may wait', event: 'happens', fixed: 'appointment', goal: 'goal', later: 'no date yet' };
-/** What the AI needs to know: today, the things with a number each, and the last lines. Never more than about 1,500 tokens (03, 11.5). */
+/** What the AI needs to know: today, the things with a number each, and the last lines. Never more than about 1,500 tokens. */
 export function around(p: Plan, tz: string, now: Date, talk: { who: 'me' | 'app'; text: string }[], text: string, notes = '') {
   const first = openNow(p), list = [...first, ...p.items.filter((i) => !first.includes(i) && (i.type !== 'work' || i.left) && (i.day >= p.day || i.type !== 'event')).sort((a, b) => a.day.localeCompare(b.day))].slice(0, MOST);
   const line = (i: Item) => { const next = p.entries.find((e) => e.itemId === i.id && !e.done); return [safe(i.title, TITLE), i.weekdays ? 'every week' : KIND[i.kind ?? i.type] ?? '', ...(i.type === 'goal' || i.type === 'later' || i.weekdays ? [] : [`${i.type === 'work' ? 'due ' : ''}${dayWords(i.day, p.day)}`]), ...(i.left ? [`${mins(i.left)} left`] : []), ...(next ? [`planned ${dayWords(next.day, p.day)}`] : [])].join(' | '); };

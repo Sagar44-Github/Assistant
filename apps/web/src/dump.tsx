@@ -15,7 +15,7 @@ type Props = { /** What was copied goes in by itself, the first time this opens 
 const daysIn = (p: Part) => { const n = p.pages.reduce((sum, x) => sum + ('text' in x ? [...x.text.matchAll(new RegExp(DATE, 'gi'))].length : 0), 0); return n > 0 && `${n} ${n === 1 ? 'date' : 'dates'} in it`; };
 let draft = '', notNow = false, pasted = false; // a tap beside the sheet must not cost a long text, and nobody wants to be asked twice
 
-/** Anything goes in here (CAP-1, CAP-2): a text, a photo, a PDF. What is in it together becomes one letter in the Inbox. */
+/** Anything goes in here: a text, a photo, a PDF. What is in it together becomes one letter in the Inbox. */
 export const Dump = ({ open, ...rest }: Props & { open: boolean }) => <Sheet title="Throw something in" open={open} onClose={rest.onClose}><Slot {...rest} /></Sheet>;
 function Slot({ paste: once, onSent, onSafe, onHand, onClose }: Props) {
   const [text, write] = useState(draft), [parts, put] = useState<Part[]>([]), [busy, wait] = useState(''), [wrong, tell] = useState(''), [offer, ask] = useState(false), camera = useRef<HTMLInputElement>(null), files = useRef<HTMLInputElement>(null);

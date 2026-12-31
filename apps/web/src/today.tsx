@@ -135,7 +135,7 @@ export const FromTo = ({ first, until, day }: { first: string; until?: string | 
 export const HowOften = ({ every, once = false, onChange }: { every?: number | null | undefined; once?: boolean; onChange?(v: string): void }) => <Field name="How often?"><select name="often" defaultValue={every ? 'second' : 'week'} onChange={(e) => onChange?.(e.target.value)}>{once && <option value="once">Once</option>}<option value="week">Every week</option><option value="second">Every second week</option></select></Field>;
 /** What the two above say */
 export const weeklyOf = (f: FormData) => ({ day: String(f.get('first')), until: String(f.get('until') ?? '') || undefined, every: f.get('often') === 'second' ? 2 as const : undefined });
-/** Every so many days, weeks, months or years (RPT-1). `work`: it can also count from the day it was done. */
+/** Every so many days, weeks, months or years. `work`: it can also count from the day it was done. */
 export const AgainFields = ({ again, work, day }: { again?: Again | null | undefined; work: boolean; day: string }) => <>
   <Field name="Every"><input name="n" type="number" inputMode="numeric" required min={1} max={365} defaultValue={again?.n ?? 1} /></Field>
   <Field name="Days or months?"><select name="unit" defaultValue={again?.unit ?? 'month'}><option value="day">Days</option><option value="week">Weeks</option><option value="month">Months</option><option value="year">Years</option></select></Field>

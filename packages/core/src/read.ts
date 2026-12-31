@@ -53,7 +53,7 @@ export function candidatesOf({ things }: { things: Thing[] }, { text, today, are
       return { from: from!.time, to: `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}` };
     };
     const happens = t.kind === 'event' || t.kind === 'appointment', feast = happens && /\b(?:birthday|anniversary)\b/i.test(title);
-    // "every 10 days", "monthly" (RPT-1). A birthday comes every year.
+    // "every 10 days", "monthly". A birthday comes every year.
     const rep = t.kind === 'goal' || t.exact || !there(t.quote) ? null : againOf(`${t.day_words ?? ''} ${t.quote}`) ?? (feast ? { n: 1, unit: 'year' as const } : null), again = rep && { again: rep };
     /** The thing on this day. A time that was said is never lost, whatever the AI calls it. */
     const on = (d: string, attend = happens): NewItem => {

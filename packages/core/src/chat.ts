@@ -10,7 +10,7 @@ import { notesFor, search } from './memory.ts';
 import { here } from './planning.ts';
 import { createBook } from './read.ts';
 
-// The talk. It never writes to the plan: everything goes through a change set, with the same questions and the same undo as a tap (CHT-1 to CHT-6).
+// The talk. It never writes to the plan: everything goes through a change set, with the same questions and the same undo as a tap.
 
 const SHOWN = 60, LONG = 500, NEAR = 6, MANY = 3;
 const EXAMPLES = ['Done with …', 'Half of …', 'What’s tomorrow?', 'Going out tonight at 8', 'Undo'];
@@ -37,7 +37,7 @@ export function createChat({ db, changes, inbox, llm, now }: { db: Db; changes: 
     return l.map((r) => ({ id: r.id, who: r.who, text: r.text, rows: r.data.rows ?? [], picks: r === q && r.data.picked === undefined ? r.data.picks!.map((p) => ({ label: p.label, ...(p.go && { go: p.go }) })) : [], change: r.data.change && r.data.change === last ? r.data.change : null, items: r.data.items ?? [], at: r.createdAt.toISOString() }));
   }
 
-  /** Too full (OVL-1): how much, and the ways out of it, each one tried out by the plan first. */
+  /** Too full: how much, and the ways out of it, each one tried out by the plan first. */
   async function full(userId: string, p: Plan): Promise<Pick<Reply, 'text' | 'rows' | 'picks'>> {
     const total = p.overflow.reduce((s, o) => s + o.minutes, 0), title = (id: string) => p.items.find((i) => i.id === id)?.title ?? '';
     if (!total) return { text: p.behind ? `Everything still fits, but you are ${mins(p.behind)} behind.` : 'Everything fits.', rows: [], picks: [] };
@@ -89,7 +89,7 @@ export function createChat({ db, changes, inbox, llm, now }: { db: Db; changes: 
         const done = r as Changed; plan = done.plan; out.change = done.id;
         said.unshift(done.summary, ...notes, ...extra);
         const lack = (x: Plan) => x.overflow.reduce((s, o) => s + o.minutes, 0), ticked = acts.some((a) => a.do === 'done'), early = plan.offer !== p.offer ? plan.entries.find((e) => e.id === plan.offer) : undefined;
-        // Said once, right when it happens. Whoever decided that it stays like this does not hear it again (TRU-6).
+        // Said once, right when it happens. Whoever decided that it stays like this does not hear it again.
         if (lack(plan) > lack(p) && yes === undefined) { const f = await full(userId, plan); said.push(f.text); out.rows.push(...f.rows); offer(f.picks); }
         else if (early) { said.push(`You are early. Do you want to take ${plan.items.find((i) => i.id === early.itemId)?.title ?? 'the next part'} now, ${mins(early.minutes)}?`); offer([{ label: 'Yes, take it', is: 'yes', act: { do: 'ops', ops: [{ op: 'entry.move', id: early.id, day: plan.day }] } }, { label: 'No, enough', is: 'no', act: { do: 'say', words: 'Good. That was enough for today.' } }]); }
         else if (ticked && !plan.entries.some((e) => e.day === plan.day && !e.done && e.kind !== 'goal')) said.push('That was the last one for today.');
@@ -150,7 +150,7 @@ export function createChat({ db, changes, inbox, llm, now }: { db: Db; changes: 
     if (first[0]?.do === 'say') first.pop(); // "Nah, actually ...": what comes after it is the answer
     if (text.length > LONG || text.split('\n').filter((x) => x.trim()).length > NEAR) return perform(userId, m.id, [...first, { do: 'letter', text }], p, tz);
 
-    // "What if I am away on Friday?": the same sentence, but only tried (TRY-1)
+    // "What if I am away on Friday?": the same sentence, but only tried
     const trying = WHAT_IF.test(text); if (trying) text = text.replace(WHAT_IF, '');
     const passed = PASSED_ON.test(text), act = passed ? null : understand(text, p, near.findLast((r) => r.who === 'app' && r.data.items?.length === 1)?.data.items![0]);
     if (act) return perform(userId, m.id, [...first, act], p, tz, { trying });

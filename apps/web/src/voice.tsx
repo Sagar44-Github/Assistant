@@ -5,7 +5,7 @@ import { remember, stored } from './device.ts';
 import type { Say } from './pages.tsx';
 import { sound } from './sound.ts';
 
-// Speaking instead of typing (CHT-8). The browser turns the voice into words, this app never gets the sound.
+// Speaking instead of typing. The browser turns the voice into words, this app never gets the sound.
 
 type Heard = { results: ArrayLike<ArrayLike<{ transcript: string }>> };
 type Ear = { lang: string; interimResults: boolean; start(): void; stop(): void; abort(): void; onresult: ((e: Heard) => void) | null; onend: (() => void) | null; onerror: ((e: { error: string }) => void) | null };

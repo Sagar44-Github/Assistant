@@ -12,7 +12,7 @@ import { cap, span, time, until } from './today.tsx';
 
 // The rhythm of a day: how it begins, how it ends, and what the app said in between.
 
-// ---------- good morning (NTF-2) ----------
+// ---------- good morning ----------
 export function Morning({ plan, tz, now, onHole, onOpen, onLife }: Common & { plan: Plan; tz: string; now: number; onOpen(id: string): void; onLife(): void }) {
   const { fixed, open, item, words } = glance(plan, tz), note = watch(plan), bad = plan.overflow.length > 0 || plan.behind > 0 || inDanger(plan).length > 0;
   const rows = [...fixed.map((i) => ({ key: i.id, id: i.id, at: i.at ?? '', name: i.title, note: span(i, tz) || 'Today' })), ...open.map((e) => ({ key: e.id, id: e.itemId, at: endOfPart(e, plan), name: item.get(e.itemId)!.title, note: `${mins(e.minutes)}${until(e, plan, tz)}` }))].sort((a, b) => a.at.localeCompare(b.at));
@@ -24,7 +24,7 @@ export function Morning({ plan, tz, now, onHole, onOpen, onLife }: Common & { pl
   );
 }
 
-// ---------- good night (NTF-5) ----------
+// ---------- good night ----------
 /** What was done today, and where the rest goes. Nothing changes before "Good night". */
 export function Evening({ plan, tz, now, agree, send, say, onHole }: Common & { plan: Plan; tz: string; now: number; agree: Agree; send: Send }) {
   const { tasks, open, item } = glance(plan, tz), [parts, tell] = useState<Record<string, number>>({}), [from] = useState(() => hhmm(now)), [busy, wait] = useState(false), over = plan.changes.find(({ change: c }) => c.kind === 'over' && c.day === plan.day);
@@ -78,7 +78,7 @@ export function Board({ plan, tz, send, say, onHole, onVisit }: Common & { plan:
   );
 }
 
-// ---------- when the app may call (NTF-6) ----------
+// ---------- when the app may call ----------
 type Ask = 'morning' | 'evening' | 'event' | 'tone';
 /** The rows for the list in Settings, and the question that belongs to them. */
 export function useCallRows(plan: Plan | undefined, send: Send, say: Common['say']) {

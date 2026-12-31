@@ -2,7 +2,7 @@ import { glance, watch } from './glance.ts';
 import { comesOn, ends, type Item, names, type Plan, rhythm, whyNotToday, whyToday } from './plan.ts';
 import { addDays, clock, dayWords, daysBetween, longDay, mins, wall } from './time.ts';
 
-// What the app says about the plan. Every day and every number comes from the plan (CHT-4).
+// What the app says about the plan. Every day and every number comes from the plan.
 
 const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1), open = (p: Plan, i: Item) => p.entries.filter((e) => e.itemId === i.id && !e.done), at = (iso: string, tz: string) => clock(wall(new Date(iso), tz).minute);
 const on = (i: Item, d: string) => (i.type === 'event' || i.type === 'fixed') && (i.weekdays ? comesOn(i, i.day, d) : i.day === d);

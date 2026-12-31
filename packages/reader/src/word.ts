@@ -1,4 +1,4 @@
-// Every word knows where it comes from (D45): page, box, who read it, how sure. Nothing here knows a browser, a network or a clock.
+// Every word knows where it comes from: page, box, who read it, how sure. Nothing here knows a browser, a network or a clock.
 
 /** data: the file says it itself. pdf: a word inside a PDF. ocr: the reader on the phone. ai: the photo model. */
 export const READERS = ['data', 'pdf', 'ocr', 'ai'] as const;

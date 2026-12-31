@@ -1,7 +1,7 @@
 import { DATE } from './long.ts';
 import { addDays } from './time.ts';
 
-// The AI only copies the words of a date. What day that is, is decided here (UND-1, rule 6).
+// The AI only copies the words of a date. What day that is, is decided here.
 
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'], MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const NUMBERS: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, ten: 10 };

@@ -10,7 +10,7 @@ import { useCallList } from './rhythm.tsx';
 import { cap } from './today.tsx';
 
 type Props = Common & { plan: Plan; /** Letters that wait on the table */ letters: number; send(...ops: Op[]): Promise<unknown>; onVisit(v: Visit | null): void; onOpen(id: string): void; onLife(): void };
-/** Back after some days: what was missed, and how far it really got (REC-1). The street shows the last seven days, dark where nobody was. */
+/** Back after some days: what was missed, and how far it really got. The street shows the last seven days, dark where nobody was. */
 export function Missed({ plan, letters, send, onVisit, onOpen, onLife, onHole, say }: Props) {
   const today = plan.day, left = plan.items.reduce((s, i) => s + (i.left ?? 0), 0), q = useQuery({ queryKey: ['gone', plan.seq, left], queryFn: api.gone, placeholderData: keepPreviousData }), g = q.data, calls = useCallList().data?.list.filter((c) => c.isNew).length ?? 0;
   const visit = useMemo<Visit | null>(() => g ? { at: 'week', from: g.days[0]!.day, sel: 6, days: g.days.map((d) => ({ cap: Math.max(60, d.done.reduce((s, e) => s + e.min, 0) + d.missed), event: g.over.some((o) => o.day === d.day), tasks: d.done })) } : null, [g]);

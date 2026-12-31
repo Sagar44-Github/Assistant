@@ -1,6 +1,6 @@
 # Planner fixtures
 
-Each file is one planning case with its expected result. **Never edit an expected result to make a test pass.** If a fixture and the code disagree, the code is wrong until `docs/07-planner-spec.md` says otherwise. If you believe the fixture itself is wrong, stop and show the user why.
+Each file is one planning case with its expected result. **Never edit an expected result to make a test pass.** If a fixture and the code disagree, the code is wrong until `docs/planner.md` says otherwise. If you believe the fixture itself is wrong, stop and show the user why.
 
 `e01` to `e10` hold the expected results written in the specification. `ec16`, `ec17`, `ec19`, `ec20` and `ec21` cover the corrections of version 1.1. All were checked by running a separate throwaway planner. The other edge cases and the property tests are in `src/index.test.ts`.
 

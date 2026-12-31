@@ -1,4 +1,4 @@
-# How Render runs the app. One free service only, and no payment card (docs/08-free-setup.md).
+# How Render runs the app. One free service only, and no payment card (docs/setup.md).
 # Render asks once for the values with "sync: false". They are explained in .env.example.
 services:
   - type: web

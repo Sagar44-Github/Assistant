@@ -15,7 +15,7 @@ const KINDS = [['gone', 'I am gone'], ['hours', 'Away for some hours'], ['less',
 type Kind = (typeof KINDS)[number][0];
 type Props = Common & { plan: Plan; agree: Agree; onVisit(v: Visit | null): void; /** The days lie under their buildings */ rowRef: Ref<HTMLDivElement> };
 
-/** Try it first (TRY-1). The planner really makes the plan, everything of it is thrown away again, and the street shows how it would be. */
+/** Try it first. The planner really makes the plan, everything of it is thrown away again, and the street shows how it would be. */
 export function Try({ plan, agree, onVisit, onHole, say, rowRef }: Props) {
   const today = plan.day, saturday = addDays(today, (6 - new Date(today).getUTCDay() + 7) % 7), [kind, choose] = useState<Kind>('gone'), [idea, think] = useState<{ ops: Op[]; day: string } | null>(null), [then, look] = useState(true), [busy, wait] = useState(false), [wrong, tell] = useState('');
   const dry = useQuery({ queryKey: ['dry', plan.seq, idea?.ops], queryFn: () => api.dry(idea!.ops), enabled: !!idea, retry: false, staleTime: Infinity }), would = idea ? dry.data?.plan : undefined, seen = would && then ? would : plan, diff = would && compare(plan, would);

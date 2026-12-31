@@ -61,7 +61,7 @@ export function calendarOf(file: string, zone: string, most = 1000): Paper {
   return { text: found.sort((a, b) => a.at - b.at).slice(0, most).map((f) => f.text).join('\n'), left, hidden: '' };
 }
 
-// ---------- a calendar that is looked at again and again (FIX-4) ----------
+// ---------- a calendar that is looked at again and again ----------
 /** One thing out of it, on the wall of the user. `ref` is the same every time. `free`: the calendar says that it takes no time. */
 export type Appointment = { ref: string; title: string; free: boolean; day: string; from?: string; to?: string; weekdays?: number[]; every?: 2; until?: string };
 const isoDay = (at: number) => new Date(at).toISOString().slice(0, 10), isoTime = (at: number) => new Date(at).toISOString().slice(11, 16), weekOf = (d: number) => Math.floor((d / DAY + 3) / 7);

@@ -1,6 +1,6 @@
 import { type Habit, NIGHT, type Routine, usualProblem } from './plan.ts';
 
-// The real days, seen from when the user does something in the app (RTN-4). It only finds a question, it never changes anything (TRU-7).
+// The real days, seen from when the user does something in the app. It only finds a question, it never changes anything.
 
 /** The first and the last time the user did something on one waking day, in its own minutes. Days of another kind are left out before. */
 export type Active = { weekend: boolean; first: number; last: number };

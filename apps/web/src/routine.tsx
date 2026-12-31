@@ -93,7 +93,7 @@ export function Routine({ plan, tz, send, words, cordRef, onHole, onWindow, onOp
 }
 
 const MOST = [[0, 'Nothing, it is a free day'], ...[60, 120, 180, 240, 300, 360, 480, 600].map((m) => [m, `At most ${mins(m)}`] as const)] as const;
-/** A class day comes every week, exam weeks and holidays have a first and a last day (RTN-5, RTN-6) */
+/** A class day comes every week, exam weeks and holidays have a first and a last day */
 function Kind({ was, week, today, onPut, onDrop, onClose }: { was?: DayKind; week: Week; today: string; onPut(k: DayKind): Promise<void>; onDrop(id: string): Promise<void>; onClose(): void }) {
   const [comes, choose] = useState<'often' | 'once'>(was?.weekdays ? 'often' : 'once'), [wrong, tell] = useState(''), [busy, wait] = useState(false);
   const go = async (work: () => Promise<void>) => { wait(true); tell(''); try { await work(); } catch (e) { tell(said(e)); } wait(false); };

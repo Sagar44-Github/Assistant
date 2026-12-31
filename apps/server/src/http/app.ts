@@ -37,7 +37,7 @@ export async function buildApp({ config, db, identity, google, changes, notifica
 
   await app.register(cookies);
   await app.register(helmet, {
-    // Hugging Face: only the two models that read photos on the device (D45). They run as WebAssembly.
+    // Hugging Face: only the two models that read photos on the device. They run as WebAssembly.
     contentSecurityPolicy: { useDefaults: false, directives: {
       defaultSrc: ["'none'"], scriptSrc: ["'self'", "'wasm-unsafe-eval'"], styleSrc: ["'self'"], fontSrc: ["'self'"], imgSrc: ["'self'", 'data:', 'blob:'], connectSrc: ["'self'", 'https://huggingface.co', 'https://*.hf.co'], workerSrc: ["'self'", 'blob:' /* the decoder for photos of an iPhone starts its own */], manifestSrc: ["'self'"],
       baseUri: ["'none'"], formAction: ["'self'"], frameAncestors: ["'none'"], ...(secure && { upgradeInsecureRequests: [] }),
@@ -163,7 +163,7 @@ export async function buildApp({ config, db, identity, google, changes, notifica
     v1.post('/notifications/test', few, async (req, reply) => reply.code(201).send(await notifications.test(me(req).userId, read(NewTestReminder, req.body).inSeconds)));
   }, { prefix: '/v1' });
 
-  // Another app shared something, but the web app is not set up on that phone yet, so nobody took it there (CAP-3). Then it says so, instead of an error page.
+  // Another app shared something, but the web app is not set up on that phone yet, so nobody took it there. Then it says so, instead of an error page.
   await app.register(async (s) => {
     s.addContentTypeParser('multipart/form-data', (_req, body, done) => { body.resume().on('end', () => done(null)).on('error', done); });
     s.post('/share', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, (_req, reply) => reply.redirect('/share?missed=1', 303));

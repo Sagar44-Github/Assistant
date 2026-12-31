@@ -10,7 +10,7 @@ import { sound } from './sound.ts';
 const LAND = 180; // the time of the CSS transition of a line
 type Props = Common & { plan: Plan; send: Send; /** The letters stand exactly where the words are */ onVisit(v: Visit | null): void };
 
-/** The letter board (PRI-1). A line is dragged, moved with the arrow keys, or with its own sheet. */
+/** The letter board. A line is dragged, moved with the arrow keys, or with its own sheet. */
 export function Priorities({ plan, send, say, onHole, onVisit }: Props) {
   const list = useRef<HTMLOListElement>(null), hand = useRef({ name: '', y: 0, moved: false });
   const [mine, put] = useState<{ plan: Plan; areas: string[] } | null>(null), [drag, hold] = useState<{ name: string; to: number; up: boolean } | null>(null), [line, ask] = useState<string | null>(null), [form, write] = useState<'add' | 'name' | 'off' | null>(null);
