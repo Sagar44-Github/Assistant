@@ -70,7 +70,7 @@ Everything fits into free plans. Never add a payment card, then nothing can ever
 
 After that, *Deploy* in the private repository does everything in the right order: it checks that the tests are green, makes a backup, runs the migrations and starts the new version. *Backup* makes an encrypted copy every night and keeps it for 14 days. The workflow *Landing page* in this repository puts the public page online.
 
-**WhatsApp (optional):** a free test number of a Meta app can receive forwarded messages. The callback address is `PUBLIC_URL` + `/internal/whatsapp`, the verify token is your `WHATSAPP_WORD`, the field is `messages`. We never send anything. Without it, copying a message and "Paste what I copied" work just as well.
+**WhatsApp (optional):** a free test number of a Meta app can receive forwarded messages. The callback address is `PUBLIC_URL` + `/internal/whatsapp`, the verify token is your `WHATSAPP_WORD`, the field is `messages`. The WhatsApp Business account must also be subscribed to your app once (`POST /{account id}/subscribed_apps` at the Graph API), otherwise the dashboard shows messages that never arrive here. We never send anything. Without it, copying a message and "Paste what I copied" work just as well.
 
 ## 5. When something breaks
 
