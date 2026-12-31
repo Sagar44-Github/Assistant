@@ -21,7 +21,7 @@
 - [x] 0.7 Effects levels full, light and off, plus reduced motion, shown working
 - [ ] 0.8 Speed and heat measured on the phone (04, section 11.5). **Moved to 1.12**, the first time the real app is on the phone
 - [x] 0.9 The files listed at the end of the brief are written
-- [ ] 0.10 Name, logo and app icon. **Open.** Until then `assistant` and the tower icon.
+- [x] 0.10 Name, logo and app icon: **Latewindow**, the corner window (D54)
 - [x] 0.11 3D and motion libraries confirmed, checked and recorded in `docs/06-decisions-baseline.md`
 
 ## Exit gate

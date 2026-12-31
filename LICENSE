@@ -1,0 +1,22 @@
+Latewindow
+Copyright (c) 2026 Sagar44-Github. All rights reserved.
+
+This repository is public so that it can be read. It is not open source.
+
+You may:
+- read everything here, and view and fork it on GitHub, as the terms of GitHub allow.
+
+Without written permission of the owner you may not:
+- use, run, copy, change, publish or sell the code or parts of it anywhere else,
+- use the design, the 3D places, the pictures, the sounds, the name "Latewindow" or its logo.
+
+To ask for permission, open an issue in this repository.
+
+The software is shown as it is, without any warranty. The owner is not liable for any damage that comes from it.
+
+Not covered by this text, because it belongs to others and keeps their licences:
+- the packages that are installed from npm (in the built app: /licences.md),
+- the font Barlow (SIL Open Font License 1.1, licence-barlow.txt),
+- apps/web/public/pdf (licence files beside it),
+- the skills of other authors in .claude/skills (sources: SKILLS.md),
+- everything else that docs/design/assets.md names with a source.

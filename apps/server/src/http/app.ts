@@ -98,7 +98,7 @@ export async function buildApp({ config, db, identity, google, changes, notifica
 
     v1.get('/me', async (req): Promise<Me> => { const s = me(req); return { id: s.userId, email: s.email, name: s.name, pushKey: config.VAPID_PUBLIC_KEY, timezone: s.timezone }; });
     // ---------- all of it, to take along or to delete for good ----------
-    v1.get('/export', { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (req, reply) => reply.headers({ 'content-type': 'application/zip', 'cache-control': 'no-store', 'content-disposition': 'attachment; filename="assistant.zip"' }).send(await account.everything(me(req).userId)));
+    v1.get('/export', { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (req, reply) => reply.headers({ 'content-type': 'application/zip', 'cache-control': 'no-store', 'content-disposition': 'attachment; filename="latewindow.zip"' }).send(await account.everything(me(req).userId)));
     v1.delete('/me', few, async (req, reply) => { read(z.strictObject({ word: z.literal('delete') }), req.body); await account.leave(me(req).userId); return reply.code(204).send(); });
     v1.get('/health', async (_req): Promise<Health> => {
       const beats = new Map((await db.system.heartbeats()).map((b) => [b.name, b.at.toISOString()]));

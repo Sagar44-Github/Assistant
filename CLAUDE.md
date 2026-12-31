@@ -4,7 +4,7 @@ I describe what I want in plain words. I never name skills, files or tools. Choo
 
 ## The project
 
-A personal assistant app for me, called `assistant` until I pick a name. I dump anything into it (text, photos, PDFs, shared messages). It understands it, plans my days backwards from the deadlines, tells me the truth when it does not fit, and replans when life changes. I control it by chat or by touch.
+A personal assistant app for me, called **Latewindow** (D54). Only machines still call it `assistant` (packages, repository, address). I dump anything into it (text, photos, PDFs, shared messages). It understands it, plans my days backwards from the deadlines, tells me the truth when it does not fit, and replans when life changes. I control it by chat or by touch.
 
 - An installable web app (PWA) for Android first. **Personal: one user**, maybe a few trusted people later.
 - **Free only.** Nothing that costs money or needs a payment card.

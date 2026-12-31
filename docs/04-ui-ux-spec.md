@@ -628,5 +628,5 @@ The build order is in `05-phase-plan.md`. In short: the design system comes firs
 
 ### Open questions
 
-1. **App name and icon.** The user decides. Until then the app is called `assistant`.
+1. **App name and icon.** Decided: Latewindow, the corner window (D54).
 2. **The phone.** Speed, real fingers, sunlight and TalkBack are not tested yet.

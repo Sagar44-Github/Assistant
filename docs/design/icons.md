@@ -40,4 +40,10 @@ Tasks have no icon. Their **scene** says what they are (27 names, see the design
 
 ## The app icon
 
-Not decided. It depends on the name of the app. Starting point: the `today` tower with one lit window on `night`, which also works as a maskable icon and in one color.
+**The corner window** (D54): the tower seen from the street. One floor still has light, around the corner of the house, and somebody works in it. All other floors are dark.
+
+- Source: `apps/web/public/icon.svg`, the same file is in `apps/landing/public`. In one color, for the notification: `apps/web/scripts/badge.svg`, the lit floor is solid, the others are faint. After a change: `node apps/web/scripts/icons.ts`.
+- The lit floor lies inside the circle that Android never cuts off. The house may run out of the frame at the bottom.
+- Never without the light, never with two lit floors, never on a light ground without its own dark field.
+- With the name beside it: "Latewindow" in Barlow 300, one word, only the L is a capital.
+- The two other drafts and all sizes: `design-lab/06-name`. Drawn by code, nothing was taken from outside.

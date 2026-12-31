@@ -1,10 +1,10 @@
-# assistant
+# Latewindow
 
 A personal assistant that plans my days backwards from the deadlines, tells me the truth when it does not fit, and replans when life changes. The app is one building at night: every page is a place in it, and the people in the windows do my tasks and switch off the light when they are done.
 
 ![Today](docs/design/pictures/today.jpg)
 
-`assistant` is a working title. It is made for one person and runs only on free services.
+Latewindow is the window that is still lit when all others are dark. It is made for one person and runs only on free services.
 
 ## What it does
 
@@ -49,3 +49,7 @@ The landing page: `node apps/landing/tools/show.mjs`, then <http://localhost:470
 ## Working on it with Claude Code
 
 Open this folder and say what you want in plain words, for example "Continue", "Make the Today page more alive", "The reminder for the report came twice" or "That's it for today". Never add a payment card anywhere, then nothing can ever cost money.
+
+## Licence
+
+You may read the code here, but not use it: all rights reserved, see [`LICENSE`](LICENSE).

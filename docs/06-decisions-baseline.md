@@ -32,7 +32,7 @@ Version 1.2 · updated 29 December 2026
 | D12 | Uploaded files | Deleted after extraction, with a setting to keep them | Changed by D30: files in a folder are kept |
 | D13 | Illustrations | ~~SVG line art~~ Own 3D scenes, made in code. Sources in `docs/design/assets.md`. | Changed by D24, D28 |
 | D14 | Companion character | ~~Optional, decided in Phase 0~~ | **Replaced by D36** |
-| D15 | App name and icon | Decided in Phase 0. Until then: `assistant`. | Active, still open |
+| D15 | App name and icon | Decided in Phase 0. Until then: `assistant`. | Replaced by D54 |
 | D16 | Sound and haptics | Both off by default, one switch each | Active, changed |
 | D17 | Rules file | `CLAUDE.md` at the root, plus `.claude/rules/` | Active |
 | D18 | Libraries | Well-known and maintained only, exact versions pinned, each new one checked first | Active |
@@ -71,6 +71,8 @@ Version 1.2 · updated 29 December 2026
 | **D51** | **Of a task that comes again there is always only one** | When it is ticked, the next one is made and gets its day, counted from the day it was done or from the calendar, as the user chose. So nothing piles up when the user is away (10.11). |
 | **D52** | **An exam is learned for in several sessions, never in one sitting** | Wish of the user. At least three when there is an hour of study and enough days, two from 40 minutes on, the last one as a review right before the exam. A session keeps its day when another one is ticked. Details: 07, section 3.17. A plain event still brings no work. |
 | **D53** | **The weather comes from Open-Meteo** | Free for private use, without a key, an account or a card. It has to be named where the city is chosen (CC BY 4.0). It gets the name while somebody looks for a city, and a point rounded to about ten kilometres, never who asks. If it ever costs money or stops, the app shows its usual rain (10.19). |
+| **D54** | **The app is called Latewindow, its icon is the corner window** | Chosen by the user on 31 December 2026 out of three names and three logos (`design-lab/06-name`). No other app with this name was found in both app stores and on the web. A trademark register was not searched. The repository, the packages, the backup format and the address keep the old word `assistant`: changing them breaks sign-in, installed apps and old copies. |
+| **D55** | **The code may be read, not used** | Choice of the user on 31 December 2026: all rights reserved (`LICENSE`), the repository stays public (D43). A free licence can be given later, but not taken back. So the landing page says "See the code". |
 
 ## 3. Which document wins
 

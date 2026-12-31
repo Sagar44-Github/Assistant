@@ -10,7 +10,7 @@ export default defineConfig({
     VitePWA({
       strategies: 'injectManifest', srcDir: 'src', filename: 'sw.ts', registerType: 'prompt', injectRegister: false,
       manifest: {
-        id: '/', name: 'assistant', short_name: 'assistant', description: 'Your days, planned backwards from the deadlines.', lang: 'en',
+        id: '/', name: 'Latewindow', short_name: 'Latewindow', description: 'Your days, planned backwards from the deadlines.', lang: 'en',
         start_url: '/today', scope: '/', display: 'standalone', background_color: '#07090d', theme_color: '#07090d', categories: ['productivity'],
         shortcuts: [{ name: 'Paste what I copied', short_name: 'Paste', url: '/today?paste' }, { name: 'Today', url: '/today' }, { name: 'Chat', url: '/chat' }],
         share_target: { action: '/share', method: 'POST', enctype: 'multipart/form-data', params: { title: 'title', text: 'text', url: 'url', files: [{ name: 'files', accept: ['image/*', 'application/pdf', 'text/plain', 'text/csv', 'text/calendar', 'text/html', 'message/rfc822', ...['wordprocessingml.document', 'spreadsheetml.sheet', 'presentationml.presentation'].map((k) => `application/vnd.openxmlformats-officedocument.${k}`), '.pdf', '.txt', '.md', '.csv', '.ics', '.html', '.eml', '.docx', '.xlsx', '.pptx', '.heic', '.heif'] }] } },
@@ -22,6 +22,6 @@ export default defineConfig({
   ],
   optimizeDeps: { exclude: ['onnxruntime-web'] }, // it looks for its own file beside itself
   worker: { format: 'es' }, // so a worker can load the big readers only when it needs them
-  build: { target: 'es2023', assetsInlineLimit: 0, chunkSizeWarningLimit: 1200 },
+  build: { license: { fileName: 'licences.md' }, target: 'es2023', assetsInlineLimit: 0, chunkSizeWarningLimit: 1200 },
   server: { port: 5173, strictPort: true, proxy: { '/v1': server, '/healthz': server } },
 });

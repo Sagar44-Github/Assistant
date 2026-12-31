@@ -379,7 +379,7 @@ The app is used for real daily life, with nothing else planning the days, until 
 
 1. **Notifications during sleep.** Decided: non-urgent pings are held while the user sleeps by default, urgent pings are never held, and one setting turns this off.
 2. **Stretched-day cap.** The cap is currently Later. Should a simple version go into V1 to protect the user from being worn down?
-3. **App name and identity.** The working title is a placeholder. To be decided in Phase 0 (D15).
+3. **App name and identity.** Decided: Latewindow (D54).
 4. **Data storage and accounts.** Decided: a single-user prototype with Google sign-in and an email allow-list, built so that more users can be added safely.
 
 ## 14. Out of scope

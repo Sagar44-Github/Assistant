@@ -12,7 +12,7 @@ Claude: read this at the start of a session and update it after every finished s
 2. **The phone:** battery saver, speed, heat, sunlight, another Google account is refused, TalkBack (1.12, 1.14, 8.6 to 8.8).
 3. **AI (D44):** all three keys work on this computer (30 December 2026), the user still puts them into Render. **Open:** GLM was overloaded in 8 of 8 tries, so run `ai-eval --with=glm` when it answers. `chat/v2` on the big Groq model: 71 of 77 right, nothing unsafe, then the free day was over. The six misses are fixed in code (`meaning.ts`), so 77 of 77 with the same answers. Run the other 26 sentences, then `--keep` (tick 7.12).
 4. **Real texts:** the real timetable came out all correct on the phone (30 December 2026). Still open: an exam notice, handwriting, about 30 messages (6.3). Real days and weeks (exit gates of Phases 3 to 8).
-5. **The name,** then the icon (8.5, 0.10).
+5. **Name, icon and licence:** done, Latewindow (D54, D55).
 
 6. **The reading engine** (slices 6.15 to 6.24) is built. It needs: a try on the real phone, 5 to 10 photos of real handwriting in `.cache/samples` (never in git), and valid AI keys. Then Claude measures handwriting with the photo model (`prompts/lines/v1`) and marks the finds inside the text for the AI (a new prompt version).
 
@@ -29,9 +29,17 @@ Phase 3 closes when the user has typed in their real days, classes and a real we
 
 ## Open questions for the user
 
-- Name of the app
+- Should projects with a deadline be spread over days like exams (10.21)?
+- The skills of other authors in `.claude/skills` are public in the repository, most without their licence text. Take them out of the public repository?
 
 ## Log
+
+### Name, logo and licence (31 December 2026)
+
+- The user chose **Latewindow**, the **corner window**, and "only look" (all rights reserved). D54, D55, `docs/design/icons.md`. The drafts are in `design-lab/06-name`.
+- Machines keep the word `assistant`: packages, repository, address, backup format, the request header.
+- The build writes the licences of all packages into `licences.md`, and the licence of the font lies beside it.
+- Not proved: that the installed app on the phone changes its name and icon by itself. Otherwise remove it from the phone and install it again.
 
 ### Slice 10.20, what did I miss? (31 December 2026)
 

@@ -58,7 +58,7 @@ export function App() {
   const refused = user.error instanceof ApiError && user.error.code === 'UNAUTHENTICATED', me = refused ? undefined : user.data;
   useEffect(() => { if (me) lastUser.write(me); else if (refused) forget(); }, [me, refused]);
   useEffect(() => { if (refused && path !== '/start') go('/start', true); else if (me && location.pathname !== path) go(path, true); }, [refused, me, path]);
-  useEffect(() => { document.title = `${NAMES[path] ?? (path.startsWith('/inbox/') ? 'One letter' : path.startsWith('/folders/') ? 'One folder' : 'One thing')}, assistant`; }, [path]);
+  useEffect(() => { document.title = `${NAMES[path] ?? (path.startsWith('/inbox/') ? 'One letter' : path.startsWith('/folders/') ? 'One folder' : 'One thing')}, Latewindow`; }, [path]);
   // on a new page the keys and the screen reader begin at its top
   const was = useRef(path);
   useEffect(() => { if (was.current !== path) { sound('slide'); document.querySelector('main')?.focus({ preventScroll: true }); } was.current = path; }, [path]);

@@ -14,7 +14,7 @@
 - [x] 8.2 Planner estimates and chat use the notes (MEM-2)
 - [x] 8.3 Search (VEW-7)
 - [x] 8.4 First-run guide: routine, priorities, timetable, first dump, reminders, install *Whoever is new lands in it once. A step counts as done when the plan shows it.*
-- [ ] 8.5 All special scenes in 3D, and the app icon if the name is known *All 27 scenes and the special ones (all done, nothing planned, sick day, offline, empty table and shelf) are there. Only the icon is open, it waits for the name.*
+- [x] 8.5 All special scenes in 3D, and the app icon if the name is known *All 27 scenes and the special ones (all done, nothing planned, sick day, offline, empty table and shelf) are there, and the icon since the name is known (D54).*
 - [ ] 8.6 Motion and 3D pass over every screen: remove what annoys, strengthen what matters *Every page looked at in phone size with made-up data. What annoys, only you can say after some real days.*
 - [ ] 8.7 Speed, memory and battery pass on the phone *Measured on the computer. At most five places besides the building stay in memory. The phone itself is open.*
 - [ ] 8.8 Accessibility pass with TalkBack *Every page is checked by the browser test (WCAG 2.2 AA). TalkBack needs the phone.*
