@@ -270,6 +270,8 @@ Everything is self-made or free to use. A new thing is written down here before 
 | Font **Barlow** 300, 400, 500 by Jeremy Tribby | npm `@fontsource/barlow` | [SIL Open Font License 1.1](https://github.com/jpt/barlow) |
 | **three.js** | npm `three` | [MIT](https://github.com/mrdoob/three.js) |
 | **GSAP** and **Lenis**, only on the landing page | npm `gsap`, `lenis` | GSAP: free standard license. Lenis: MIT |
+| Voice of the film | `tools/film/voice.mjs` | [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M), Apache 2.0, runs on the own computer |
+| Piano of the film: Chopin, Nocturne op. 15 no. 2 | `tools/film/sound.ts` | [Recording of Musopen](https://commons.wikimedia.org/wiki/File:Chopin_-_Nocturne_Op._15_no._2_in_F_sharp_major.ogg), CC0 |
 | Pictures of the landing page | `apps/landing/src/pictures` | Taken out of our own scenes by `apps/landing/tools/pictures.mjs` |
 
 No bought or AI-generated models, pictures or movements. After a change to a body, make only that part again: `node packages/ui/scripts/bake-people.mjs NAME`.

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>The film, Latewindow</title>
+    <meta name="description" content="Latewindow in ninety seconds: the real app with a made-up week.">
+    <meta name="theme-color" content="#07090d">
+    <link rel="icon" href="../icon.svg" type="image/svg+xml">
+    <style>
+      body { margin: 0; min-height: 100svh; display: grid; align-content: center; gap: 1.5rem; padding: 1.5rem max(1.25rem, calc((100vw - 76rem) / 2)); box-sizing: border-box; background: #07090d; color: #f0e9dc; font: 1.0625rem/1.55 system-ui, sans-serif; }
+      video { width: 100%; height: auto; max-height: 78svh; background: #000; display: block; }
+      nav { display: flex; flex-wrap: wrap; gap: .25rem 2rem; } a { color: #ffcb8a; display: inline-flex; min-height: 48px; align-items: center; } :focus-visible { outline: 2px solid #ffcb8a; outline-offset: 4px; }
+      p { margin: 0; max-width: 60ch; color: #b9b2a5; } h1 { margin: 0; font-size: 1.5rem; font-weight: 400; }
+    </style>
+  </head>
+  <body>
+    <h1>Latewindow in ninety seconds</h1>
+    <video controls playsinline preload="metadata" poster="poster.jpg" width="1920" height="1080">
+      <source src="latewindow.mp4" type="video/mp4">
+      <track kind="captions" src="words.vtt" srclang="en" label="English">
+      Your browser cannot play this film. <a href="latewindow.mp4">Take the file with you.</a>
+    </video>
+    <p>Everything you see is the running app with a made-up week. The voice is computer-made, the piano is a real recording: Chopin, Nocturne op. 15 no. 2, by Musopen, free for everybody (CC0).</p>
+    <nav aria-label="Further"><a href="../">Walk through the building</a><a href="latewindow.mp4" download>Download the film</a><a href="https://github.com/Sagar44-Github/Assistant">See the code</a></nav>
+  </body>
+</html>

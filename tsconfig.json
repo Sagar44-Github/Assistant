@@ -11,6 +11,7 @@
   "include": [
     "*.ts",
     "tools/*.ts",
+    "tools/film/*.ts",
     "infra/**/*.ts",
     "apps/server/**/*.ts",
     "packages/*/**/*.ts"

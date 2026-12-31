@@ -1,0 +1,112 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The film</title>
+<link rel="stylesheet" href="../../packages/ui/src/tokens.css">
+<script src="../../apps/landing/node_modules/gsap/dist/gsap.min.js"></script>
+<!-- Cuts the recorded scenes into the film. seek(t) paints any moment, in any order: film.ts photographs it thirty times for each second. -->
+<style>
+  @font-face { font-family: Barlow; font-weight: 300; src: url(../../packages/ui/node_modules/@fontsource/barlow/files/barlow-latin-300-normal.woff2); }
+  @font-face { font-family: Barlow; font-weight: 400; src: url(../../packages/ui/node_modules/@fontsource/barlow/files/barlow-latin-400-normal.woff2); }
+  body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: var(--night); color: var(--ink); font-family: Barlow; position: relative; }
+  body > * { position: absolute; }
+  #base { inset: 0; }
+  #phone { position: absolute; left: 1130px; top: 60px; width: 444px; height: 960px; border-radius: 54px; border: 9px solid #1d2026; box-shadow: 0 0 0 2px #3a3d44, 0 60px 120px #000c; overflow: hidden; background: #000; transform-origin: 50% 50%; }
+  #phone canvas { width: 444px; height: 960px; display: block; }
+  #world { inset: 0; perspective: 1900px; }
+  .t { font-weight: 300; line-height: 1.12; letter-spacing: -0.01em; white-space: nowrap; }
+  .t > span { display: block; overflow: hidden; padding-block: .06em; margin-block: -.06em; }
+  .t > span > i { display: block; font-style: normal; }
+  #logo { inset: 0; visibility: hidden; }
+  #logo svg { position: absolute; left: 0; top: 0; width: 512px; height: 512px; transform-origin: 0 0; }
+</style>
+<canvas id="base" width="1920" height="1080"></canvas>
+<div id="world"><div id="phone"><canvas width="780" height="1688"></canvas></div></div>
+<div id="words"></div>
+<div id="logo"></div>
+<script>
+const FPS = 30, W = 1920, H = 1080, $ = (s) => document.querySelector(s), clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), smooth = (v) => { v = clamp(v); return v * v * v * (v * (6 * v - 15) + 10); }, mix = (a, b, k) => a + (b - a) * k;
+const seeded = (n) => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
+
+// ---------- the scenes: which recording, from when to when, and where the camera looks: [second, x, y, how near] ----------
+const SHOTS = [
+  { take: 'open', at: 0, cam: [[0, 0.5, 0.5, 1]] },
+  { take: 'throw', at: 16.3, phone: true },
+  { take: 'today', at: 31.1, cam: [[0, 0.5, 0.5, 1], [0.5, 0.5, 0.5, 1], [2.2, 0.2, 0.33, 1.75], [4.2, 0.2, 0.42, 1.75], [6.2, 0.6, 0.5, 1.1], [7.6, 0.61, 0.5, 1.12]], shade: [4.4, 99] },
+  { take: 'week', at: 38.3, cam: [[0, 0.5, 0.5, 1], [1.4, 0.5, 0.5, 1], [7, 0.56, 0.58, 1.1]], shade: [1.5, 99, 0.42] },
+  { take: 'tick', at: 45, cam: [[0, 0.5, 0.5, 1], [9.6, 0.5, 0.5, 1]] },
+  { take: 'chat', at: 54.1, cam: [[0, 0.5, 0.5, 1], [0.6, 0.5, 0.5, 1], [2, 0.21, 0.66, 1.7], [5.6, 0.21, 0.66, 1.7], [8.2, 0.21, 0.68, 1.62], [9.8, 0.4, 0.52, 1.1]] },
+  { take: 'full', at: 63.7, cam: [[0, 0.5, 0.5, 1], [8.4, 0.5, 0.5, 1]] },
+  { take: 'why', at: 71.8, cam: [[0, 0.5, 0.5, 1.02], [4.6, 0.42, 0.42, 1.2]] },
+  { take: 'evening', at: 75.9, cam: [[0, 0.5, 0.5, 1], [4.8, 0.44, 0.46, 1.09]] },
+  { take: 'end', at: 80.2, cam: [[0, 0.5, 0.5, 1]] },
+];
+const CUT = 0.8, LOGO = 86.6, LONG = 91;
+window.LONG = LONG;
+
+// ---------- pictures ----------
+const kept = new Map(), load = (take, i) => { const key = `${take}/${String(i).padStart(4, '0')}`; if (!kept.has(key)) { const im = new Image(); im.src = `../../.cache/film/takes/${key}.jpg`; kept.set(key, im.decode().then(() => im)); if (kept.size > 14) kept.delete(kept.keys().next().value); } return kept.get(key); };
+const camera = (keys, t) => { let i = 0; while (i < keys.length - 1 && keys[i + 1][0] <= t) i++; const a = keys[i], b = keys[i + 1]; if (!b) return a.slice(1); const k = smooth((t - a[0]) / (b[0] - a[0])); return [mix(a[1], b[1], k), mix(a[2], b[2], k), a[3] * (b[3] / a[3]) ** k]; };
+/** The camera never looks past the edge of the picture. */
+const frame = ([x, y, s]) => { const w = W / s, h = H / s; return [clamp(x * W - w / 2, 0, W - w), clamp(y * H - h / 2, 0, H - h), s]; };
+const base = $('#base').getContext('2d'), phone = $('#phone canvas').getContext('2d');
+const layer = () => Object.assign(document.createElement('canvas'), { width: W, height: H }).getContext('2d'), A = layer(), B = layer();
+
+/** A finger that touches: a ring that opens and goes. */
+const rings = (g, taps, t, scale, X, Y, S) => { for (const p of taps) { const k = (t - p.at + 0.28) / 0.62; if (k <= 0 || k >= 1) continue; const press = clamp(k / 0.45), go = clamp((k - 0.45) / 0.55), x = (p.x * scale - X) * S, y = (p.y * scale - Y) * S, r = (go > 0 ? mix(17, 52, 1 - (1 - go) ** 3) : mix(42, 17, press)) * S * (scale / 1.5); g.save(); g.globalAlpha = go > 0 ? (1 - go) : press; g.lineWidth = 3.5 * S; g.strokeStyle = '#ffcb8a'; g.fillStyle = 'rgba(255,203,138,.26)'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke(); g.restore(); } };
+async function paint(g, shot, t) {
+  const s = t - shot.at;
+  if (shot.phone) { const im = await load('open', window.TAKES.open.n - 1), k = 1.35 + s * 0.012; g.fillStyle = '#07090d'; g.fillRect(0, 0, W, H); g.save(); g.filter = 'blur(16px) brightness(.5)'; g.drawImage(im, -W * (k - 1) * 0.72, -H * (k - 1) * 0.4, W * k, H * k); g.restore(); const v = g.createLinearGradient(0, 0, W, 0); v.addColorStop(0, 'rgba(7,9,13,.86)'); v.addColorStop(0.6, 'rgba(7,9,13,.35)'); v.addColorStop(1, 'rgba(7,9,13,.55)'); g.fillStyle = v; g.fillRect(0, 0, W, H); return; }
+  const im = await load(shot.take, clamp(Math.floor(s * FPS + 1e-6), 0, window.TAKES[shot.take].n - 1)), [x, y, z] = frame(camera(shot.cam, s));
+  g.imageSmoothingQuality = 'high'; g.drawImage(im, x * im.width / W, y * im.height / H, im.width / z, im.height / z, 0, 0, W, H); rings(g, window.TAKES[shot.take].taps, s, 1.5, x, y, z);
+  if (shot.shade) { const [a, z2, wide = 0.52] = shot.shade, k = smooth((s - a) / 0.8) * (1 - smooth((s - z2) / 0.6)); if (k > 0) { const v = g.createLinearGradient(0, 0, W * wide, 0); v.addColorStop(0, `rgba(7,9,13,${0.97 * k})`); v.addColorStop(0.62, `rgba(7,9,13,${0.9 * k})`); v.addColorStop(1, 'rgba(7,9,13,0)'); g.fillStyle = v; g.fillRect(0, 0, W, H); } }
+}
+/** From one scene to the next like lights in a house front: window by window. */
+function windows(g, k) { const nx = 16, ny = 9, w = W / nx, h = H / ny; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const start = seeded(i * 31 + j * 7) * 0.45 + Math.hypot(i / nx - 0.5, j / ny - 0.5) * 0.35, p = clamp((k - start) / 0.22); if (p <= 0) continue; g.globalAlpha = smooth(p); g.drawImage(B.canvas, i * w, j * h, w, h, i * w, j * h, w, h); if (p < 1) { g.globalAlpha = Math.sin(p * Math.PI) * 0.2; g.fillStyle = '#ffcb8a'; g.fillRect(i * w + 2, j * h + 2, w - 4, h - 4); } } g.globalAlpha = 1; }
+
+// ---------- the words ----------
+const tl = gsap.timeline({ paused: true });
+/** Lines come up from below, one after the other, and leave upwards. */
+function say(text, x, y, size, from, to, { gap = 0.09, each, color } = {}) {
+  const el = document.createElement('div'); el.className = 't'; el.style.cssText = `position:absolute;left:${x}px;top:${y}px;font-size:${size}px;${color ? `color:${color}` : ''}`; el.innerHTML = text.split('/').map((l) => `<span><i>${l}</i></span>`).join(''); $('#words').append(el);
+  const lines = el.querySelectorAll('i'); tl.set(el, { visibility: 'visible' }, from); lines.forEach((l, i) => tl.fromTo(l, { yPercent: 115 }, { yPercent: 0, duration: 0.85, ease: 'power4.out' }, each ? each[i] : from + i * gap));
+  tl.to(lines, { yPercent: -115, duration: 0.5, ease: 'power3.in', stagger: 0.04 }, to - 0.6); tl.set(el, { visibility: 'hidden' }, to + 0.2);
+}
+// When each line of the voice begins. script.json has the words.
+window.VOICE = { night: 1.4, house: 8.7, throw: 17.1, found: 24.6, plan: 31.7, week: 38.9, tick: 45.5, chat: 54.6, full: 64.2, why: 72.2, end: 81.6 };
+const V = window.VOICE;
+say('The exam./The report./That one form.', 150, 330, 104, V.night + 2.2, 8.3, { each: [V.night + 2.2, V.night + 3.15, V.night + 4.1] });
+say('Latewindow', 150, 375, 118, V.house + 0.9, 16.4); say('One building, at night.', 154, 525, 48, V.house + 1.95, 16.35, { color: '#b9b2a5' }); say('A lit room is something/you still have to do.', 154, 598, 48, V.house + 5.1, 16.3, { color: '#ffcb8a' });
+say('Throw it in.', 150, 300, 128, V.throw + 1.75, 24.2); say('A photo./A PDF./A message from a friend.', 156, 480, 56, V.throw + 3.2, 24.15, { each: [V.throw + 3.2, V.throw + 3.95, V.throw + 4.8], color: '#b9b2a5' });
+say('It finds the dates,/shows you where,/and asks first.', 150, 360, 100, V.found + 0.3, 31, { each: [V.found + 0.35, V.found + 1.75, V.found + 3.7] });
+say('It plans/backwards.', 150, 400, 112, 36, 38.6);
+say('A little/every day.', 150, 410, 92, V.week + 1.2, 45.1);
+say('Light off.', 1010, 440, 120, 52.5, 54.75, { color: '#ffcb8a' });
+say('Just say so.', 110, 190, 104, V.chat + 0.6, 58.6);
+say('It tells you/the truth.', 44, 285, 84, V.full + 2.9, 69.2);
+const phoneIn = { x: 0, y: 1150, rx: 24, ry: -20, z: 0, s: 1 };
+tl.to(phoneIn, { y: 0, rx: 0, ry: -13, duration: 1.3, ease: 'power3.out' }, 16.5).to(phoneIn, { ry: -5, duration: 6.4, ease: 'sine.inOut' }, 17.8).to(phoneIn, { s: 1.42, x: -10, y: 160, ry: -2, duration: 1.7, ease: 'power2.inOut' }, 24.2).to(phoneIn, { y: -150, duration: 1.6, ease: 'power2.inOut' }, 26.6).to(phoneIn, { s: 1, x: 0, y: 0, ry: 0, duration: 1.3, ease: 'power2.inOut' }, 28.8).to(phoneIn, { y: -1200, rx: -14, duration: 0.9, ease: 'power2.in' }, 30.6);
+
+// ---------- the end: the last lit window becomes the window in the logo ----------
+const logo = $('#logo'), POS = { x: 690, y: 300, s: 0.58 };
+async function ending(t) {
+  const k = (t - LOGO) / 1.9; logo.style.visibility = k > 0 ? 'visible' : 'hidden'; if (k <= 0) return;
+  const s = 13.2 * (POS.s / 13.2) ** smooth(k), cx = 319, cy = 247, X = mix(W / 2, POS.x + (cx - 256) * POS.s, smooth(k)), Y = mix(H / 2, POS.y + cy * POS.s, smooth(k));
+  $('#logo svg').style.transform = `translate(${X - cx * s}px,${Y - cy * s}px) scale(${s})`; $('#last').style.opacity = 1 - smooth((k - 0.35) / 0.6); const grow = mix(1, 1.62, smooth(k * 1.6)); $('#room').setAttribute('transform', `translate(${cx * (1 - grow)} ${cy * (1 - grow)}) scale(${grow})`);
+}
+window.ready = (async () => {
+  await Promise.all(['300 90px Barlow', '400 40px Barlow'].map((f) => document.fonts.load(f)));
+  const svg = window.ICON.replace('<path fill="#07090d" d="M0 0h512v512H0z"/>', ''), im = `../../.cache/film/takes/end/${String(window.TAKES.end.n - 1).padStart(4, '0')}.jpg`;
+  logo.innerHTML = svg.replace('</svg>', `<clipPath id="pane"><path d="M224 189.1L414 246.8L414 313.2L224 267.7z"/></clipPath><g id="last" clip-path="url(#pane)"><path fill="#07090d" d="M200 150h240v200H200z"/><image id="room" href="${im}" x="246.300" y="206.100" width="145.450" height="81.820" preserveAspectRatio="none"/></g></svg>`);
+  logo.style.background = '#07090d'; say('Latewindow', 900, 340, 124, LOGO + 1.35, LONG + 9); say('One building, at night.', 906, 496, 46, LOGO + 1.7, LONG + 9, { color: '#b9b2a5' }); say('sagar44-github.github.io&#47;Assistant', 906, 572, 32, LOGO + 2.1, LONG + 9, { color: '#ffcb8a' });
+  $('#words').style.zIndex = 5;
+})();
+
+window.seek = async (t) => {
+  tl.seek(t, false); const now = SHOTS.filter((s) => s.at <= t), shot = now.at(-1), before = now.at(-2), k = (t - shot.at) / CUT;
+  if (t < LOGO + 0.1) { if (before && k < 1) { await paint(base, before, t); await paint(B, shot, t); windows(base, k * 1.05); } else await paint(base, shot, t); }
+  const P = SHOTS[1], s = t - P.at, on = t > 16.4 && t < 31.6; $('#phone').style.visibility = on ? 'visible' : 'hidden';
+  if (on) { const im = await load('throw', clamp(Math.floor(s * FPS), 0, window.TAKES.throw.n - 1)); phone.drawImage(im, 0, 0, 780, 1688); rings(phone, window.TAKES.throw.taps, s, 2, 0, 0, 1); $('#phone').style.transform = `translate3d(${phoneIn.x}px,${phoneIn.y}px,0) rotateX(${phoneIn.rx}deg) rotateY(${phoneIn.ry}deg) scale(${phoneIn.s})`; }
+  if (t < 1.2) { base.fillStyle = `rgba(7,9,13,${1 - smooth(t / 1.2)})`; base.fillRect(0, 0, W, H); }
+  await ending(t);
+};
+</script>

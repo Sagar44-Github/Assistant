@@ -1,0 +1,13 @@
+[
+  { "id": "night", "say": "It's late, and your head is full. The exam. The report. That one form you keep forgetting." },
+  { "id": "house", "say": "This is Late window. One building, at night. Everything you have to do today, is a room with the light on." },
+  { "id": "throw", "say": "You don't have to sort anything. Just throw it in. A photo, a PDF, a message from a friend." },
+  { "id": "found", "say": "It finds the dates, shows you where each one came from, and asks before it keeps them." },
+  { "id": "plan", "say": "Then it plans. Backwards from every deadline, around your sleep, your meals, and your classes." },
+  { "id": "week", "say": "So the exam is spread over the days before it, instead of waiting for the last night." },
+  { "id": "tick", "say": "Somebody in the building works on each thing. And when you're done, you tap the switch. They turn off the light, and go home." },
+  { "id": "chat", "say": "Life changes? Just say so. It tells you what would move, before anything does. And one tap takes it all back." },
+  { "id": "full", "say": "Sometimes, it simply doesn't fit. Then it tells you the truth, and shows you ways out that it has already tried." },
+  { "id": "why", "say": "You can always ask why something is here today. And in the evening, two minutes are enough to close the day." },
+  { "id": "end", "say": "When the last window goes dark, you're done." }
+]

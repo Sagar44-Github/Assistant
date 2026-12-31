@@ -17,10 +17,13 @@ Open <http://localhost:5173>. The first start makes a PostgreSQL database inside
 | --- | --- |
 | `node tools/dev.ts` | The whole app with live reload |
 | `node tools/dev.ts --built` | The built app on <http://localhost:3000>, for offline use and push |
+| `node tools/dev.ts --demo` | The built app with an empty house of its own on <http://localhost:3100>. Your own data stays untouched. |
 | `node tools/check.ts` | Lint, types and all tests. The browser tests need the built app: `corepack pnpm build` |
 | `corepack pnpm storybook` | All parts of the interface |
 | `corepack pnpm db:generate` | A new migration after a change to the schema |
 | `node apps/landing/tools/show.mjs` | The landing page on <http://localhost:4700/?film=on> |
+| `node tools/film/shots.ts`, `diagrams.ts` | The pictures and the moving diagrams of the README again. The pictures need `--demo` running. |
+| `node tools/film/record.ts`, `voice.mjs`, `film.ts`, `sound.ts` | The film again, in this order. What each one needs is in its first lines. |
 
 **AI is optional.** Without a key everything can be typed in by hand. To try it, put one line such as `AI_KEY=…` into the file `.env.local`. Git ignores that file.
 

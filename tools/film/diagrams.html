@@ -1,0 +1,98 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The three diagrams</title>
+<link rel="stylesheet" href="../../packages/ui/src/tokens.css">
+<!-- Every picture depends only on the time that is asked for: show('architecture', 3.2). Rooms are parts, a lamp says who works, light on a wire is what travels. -->
+<style>
+  @font-face { font-family: Barlow; font-weight: 400; src: url(../../packages/ui/node_modules/@fontsource/barlow/files/barlow-latin-400-normal.woff2); }
+  @font-face { font-family: Barlow; font-weight: 500; src: url(../../packages/ui/node_modules/@fontsource/barlow/files/barlow-latin-500-normal.woff2); }
+  body { margin: 0; background: var(--night); }
+  svg { display: block; font-family: Barlow; }
+</style>
+<div id="stage"></div>
+<script>
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), ease = (v) => { v = clamp(v); return v * v * (3 - 2 * v); };
+const mix = (a, b, k) => { const p = (h, i) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16); return '#' + [0, 1, 2].map((i) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * k).toString(16).padStart(2, '0')).join(''); };
+const NIGHT = '#07090d', WALL = '#111419', EDGE = '#262a31', INK = '#f0e9dc', SOFT = '#b9b2a5', LAMP = '#ffcb8a', BRASS = '#d0a768', PAPER = '#e9e2d2';
+/** From 0 to 1 between the first two times, back to 0 between the last two. */
+const on = (t, a, b = a + 0.3, c = 1e9, d = c + 0.5) => ease((t - a) / (b - a)) * (1 - ease((t - c) / (d - c)));
+
+const words = (s, x, y, { size = 16, fill = SOFT, weight = 400, width = 1e9, anchor = 'start', lead = 1.3, o = 1 } = {}) => {
+  const lines = ['']; for (const w of s.split(' ')) { const next = lines.at(-1) ? `${lines.at(-1)} ${w}` : w; if (next.length * size * 0.47 > width && lines.at(-1)) lines.push(w); else lines[lines.length - 1] = next; }
+  return lines.map((l, i) => `<text x="${x}" y="${y + i * size * lead}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}" opacity="${o}">${l}</text>`).join('');
+};
+let ids = 0;
+/** A room. Its lamp hangs on the right, the words stand on the left. */
+const room = (x, y, w, h, name, sub, lit = 0) => {
+  const id = `g${ids++}`, lx = x + w - 34, ly = y + 26;
+  return `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${lx}" cy="${ly}" r="${Math.max(w, h) * 1.05}"><stop offset="0" stop-color="${LAMP}" stop-opacity="${0.62 * lit}"/><stop offset=".35" stop-color="#b9783a" stop-opacity="${0.34 * lit}"/><stop offset="1" stop-color="#6b4423" stop-opacity="${0.16 * lit}"/></radialGradient>
+  <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${WALL}"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#${id})"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="${mix(EDGE, '#6d5636', lit)}" stroke-width="2"/>
+  <path d="M${lx} ${y}V${ly - 8}" stroke="${mix('#3a3d44', '#8d7550', lit)}" stroke-width="2"/><path d="M${lx - 13} ${ly + 3}a13 12 0 0 1 26 0z" fill="${mix('#2b2e35', BRASS, lit)}"/><circle cx="${lx}" cy="${ly + 6}" r="4.5" fill="${mix('#3a3d44', '#fff0d4', lit)}"/>
+  ${words(name, x + 18, y + 38, { size: 21, weight: 500, fill: mix('#cfc8ba', INK, lit) })}${words(sub, x + 18, y + 63, { size: 15.5, width: w - 34, fill: mix('#a09a8c', '#ddd3c0', lit) })}`;
+};
+/** The flat roof over a house, with what stands on it. */
+const roof = (x, y, w) => `<path d="M${x - 8} ${y}H${x + w + 8}" stroke="#31353d" stroke-width="7"/><path d="M${x + w * 0.2} ${y - 3}v-15h20v15M${x + w * 0.72} ${y - 3}v-24m-9 8h18" stroke="#31353d" stroke-width="4" fill="none"/>`;
+const sign = (x, y, w, name, sub, lit = 0) => `<rect x="${x}" y="${y}" width="${w}" height="62" fill="${mix('#0d1014', '#2a1f12', lit)}" stroke="${mix(EDGE, BRASS, lit)}" stroke-width="2"/>${words(name, x + w / 2, y + 26, { size: 17, weight: 500, anchor: 'middle', fill: mix('#cfc8ba', INK, lit) })}${words(sub, x + w / 2, y + 47, { size: 14, anchor: 'middle', fill: mix('#a09a8c', '#ddd3c0', lit) })}`;
+
+const at = (pts, k) => { const len = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1])), all = len.reduce((a, b) => a + b, 0); let d = clamp(k) * all; for (let i = 0; i < len.length; i++) { if (d <= len[i] || i === len.length - 1) { const f = len[i] ? d / len[i] : 0; return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f]; } d -= len[i]; } };
+const wire = (pts, lit = 0) => `<path d="M${pts.map((p) => p.join(' ')).join('L')}" fill="none" stroke="${mix('#3b3a38', BRASS, lit)}" stroke-width="${2.5 + lit}"/>${[pts[0], pts.at(-1)].map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="4.5" fill="${mix('#4a4843', LAMP, lit)}"/>`).join('')}`;
+/** Light that travels along a wire while `k` goes from 0 to 1. */
+const spark = (pts, k) => k <= 0 || k >= 1 ? '' : [0.12, 0.08, 0.04, 0].map((back, i) => { const [x, y] = at(pts, Math.max(0, ease(k) - back)); return `<circle cx="${x}" cy="${y}" r="${[4, 5.5, 7, 8.5][i]}" fill="${i === 3 ? '#fff3dc' : LAMP}" opacity="${[0.25, 0.4, 0.6, 1][i]}"/>`; }).join('');
+const run = (t, a, d) => (t - a) / d, back = (pts) => [...pts].reverse();
+/** Something that is carried: a slip of paper. */
+const slip = (text, [x, y], o = 1, w = 150) => o <= 0 ? '' : `<g opacity="${o}"><rect x="${x - w / 2}" y="${y - 17}" width="${w}" height="34" fill="${PAPER}"/><rect x="${x - w / 2}" y="${y - 17}" width="5" height="34" fill="${BRASS}"/>${words(text, x + 3, y + 5.5, { size: 16, weight: 500, fill: '#22211e', anchor: 'middle' })}</g>`;
+const caption = (list, t) => list.map(([a, b, s]) => words(s, 40, 38, { size: 21, fill: INK, o: on(t, a, a + 0.35, b - 0.3, b) })).join('');
+
+const D = {
+  architecture: { w: 1200, h: 690, long: 13, still: 12.2, draw(t) {
+    const all = on(t, 11, 11.7, 12.5, 13), up = (...times) => Math.max(all, ...times.map(([a, b]) => on(t, a, a + 0.3, b, b + 0.5)));
+    const W = { api: [[310, 140], [440, 140]], data: [[760, 224], [890, 224]], timer: [[890, 416], [760, 416]], files: [[760, 512], [890, 512]], push: [[440, 416], [342, 416], [342, 583], [128, 583], [128, 604]], wake: [[84, 604], [84, 560]], ai: [[440, 512], [376, 512], [376, 604]], login: [[506, 560], [506, 604]], cal: [[694, 560], [694, 604]], wea: [[728, 560], [728, 590], [883, 590], [883, 604]], wa: [[748, 560], [748, 575], [1072, 575], [1072, 604]] };
+    const S = (k, a, d = 0.8, b) => spark(b ? back(W[k]) : W[k], run(t, a, d));
+    return `${caption([[0, 4.3, 'You tick something. The server tries it, plans again and answers with the new plan.'], [4.3, 7.9, 'The phone reads a photo itself. Only words that are left go to an AI, and it may only copy.'], [7.9, 11, 'Once a minute the timer calls. What is due reaches the phone, also when the app is closed.'], [11, 13, 'One app, one process, one database.']], t)}
+    ${wire(W.api, up([0.5, 4], [4.7, 7.6]))}${wire(W.data, up([1.9, 3.6]))}${wire(W.timer, up([8.1, 9.4]))}${wire(W.files, up([5.7, 7.6]))}${wire(W.push, up([8.9, 10.6]))}${wire(W.wake, up([9.7, 10.8]))}${wire(W.ai, up([6, 7.6]))}${wire(W.login, all)}${wire(W.cal, all)}${wire(W.wea, all)}${wire(W.wa, all)}
+    <rect x="28" y="68" width="294" height="504" rx="26" fill="#0b0d11" stroke="#31353d" stroke-width="5"/>
+    ${room(40, 80, 270, 120, 'The app', 'React and Vite, installable, works offline', up([0.1, 4], [4.6, 5.3]))}${room(40, 200, 270, 120, 'The building', 'three.js, one canvas for all places', up([3.4, 4.1]))}${room(40, 320, 270, 120, 'The reader', 'PDF, Word, Excel and photos, in a web worker', up([4.3, 5.4]))}${room(40, 440, 270, 120, 'The night porter', 'Service worker: offline use and reminders', up([9.9, 11]))}
+    ${roof(440, 77, 320)}${room(440, 80, 320, 96, 'The door', 'Fastify, every request checked with Zod', up([1.2, 4], [5.2, 6]))}${room(440, 176, 320, 96, 'Changes', 'Propose, check, apply, undo', up([1.6, 3.7]))}${room(440, 272, 320, 96, 'The planner', 'Pure functions: no clock, no network', up([2.5, 3.5]))}${room(440, 368, 320, 96, 'Every minute', 'A new day, reminders, cleaning up', up([8.7, 9.9]))}${room(440, 464, 320, 96, 'Inbox and chat', 'Finds things and asks you first', up([5.6, 7.7]))}
+    ${roof(890, 77, 270)}${room(890, 80, 270, 192, 'PostgreSQL', 'Eighteen tables. Every row belongs to one person, and the database itself refuses everybody else.', up([2.2, 3.7]))}
+    ${room(890, 352, 270, 104, 'The timer', 'In the database, calls once a minute', up([7.9, 9.2]))}${room(890, 464, 270, 96, 'Private files', 'Your papers and photos', up([6, 7.6]))}
+    ${sign(40, 606, 176, 'Web push', 'to your phone', up([9.3, 10.6]))}${sign(229, 606, 176, 'Free AI models', 'one after the other', up([6.4, 7.5]))}${sign(418, 606, 176, 'Google', 'sign-in', all)}${sign(607, 606, 176, 'Google Calendar', 'if you want', all)}${sign(795, 606, 176, 'Weather', 'if you want', all)}${sign(984, 606, 176, 'WhatsApp', 'if you want', all)}
+    ${S('api', 0.5)}${S('data', 1.9, 0.6)}${S('data', 3, 0.6, 1)}${S('api', 3.4, 0.7, 1)}${S('api', 4.7)}${S('files', 5.7, 0.6)}${S('ai', 6, 0.7)}${S('ai', 6.9, 0.7, 1)}${S('timer', 8.1, 0.7)}${S('push', 8.9, 1)}${S('wake', 9.7, 0.4)}`;
+  } },
+
+  change: { w: 1200, h: 560, long: 14.5, still: 13.6, draw(t) {
+    const src = ['A tap', 'A sentence', 'A reminder', 'A letter'], P = { in: [[190, 0], [240, 200]], a: [[440, 200], [500, 200]], b: [[720, 200], [780, 200]], c: [[970, 200], [1020, 200]], ask: [[610, 290], [610, 380]], yes: [[720, 450], [815, 450], [815, 290]], un: [[1095, 290], [1095, 380]], re: [[1000, 450], [905, 450], [905, 290]] };
+    const from = (i) => [[180, 107 + i * 62], [212, 107 + i * 62], [212, 200], [240, 200]];
+    const all = on(t, 13, 13.5, 14.1, 14.5), up = (...times) => Math.max(all, ...times.map(([a, b]) => on(t, a, a + 0.3, b, b + 0.5)));
+    // Where each slip is, and when.
+    const go = (steps) => { for (const [a, b, p] of steps) if (t < b) return at(p, ease((t - a) / (b - a))); return steps.at(-1)[2].at(-1); };
+    const one = go([[0.3, 1.1, from(1)], [1.1, 1.6, [[240, 200], [340, 252]]], [1.6, 2.2, [[340, 252], [610, 252]]], [2.2, 3, [[610, 252], [610, 252]]], [3, 3.6, [[610, 252], [875, 252]]], [3.6, 4.2, [[875, 252], [875, 252]]], [4.2, 4.8, [[875, 252], [1095, 252]]], [4.8, 5.6, [[1095, 252], [1095, 252]]], [5.6, 6.1, [[1095, 252], [1085, 490]]], [6.1, 6.5, [[1085, 490], [1085, 490]]], [6.5, 7.2, [[1085, 490], [905, 450], [875, 252]]]]);
+    const two = go([[7.7, 8.4, from(0)], [8.4, 8.8, [[240, 200], [340, 252]]], [8.8, 9.3, [[340, 252], [610, 252]]], [9.3, 9.9, [[610, 252], [610, 252]]], [9.9, 10.4, [[610, 252], [610, 490]]], [10.4, 11.3, [[610, 490], [610, 490]]], [11.3, 12, [[610, 490], [815, 450], [875, 252]]], [12, 12.3, [[875, 252], [875, 252]]], [12.3, 12.8, [[875, 252], [1095, 252]]]]);
+    return `${caption([[0, 4.9, 'Something small is done at once.'], [4.9, 7.6, 'Undo runs the stored opposite. The old plan comes back exactly as it was.'], [7.6, 13, 'Something big would move other things. Nothing is kept until you say yes.'], [13, 14.5, 'One way for every change, whoever asks for it. Nothing else may write.']], t)}
+    ${src.map((s, i) => wire(from(i), Math.max(all, i === 1 ? on(t, 0.3, 0.6, 1.4) : i === 0 ? on(t, 7.7, 8, 8.7) : 0))).join('')}${wire(P.a, up([1.6, 2.4], [8.8, 9.5]))}${wire(P.b, up([3, 3.8]))}${wire(P.c, up([4.2, 5], [12.3, 13]))}${wire(P.ask, up([9.9, 10.6]))}${wire(P.yes, up([11.3, 12.2]))}${wire(P.un, up([5.6, 6.3]))}${wire(P.re, up([6.5, 7.4]))}
+    ${src.map((s, i) => { const l = Math.max(all, i === 1 ? on(t, 0, 0.2, 1) : i === 0 ? on(t, 7.4, 7.6, 8.3) : 0); return `<rect x="40" y="${85 + i * 62}" width="140" height="44" fill="${mix('#0d1014', '#2a1f12', l)}" stroke="${mix(EDGE, BRASS, l)}" stroke-width="2"/>${words(s, 110, 113 + i * 62, { size: 17, weight: 500, anchor: 'middle', fill: mix('#cfc8ba', INK, l) })}`; }).join('')}
+    ${room(240, 110, 200, 180, 'Propose', 'A list of operations, checked by Zod', up([1, 1.9], [8.3, 9]))}${room(500, 110, 220, 180, 'Try', 'Done and planned again inside one transaction', up([2, 3.2], [9.1, 10.1]))}${room(780, 110, 190, 180, 'Keep', 'Together with its exact opposite', up([3.4, 4.5], [7, 7.5], [11.8, 12.6]))}${room(1020, 110, 150, 180, 'Tell', 'One line, with Undo', up([4.6, 5.8], [12.6, 13.2]))}
+    ${room(500, 380, 220, 150, 'Ask', 'Taken back. You see what would move.', up([10.2, 11.5]))}${room(1000, 380, 170, 150, 'Undo', 'The opposite runs', up([5.9, 6.7]))}
+    ${slip('Report on Friday', one, on(t, 0.2, 0.4, 7.3, 7.6))}${slip('Ill until Sunday', two, on(t, 7.6, 7.8, 12.9, 13.1))}`;
+  } },
+
+  reading: { w: 1200, h: 560, long: 14, still: 13, draw(t) {
+    const rows = [['Statistics', '9 January', '09:00'], ['Economics', '13 January', '14:00'], ['Spanish II', '16 January', '10:00']], all = on(t, 12.2, 12.7, 13.6, 14), up = (...times) => Math.max(all, ...times.map(([a, b]) => on(t, a, a + 0.3, b, b + 0.5)));
+    const scan = clamp((t - 0.6) / 1.7), P = { a: [[310, 180], [360, 180]], b: [[590, 180], [640, 180]], c: [[870, 180], [920, 180]], msg: [[310, 455], [640, 455]], ai: [[755, 380], [755, 270]], yes: [[1045, 320], [1045, 376]] };
+    const glide = (steps) => { for (const [a, b, p] of steps) if (t < b) return at(p, ease((t - a) / (b - a))); return steps.at(-1)[2].at(-1); };
+    const wk = on(t, 10.8, 11.6, 13.6, 14), tower = [2, 1, 0, 3, 1, 2, 3], paperLit = up([0, 5]);
+    return `${caption([[0, 5.2, 'The phone reads the file itself. A table with dates needs no AI.'], [5.2, 9.2, 'A message goes to an AI. It may only copy the words, code works out the date.'], [9.2, 12.2, 'You see each thing beside the place it came from. One yes plans all of it.'], [12.2, 14, 'Read by the phone, checked by code, decided by you.']], t)}
+    ${wire(P.a, up([2.3, 3.2]))}${wire(P.b, up([3.2, 4.1]))}${wire(P.c, up([4.1, 5], [8.3, 9.2]))}${wire(P.msg, up([5.6, 6.8]))}${wire(P.ai, up([7.2, 8.2]))}${wire(P.yes, up([10.3, 11.4]))}
+    <rect x="40" y="80" width="270" height="250" fill="${mix('#8e897e', PAPER, paperLit)}"/>${words('Exam plan', 60, 112, { size: 19, weight: 500, fill: '#22211e' })}
+    ${rows.map((r, i) => { const y = 154 + i * 48, l = on(scan, 0.25 + i * 0.25, 0.35 + i * 0.25); return `<rect x="54" y="${y - 22}" width="${242 * l}" height="32" fill="#f0c24a" opacity=".75"/>${r.map((c, j) => words(c, [62, 152, 244][j], y, { size: 16, fill: '#22211e' })).join('')}<path d="M54 ${y + 18}H296" stroke="#22211e" stroke-opacity=".25"/>`; }).join('')}${words('Hall 2, bring your ID card', 60, 306, { size: 14.5, fill: '#4b463f' })}
+    ${scan > 0 && scan < 1 ? `<rect x="40" y="${88 + scan * 228}" width="270" height="4" fill="${LAMP}"/>` : ''}
+    <rect x="40" y="396" width="270" height="118" fill="${mix('#17191e', '#2a1f12', up([5.2, 6.5]))}" stroke="${mix(EDGE, BRASS, up([5.2, 6.5]))}" stroke-width="2"/>${words('A message', 60, 426, { size: 15, fill: SOFT })}${words('Can you send me the report by next Friday, 6 pm?', 60, 454, { size: 18, width: 250, fill: INK })}
+    ${room(360, 90, 230, 180, 'On the phone', 'PDF, Word, Excel and calendars. Photos with two small models.', up([2.6, 3.7]))}${room(640, 90, 230, 180, 'Code', 'Finds tables. Turns “next Friday, 6 pm” into a date.', up([3.5, 4.6], [7.7, 8.8]))}${room(640, 380, 230, 150, 'An AI', 'Copies words into fixed fields. Has no tools.', up([6.3, 7.6]))}${room(920, 90, 250, 230, 'You', 'Yes, no, or change it', up([4.5, 5.3], [8.7, 10.8]))}
+    <path d="M910 531H1180" stroke="#31353d" stroke-width="4"/>${tower.map((n, i) => { const x = 924 + i * 35, h = 112 + [10, 24, 4, 18, 30, 12, 22][i]; return `<rect x="${x}" y="${529 - h}" width="31" height="${h}" fill="#12151b" stroke="${EDGE}"/>${Array.from({ length: 5 }, (_, f) => [0, 1].map((c) => { const l = f < n ? clamp(wk * 7 - i * 0.7) : 0; return `<rect x="${x + 5 + c * 12}" y="${507 - f * 23}" width="9" height="14" fill="${mix('#1c2028', LAMP, l)}"/>`; }).join('')).join('')}`; }).join('')}
+    ${rows.map((r, i) => slip(`${r[0]}, ${r[1].replace('January', 'Jan')}`, glide([[2.3 + i * 0.12, 3 + i * 0.12, [[230, 150 + i * 48], [475, 222 + i * 8]]], [3 + i * 0.12, 3.9 + i * 0.12, [[475, 222 + i * 8], [755, 222 + i * 8]]], [3.9 + i * 0.12, 4.8 + i * 0.12, [[755, 222 + i * 8], [1045, 180 + i * 37]]], [4.8, 10.4, [[1045, 180 + i * 37], [1045, 180 + i * 37]]], [10.4 + i * 0.1, 11.1 + i * 0.1, [[1045, 180 + i * 37], [1045, 440]]]]), on(t, 2.2, 2.5, 10.8 + i * 0.1, 11.1 + i * 0.1), 176)).join('')}
+    ${slip(t < 8 ? 'next Friday, 6 pm' : 'Report, Fri 8 Jan, 6 PM', glide([[5.7, 6.7, [[230, 470], [755, 497]]], [6.7, 7.4, [[755, 497], [755, 497]]], [7.4, 8, [[755, 497], [755, 236]]], [8, 8.5, [[755, 236], [755, 236]]], [8.5, 9.1, [[755, 236], [1045, 291]]], [9.1, 10.7, [[1045, 291], [1045, 291]]], [10.7, 11.4, [[1045, 291], [1045, 440]]]]), on(t, 5.6, 5.9, 11.1, 11.4), 186)}`;
+  } },
+};
+window.sizes = Object.fromEntries(Object.entries(D).map(([k, d]) => [k, { w: d.w, h: d.h, long: d.long, still: d.still }]));
+window.show = (name, t) => { const d = D[name]; ids = 0; document.getElementById('stage').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${d.w}" height="${d.h}" viewBox="0 0 ${d.w} ${d.h}"><rect width="${d.w}" height="${d.h}" fill="${NIGHT}"/>${d.draw(t)}</svg>`; };
+const q = new URLSearchParams(location.search); if (q.get('see')) requestAnimationFrame(function f(ms) { window.show(q.get('see'), ms / 1000 % D[q.get('see')].long); requestAnimationFrame(f); });
+</script>

@@ -123,7 +123,13 @@ It draws only when something moves and stops when the app is hidden. There are t
 - A strict content security policy, rate limits on every route, and the only address a user can give is the secret address of a Google Calendar, in exactly that form.
 - GitHub Actions looks for keys in the whole history and for known holes in the libraries that are shipped.
 
-## 10. Tests
+## 10. The first visit
+
+Everybody may see the public page, only people on the list get in. A visitor the app does not know is sent to `/welcome`, which leads to the landing page (`WELCOME_URL`). Its button leads to `/enter`, and from there to the sign-in, or straight to Today for somebody who is still signed in. Whoever has used this device before, or opened the installed app, sees the sign-in at once (`stranger` in `apps/server/src/http/auth.ts`, `door` in `apps/web/src/app.tsx`).
+
+Somebody new first says how a usual day looks, and is then shown around in six steps on the real pages (`apps/web/src/tour.tsx`). The server remembers that it was seen, so it never comes twice, on no device. Settings starts it again.
+
+## 11. Tests
 
 | Kind | Where | What it proves |
 | --- | --- | --- |
