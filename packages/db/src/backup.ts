@@ -12,7 +12,7 @@ import { connection } from './client.ts';
 //   lines: { about }, then { t: table, r: row } for every row, then { end: rows per table }
 // The tables themselves are not in it: they come from the migrations. A copy fits only the same number of migrations.
 const MAGIC = Buffer.from('ASSISTANT-COPY-1'), HEAD = MAGIC.length + 28, TAG = 16;
-export type Counts = Record<string, number>;
+type Counts = Record<string, number>;
 export class BackupError extends Error { override name = 'BackupError'; }
 
 const keyOf = (password: string, salt: Buffer) => {

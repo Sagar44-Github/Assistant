@@ -11,7 +11,7 @@ const known = Plan.safeParse(lastPlan.read()), KEY = ['plan'];
 // ---------- ticked without a connection (10.5) ----------
 /** `late`: a second key, for when its day is over by the time it arrives */
 type Tick = { id: string; done: boolean; title: string; key: string; late: string };
-export const kept = () => { const l = ticks.read(); return Array.isArray(l) ? l as Tick[] : []; };
+const kept = () => { const l = ticks.read(); return Array.isArray(l) ? l as Tick[] : []; };
 /** What the server does not know yet counts here all the same */
 const ticked = (p: Plan): Plan => { const l = new Map(kept().map((t) => [t.id, t.done])); return l.size ? { ...p, entries: p.entries.map((e) => ({ ...e, done: l.get(e.id) ?? e.done })) } : p; };
 /** Sends them one after the other as soon as somebody answers. `at`: when the plan was last seen. */

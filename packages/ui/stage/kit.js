@@ -19,7 +19,7 @@ function field(n, cells, octaves, seed, stretch = 1) {
 }
 function picture(n, f) { const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), im = g.createImageData(n, n); for (let i = 0; i < n * n; i++) { const v = clamp(f(i, i % n, (i / n) | 0)) * 255; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v; im.data[i * 4 + 3] = 255; } g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; }
 let mats;
-export function materials() {
+function materials() {
   if (mats) return mats;
   const a = field(512, 6, 6, 3), b = field(512, 40, 3, 9), w = field(512, 3, 6, 21, 14), stain = field(512, 3, 5, 44);
   const plaster = picture(512, (i) => 0.62 + 0.34 * a[i] + 0.10 * b[i]), concrete = picture(512, (i, x, y) => (0.42 + 0.62 * a[i] + 0.18 * (b[i] - 0.5) - 0.20 * Math.max(0, stain[i] - 0.52)) * (y % 171 < 2 ? 0.72 : 1)), wood = picture(512, (i) => 0.42 + 0.75 * w[i] * (0.8 + 0.4 * b[i])), grain = picture(512, (i) => 0.35 + 0.5 * a[i] + 0.3 * (b[i] - 0.5));

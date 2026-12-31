@@ -83,6 +83,10 @@ Start with **Settings, "Is everything all right?"** in the app. A red lamp says 
 | A new version is broken | Render, Events, the last good one, Rollback |
 | Somebody else may be in an account | Change `DATA_KEY`, `TICK_SECRET`, the `VAPID` pair and the password of the database role, and delete all rows in `sessions` |
 
+### See what lies in the database
+
+`node --env-file=.env.production packages/db/src/cli.ts look` counts what is in every table and for whom. It opens the database for reading only, and it shows numbers, never words.
+
 ### Bring back a copy
 
 1. Download `assistant-copy` from the last green *Backup* run.

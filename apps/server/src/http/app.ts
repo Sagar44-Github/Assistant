@@ -14,7 +14,7 @@ import { z } from 'zod';
 import { auth, me, stranger } from './auth.ts';
 import { problems, read, sendProblem } from './problem.ts';
 
-export type Deps = {
+type Deps = {
   config: Config; db: Db; identity: Identity; google: Google; changes: Changes; notifications: Notifications; inbox: Inbox; chat: Chat; papers: PaperBox; whatsapp: Whatsapp; calendar: CalendarBox; history: HistoryBox; weather: WeatherBox;
   /** Starts the work that is due and comes back at once. */
   tick: () => void;

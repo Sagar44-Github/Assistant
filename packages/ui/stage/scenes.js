@@ -30,7 +30,7 @@ const headphones = (P) => { const g = new THREE.Group(), m = Std({ color: '#1718
 function other(R, look, x, z, yaw, pose, sit) { const P = new Person(look); P.pos.set(x, 0, z); P.yaw = yaw; R.root.add(P.group); R.people = [...(R.people ?? []), P]; R.tick.push((dt, t) => { if (R.worker && R.worker.state === 'gone' && R.level < 0.05) { P.group.visible = false; return; } P.group.visible = true; const p = P.rest(); if (sit) { p.sit = sit; p.feet = 0.36; } pose(p, P, t, dt); P.apply(dt); }); return P; }
 
 const S = (theme, need, look, make) => ({ theme, need, look, make });
-export const SCENES = {
+const SCENES = {
   // Titration. The colour in the flask is the progress.
   chem: S('lab', [1.4, 1.7], LOOKS.chem, (R, bx, s) => {
     const z = -2.0, top = 0.92, n = R.small ? 1.75 : 2.9; R.cabinet(bx - 0.3 + n / 2, z, n, 0.8, top, '#4a5a5c', '#17191b'); s.box('metal', '#5b5f63', 0.16, 0.014, 0.22, bx + 0.10, top + 0.007, z - 0.08); s.rod('metal', '#b4b8ba', 0.006, bx + 0.10, top, z - 0.15, bx + 0.10, top + 1.02, z - 0.15); for (const y of [0.66, 0.9]) s.rod('metal', '#83888b', 0.006, bx + 0.10, top + y, z - 0.15, bx, top + y, z); s.box('gloss', '#e4e4df', 0.16, 0.008, 0.16, bx, top + 0.004, z);

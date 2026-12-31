@@ -6,7 +6,7 @@ declare module 'fastify' {
   interface FastifyRequest { session: Session | null }
 }
 
-export type AuthDeps = { identity: Identity; google: Google; dataKey: Buffer; secure: boolean; /** The landing page */ welcome: string | undefined };
+type AuthDeps = { identity: Identity; google: Google; dataKey: Buffer; secure: boolean; /** The landing page */ welcome: string | undefined };
 const TEN_MINUTES = 600;
 // With __Host- the browser itself makes sure that no other address can set or read it.
 const key = (secure: boolean) => (secure ? '__Host-session' : 'session');

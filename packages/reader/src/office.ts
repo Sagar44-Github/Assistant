@@ -4,7 +4,7 @@ import { dayText, type Field, type Paper, paperOf, type Piece, Refused, tagsOf, 
 // Word, Excel and PowerPoint: a zip with a few XML files (6.21). Only the ones with words are opened. Macros, links and parts from outside are never looked at.
 
 const MOST = 80_000_000, ONE = 40_000_000;
-export type Parts = Map<string, string>;
+type Parts = Map<string, string>;
 /** The XML files in it, with a limit on what they may grow to */
 export function partsOf(zip: Uint8Array): Parts {
   let sum = 0;

@@ -19,7 +19,7 @@ export const timeText = (h: number, m: number) => `${two(h)}:${two(m)}`;
 
 const wordsOf = (t: string): Word[] => t.split(/\s+/).filter(Boolean).map((t) => ({ t, x: 0, y: 0, w: 0, h: 0, page: 0, by: 'data', sure: 1 }));
 /** Puts every field into its place, also when others reach over it */
-export function tableOf(rows: Field[][]): Table {
+function tableOf(rows: Field[][]): Table {
   const taken = new Set<string>(), cells: Cell[] = []; let cols = 0;
   rows.forEach((row, r) => { let c = 0; for (const f of row) { while (taken.has(`${r} ${c}`)) c++; const cs = Math.min(f.cs ?? 1, 200), rs = Math.min(f.rs ?? 1, rows.length - r); for (let a = 0; a < rs; a++) for (let b = 0; b < cs; b++) taken.add(`${r + a} ${c + b}`); cells.push({ r, c, rs, cs, words: wordsOf(f.t) }); c += cs; } cols = Math.max(cols, c); });
   // empty rows and columns go away
@@ -40,8 +40,8 @@ export function paperOf(pieces: Piece[], left: string[] = [], hidden = ''): Pape
 // ---------- the marks in web pages and office files ----------
 const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', hellip: '…', bull: '•', middot: '·', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', times: '×', deg: '°', euro: '€', pound: '£', copy: '©', eacute: 'é', egrave: 'è', auml: 'ä', ouml: 'ö', uuml: 'ü', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü', szlig: 'ß' };
 /** Only the usual names and numbers. What a file defines by itself is never looked up, that would be a trap. */
-export const plainOf = (s: string) => s.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(\w{2,8}));/gi, (all, d: string, x: string, n: string) => { const c = d ? +d : x ? parseInt(x, 16) : 0; return n ? NAMED[n] ?? all : c > 31 && c < 0x110000 && (c < 0xd800 || c > 0xdfff) ? String.fromCodePoint(c) : ' '; });
-export type Tag = { open: string; attr(name: string): string | undefined; single: boolean } | { close: string } | { text: string };
+const plainOf = (s: string) => s.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(\w{2,8}));/gi, (all, d: string, x: string, n: string) => { const c = d ? +d : x ? parseInt(x, 16) : 0; return n ? NAMED[n] ?? all : c > 31 && c < 0x110000 && (c < 0xd800 || c > 0xdfff) ? String.fromCodePoint(c) : ' '; });
+type Tag = { open: string; attr(name: string): string | undefined; single: boolean } | { close: string } | { text: string };
 /** One mark after the other. Comments and orders for the reader are left out. */
 export function* tagsOf(s: string): Generator<Tag> {
   const mark = /<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[([\s\S]*?)(?:\]\]>|$)|<!doctype[^[>]*(?:\[[\s\S]*?\]\s*)?>|<[!?][^>]*>|<\/([a-zA-Z][\w:.-]*)[^>]*>|<([a-zA-Z][\w:.-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>|([^<]+|<)/gi;

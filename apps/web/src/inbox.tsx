@@ -46,7 +46,7 @@ export function how(l: Letter): { words: string; check?: string } {
   return { words: all.length ? `${count(all.length, 'thing')} found` : 'I found no dates and nothing to do', ...(check && { check: `please check ${check}` }) };
 }
 /** One thing that was found, the way one would say it. */
-export function says(i: NewItem, today: string): string {
+function says(i: NewItem, today: string): string {
   const on = (d: string) => { const near = dayWords(d, today); return daysBetween(today, d) < 2 ? cap(near) : `On ${longDay(d)}`; };
   if (i.type === 'goal') return 'A goal. It gets time on days that have some left.';
   if (i.type === 'later') return 'No date yet. It waits until you give it one.';
@@ -55,7 +55,7 @@ export function says(i: NewItem, today: string): string {
   return `${i.kind === 'exam' ? 'Exam' : i.kind === 'task' ? 'To do, best' : 'Due'} ${daysBetween(today, i.day) < 2 ? dayWords(i.day, today) : `on ${longDay(i.day)}`}${i.time ? `, ${clock(minuteOf(i.time))}` : ''}. ${i.guessed ? (i.guess && i.guess !== i.minutes ? 'At your pace, I guess, it takes' : 'I guess it takes') : 'It takes'} ${mins(i.minutes)}.`;
 }
 /** Where in the text the things were found. Line ends and spaces may differ. */
-export function marksOf(text: string, finds: Find[]) {
+function marksOf(text: string, finds: Find[]) {
   let last = 0;
   return finds.flatMap((f, n) => {
     const m = placeOf(text, f.quote);

@@ -11,7 +11,7 @@ import { cap } from './today.tsx';
 import { short } from './why.tsx';
 
 const FEW = 30;
-export const useFinished = (on = true) => useQuery({ queryKey: ['done'], queryFn: api.finished, enabled: on });
+const useFinished = (on = true) => useQuery({ queryKey: ['done'], queryFn: api.finished, enabled: on });
 type State = 'fresh' | 'begun' | 'waits' | 'done';
 const HEADS: [State, string, string][] = [['fresh', 'Not begun', 'Everything has begun already.'], ['begun', 'Begun', 'Nothing is half done.'], ['waits', 'Waiting', 'Nothing waits for somebody else.'], ['done', 'Done', 'Nothing is finished yet.']];
 const stateOf = (i: Item): State => (i.waiting ? 'waits' : i.type === 'later' || i.left === i.minutes ? 'fresh' : 'begun');

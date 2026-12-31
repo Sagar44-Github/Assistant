@@ -11,8 +11,8 @@ export function sillThings(b, mx, px, top, z = 0.13) {
     const r = rng(9); b.put('matte', lathe([[0, 0], [0.06, 0], [0.078, 0.12], [0.07, 0.12], [0.065, 0.10], [0, 0.10]], 28), '#55483c', px, top, z - 0.03); for (let i = 0; i < 11; i++) { const a = i * 2.4, len = 0.22 + 0.26 * r(), g = new THREE.PlaneGeometry(0.034, len, 2, 8), P = g.attributes.position; for (let n = 0; n < P.count; n++) { const k = P.getY(n) / len + 0.5; P.setXYZ(n, P.getX(n) * (1 - k ** 3) * (0.7 + 0.6 * Math.sin(k * 3)), k * len, 0.10 * k * k * (0.4 + r() * 0.05) + Math.abs(P.getX(n)) * 0.3); } g.computeVertexNormals(); b.put('leaf', g, ['#3a4b34', '#46573a', '#2e3f2c'][i % 3], px + Math.cos(a) * 0.022, top + 0.09, z - 0.03 + Math.sin(a) * 0.022, a); }
 }
 const W = 1.74, H = 1.82, Y0 = 0.60, CX = [1.65, 6.05], WIDE = 3.3, TX = 0.42, TZ = -0.95, KNOB = 1.34, N = 38, TOP = Y0 + H - 0.10;
-export const light = (m) => smooth(430, 520, m) * (1 - smooth(970, 1070, m)); // how much day there is, end of December
-export const doing = (S, m) => (m < S.wake || m >= S.sleep ? 'sleep' : m >= S.sleep - 14 ? 'bed' : m < S.wake + 14 ? 'wake' : S.blocks.find((b) => m >= b.at && m < b.at + b.len)?.kind ?? 'free');
+const light = (m) => smooth(430, 520, m) * (1 - smooth(970, 1070, m)); // how much day there is, end of December
+const doing = (S, m) => (m < S.wake || m >= S.sleep ? 'sleep' : m >= S.sleep - 14 ? 'bed' : m < S.wake + 14 ? 'wake' : S.blocks.find((b) => m >= b.at && m < b.at + b.len)?.kind ?? 'free');
 
 function facade(env) {
   const S = new THREE.Scene(), mats = ownMaterials(), b = new Batch(8, mats), FR = '#8d867a'; S.environment = env; S.environmentIntensity = 0.05;
