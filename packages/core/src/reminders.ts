@@ -1,6 +1,6 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { and, eq, gte, inArray, notifications, notInArray, or, type PushPayload, type Tx } from '@app/db';
+import { and, eq, gte, inArray, notifications, notInArray, or, type PushPayload, send, type Tx } from '@app/db';
 import { addDays, clock, dayWords, glance, inDanger, longDay, mins, moment, names, nextDay, type CallKind, type Plan, usual, wall, watch } from '@app/domain';
 import type { Now } from './planning.ts';
 
@@ -60,16 +60,17 @@ function wishes(p: Plan, n: Now, told: ReadonlySet<string>): Wish[] {
 /** Makes the waiting messages fit the plan, in the same transaction as the change. `newDay`: what should have come while the server slept still comes, as long as it helps. */
 export async function remind(tx: Tx, n: Now, p: Plan, newDay = false) {
   const rows = await tx.select().from(notifications).where(and(notInArray(notifications.kind, ['test', 'late']), or(inArray(notifications.status, ['pending', 'sending']), gte(notifications.scheduledFor, plus(n.at, -1440))))).for('update');
-  const waiting = rows.filter((r) => r.status === 'pending' || r.status === 'sending'), told = rows.filter((r) => r.status !== 'cancelled' && !waiting.includes(r)), stay = new Set<string>(), fresh: Wish[] = [];
+  const waiting = rows.filter((r) => r.status === 'pending' || r.status === 'sending'), told = rows.filter((r) => r.status !== 'cancelled' && !waiting.includes(r)), stay = new Set<string>(), fresh: Wish[] = [], writes: Promise<unknown>[] = []; // they go out together at the end, in this order
   for (const w of wishes(p, n, new Set(told.flatMap((r) => (r.dedupeKey === `urgent:${n.today}` ? r.payload.items ?? [] : []))))) {
     const old = waiting.find((r) => r.dedupeKey === w.key), keeps = !!old && (w.kind === 'urgent' || (w.at <= n.at && old.scheduledFor <= n.at));
     if (old && (keeps || w.at > n.at)) {
       const scheduledFor = keeps ? old.scheduledFor : w.at, ttlS = Math.round((w.until.getTime() - scheduledFor.getTime()) / 1000);
       stay.add(old.id); // the same message with the news of now. One that is on its way right now stays as it is.
-      if (old.status === 'pending' && (scheduledFor.getTime() !== old.scheduledFor.getTime() || (!keeps && ttlS !== old.ttlS) || !isDeepStrictEqual(w.payload, old.payload))) await tx.update(notifications).set({ scheduledFor, payload: w.payload, ...(!keeps && { ttlS }) }).where(eq(notifications.id, old.id));
+      if (old.status === 'pending' && (scheduledFor.getTime() !== old.scheduledFor.getTime() || (!keeps && ttlS !== old.ttlS) || !isDeepStrictEqual(w.payload, old.payload))) writes.push(send(tx.update(notifications).set({ scheduledFor, payload: w.payload, ...(!keeps && { ttlS }) }).where(eq(notifications.id, old.id))));
     } else if ((w.at > n.at || (newDay && w.until > n.at)) && !told.some((r) => r.dedupeKey === w.key && w.kind !== 'urgent' && (!MOVES.includes(w.kind) || w.at.getTime() - r.scheduledFor.getTime() < 60 * MIN))) fresh.push(w);
   }
   const gone = waiting.filter((r) => !stay.has(r.id)).map((r) => r.id);
-  if (gone.length) await tx.update(notifications).set({ status: 'cancelled' }).where(inArray(notifications.id, gone));
-  if (fresh.length) await tx.insert(notifications).values(fresh.map((w) => ({ id: randomUUIDv7(), userId: n.userId, kind: w.kind, dedupeKey: w.key, level: w.level, scheduledFor: w.at, ttlS: Math.round((w.until.getTime() - w.at.getTime()) / 1000), payload: w.payload })));
+  if (gone.length) writes.push(send(tx.update(notifications).set({ status: 'cancelled' }).where(inArray(notifications.id, gone))));
+  if (fresh.length) writes.push(send(tx.insert(notifications).values(fresh.map((w) => ({ id: randomUUIDv7(), userId: n.userId, kind: w.kind, dedupeKey: w.key, level: w.level, scheduledFor: w.at, ttlS: Math.round((w.until.getTime() - w.at.getTime()) / 1000), payload: w.payload })))));
+  await Promise.all(writes);
 }

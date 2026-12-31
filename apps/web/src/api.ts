@@ -1,4 +1,4 @@
-import { City, Sky, Finished, Gone, Kept, Review, CallList, Changed, Device, FolderInside, Health, Hit, KeptLetter, Letter, Line, Me, type NewDevice, type NewLetter, type NewLine, type NewWrong, type Op, Papers, Plan, Proposal, Problem, TestReminder, Spot, Wrong } from '@app/domain';
+import { City, Sky, Finished, Gone, Kept, Review, CallList, Changed, Device, FileRoom, FolderInside, Health, Hit, KeptLetter, Letter, Line, Me, type NewDevice, type NewLetter, type NewLine, type NewWrong, type Op, Papers, Plan, Proposal, Problem, TestReminder, Spot, Wrong } from '@app/domain';
 import { z } from 'zod';
 
 /** `code` is one of the codes in @app/domain, or OFFLINE when nobody answered. */
@@ -59,13 +59,14 @@ export const api = {
   search: async (q: string) => z.array(Hit).parse(await call('POST', '/search', { q })),
   papers: async () => Papers.parse(await call('GET', '/papers')),
   /** The file goes as it is. What it is stands in a header, so its name is in no address. */
-  addPaper: async (what: { form: 'pdf' | 'photo' | 'text'; name: string; letter?: string }, file: Blob) => z.object({ id: z.uuid() }).parse(await call('POST', '/papers', new Blob([file]), { 'x-paper': encodeURIComponent(JSON.stringify(what)) }, 180_000)),
+  addPaper: async (what: { /** The same for every try, so it is only one paper */ id?: string; form: 'pdf' | 'photo' | 'text'; name: string; letter?: string }, file: Blob) => z.object({ id: z.uuid() }).parse(await call('POST', '/papers', new Blob([file]), { 'x-paper': encodeURIComponent(JSON.stringify(what)) }, 180_000)),
   setWords: (id: string, text: string) => call('POST', `/papers/${id}/words`, { text }),
   paperWords: async (id: string) => z.object({ text: z.string() }).parse(await call('GET', `/papers/${id}/words`)),
   paperFile: async (id: string) => (await call('GET', `/papers/${id}/file`, undefined, undefined, 120_000, true)) as Blob,
-  paperLetter: (id: string, letter: string) => call('POST', `/papers/${id}/letter`, { id: letter }),
   folder: async (id: string) => FolderInside.parse(await call('GET', `/folders/${id}`)),
   health: async () => Health.parse(await call('GET', '/health')),
+  /** Can photos and files be kept? */
+  files: async () => FileRoom.parse(await call('GET', '/files')),
   devices: async () => z.array(Device).parse(await call('GET', '/devices')),
   addDevice: async (d: NewDevice) => Device.parse(await call('POST', '/devices', d)),
   removeDevice: (id: string) => call('DELETE', `/devices/${id}`),

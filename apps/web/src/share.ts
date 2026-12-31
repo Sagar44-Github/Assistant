@@ -9,7 +9,7 @@ import { keepViews } from './views.ts';
 /** The files of a letter that has arrived. Nobody waits for them: they only count when the letter goes into a folder. What did not get through stays here. */
 export async function sendOriginals(letter: string, all: Original[], was: Partial<Waiting> = {}) {
   for (const [n, f] of all.entries()) {
-    try { await api.addPaper({ form: f.form, name: f.name, letter }, f.blob); } catch (e) {
+    try { await api.addPaper({ ...(f.id && { id: f.id }), form: f.form, name: f.name, letter }, f.blob); } catch (e) {
       if (e instanceof ApiError && ['VALIDATION_FAILED', 'TOO_LARGE'].includes(e.code)) continue; // the letter is there, only its file cannot be kept
       await outbox.put({ ...was, name: f.name, originals: all.slice(n), sent: letter }); return false;
     }

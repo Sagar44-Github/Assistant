@@ -19,6 +19,19 @@ export function createIdentity({ db, now, allowed }: { db: Db; now: () => Date; 
   const may = (email: string) => allowed.includes(email.toLowerCase());
   const end = (created: Date, at: Date) => new Date(Math.min(at.getTime() + SLIDING, created.getTime() + LONGEST));
 
+  async function look(token: string): Promise<Session | null> {
+    const at = now(), tokenHash = hash(token), [s] = await db.lookBySession(tokenHash, at, (tx) => tx.select({ userId: sessions.userId, id: sessions.id, createdAt: sessions.createdAt, lastSeenAt: sessions.lastSeenAt, expiresAt: sessions.expiresAt, email: users.email, name: users.displayName, timezone: users.timezone })
+      .from(sessions).innerJoin(users, eq(users.id, sessions.userId)).where(eq(sessions.tokenHash, tokenHash)));
+    if (!s || !may(s.email)) return null;
+    let { expiresAt } = s;
+    if (at.getTime() - s.lastSeenAt.getTime() > HOUR) { // once an hour is enough, every write costs traffic
+      expiresAt = end(s.createdAt, at);
+      await db.asUser(s.userId, async (tx) => { await back(tx, s.userId, at); await tx.update(sessions).set({ lastSeenAt: at, expiresAt }).where(eq(sessions.id, s.id)); });
+    }
+    return { userId: s.userId, sessionId: s.id, email: s.email, name: s.name, timezone: s.timezone, expiresAt };
+  }
+  const looking = new Map<string, Promise<Session | null>>();
+
   return {
     /** Who comes from the sign-in service gets a session, if the address is on the list. The first time, the user is created. */
     async signIn(p: Person, userAgent: string): Promise<{ token: string; expiresAt: Date }> {
@@ -38,20 +51,11 @@ export function createIdentity({ db, now, allowed }: { db: Db; now: () => Date; 
     },
 
     /** The session behind a cookie, or null. Taking an address off the list also ends its open sessions. */
-    async session(token: string): Promise<Session | null> {
-      const at = now(), tokenHash = hash(token), userId = await db.system.sessionUser(tokenHash, at);
-      if (!userId) return null;
-      return db.asUser(userId, async (tx) => {
-        const [s] = await tx.select({ id: sessions.id, createdAt: sessions.createdAt, lastSeenAt: sessions.lastSeenAt, expiresAt: sessions.expiresAt, email: users.email, name: users.displayName, timezone: users.timezone })
-          .from(sessions).innerJoin(users, eq(users.id, sessions.userId)).where(eq(sessions.tokenHash, tokenHash));
-        if (!s || !may(s.email)) return null;
-        let { expiresAt } = s;
-        if (at.getTime() - s.lastSeenAt.getTime() > HOUR) { // once an hour is enough, every write costs traffic
-          expiresAt = end(s.createdAt, at); await back(tx, userId, at);
-          await tx.update(sessions).set({ lastSeenAt: at, expiresAt }).where(eq(sessions.id, s.id));
-        }
-        return { userId, sessionId: s.id, email: s.email, name: s.name, timezone: s.timezone, expiresAt };
-      });
+    session(token: string): Promise<Session | null> {
+      // The app asks for many things at once when it opens. They share one look at the key. The answer is never kept for later, so signing out counts at once.
+      const l = looking.get(token) ?? look(token).finally(() => looking.delete(token));
+      looking.set(token, l);
+      return l;
     },
 
     signOut: (s: Session) => db.asUser(s.userId, async (tx) => {

@@ -149,7 +149,7 @@ describe('signing in', () => {
     expect(await go('/v1/auth/google/callback?error=access_denied', { signin: a.signin })).toBe('/start?problem=SIGN_IN_FAILED');
   });
   it('without a session there is nothing to see', async () => {
-    for (const url of ['/v1/me', '/v1/health', '/v1/devices', '/v1/notifications/test']) expect(code(await app.inject({ url, cookies: { session: 'made-up' } }))).toBe('UNAUTHENTICATED');
+    for (const url of ['/v1/me', '/v1/health', '/v1/files', '/v1/devices', '/v1/notifications/test']) expect(code(await app.inject({ url, cookies: { session: 'made-up' } }))).toBe('UNAUTHENTICATED');
   });
   it('signing out ends the session on the server, not only in the browser', async () => {
     const u = await signIn(ME);
@@ -307,6 +307,7 @@ describe('the timer', () => {
     await tick.minute();
     const u = await signIn(ME);
     expect((await u.call({ url: '/v1/health' })).json()).toMatchObject({ lastTick: clock.now().toISOString(), lastBackup: null });
+    expect((await u.call({ url: '/v1/files' })).json()).toEqual({ state: 'here', missing: [] });
   });
   it('throws old things away once a day', async () => {
     const u = await signIn(ME), id = (await u.call({ url: '/v1/me' })).json().id, old = new Date(clock.now().getTime() - 15 * 86_400_000);

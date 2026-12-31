@@ -44,6 +44,9 @@ const commands: Record<string, () => Promise<void>> = {
       console.table(rows);
       const { rows: [odd] } = await c.query("select count(*) filter (where title ~* '^(test|asdf|abc|xyz|foo|hello|try|123)') ::int as \"look like a trial\", count(*) filter (where status = 'archived')::int as \"put away\", count(*)::int as \"all things\" from items");
       console.table(odd);
+      // A photo from the inbox has its file in `papers` as soon as the phone was online. Without one it may be left from an upload that broke off, but only the user can know that.
+      const { rows: [left] } = await c.query("select count(*) filter (where s.done_at is null)::int as \"in the inbox without their file\", count(*) filter (where s.done_at is not null)::int as \"sorted already\" from inbox_sources s where s.kind in ('photo', 'pdf') and s.created_at < now() - interval '1 day' and not exists (select 1 from papers p where p.letter_id = s.id)");
+      console.table(left);
     } finally { await c.end(); }
   },
   async backup() {

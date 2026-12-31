@@ -4,11 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { inflateRawSync } from 'node:zlib';
-import { asc, changeSets, folders, inboxSources, isNull, items, papers, users } from '@app/db';
+import { asc, changeSets, type Db, folders, inboxSources, isNull, items, papers, users } from '@app/db';
 import { type Changed, type Op, type OwnPage, type Proposal } from '@app/domain';
+import type { Llm } from '@app/llm';
 import { fakeClock, testDatabase } from '@app/testkit';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { createAccount, createChanges, createPapers, folderStore, search } from './index.ts';
+import { createAccount, createChanges, createInbox, createPapers, folderStore, search, type Store } from './index.ts';
 import { notesFor } from './memory.ts';
 
 let t: Awaited<ReturnType<typeof testDatabase>>;
@@ -21,7 +22,7 @@ async function person() {
   const asks: string[] = [], send = async (...ops: Op[]) => { const r = await changes.apply(id, randomUUIDv7(), ops) as Changed | Proposal; if ('ask' in r) { asks.push(r.ask); return changes.apply(id, randomUUIDv7(), ops, r.seq) as Promise<Changed>; } return r; };
   const all = () => t.db.asUser(id, async (tx) => ({ folders: (await tx.select().from(folders).orderBy(asc(folders.id))).map((f) => ({ ...f, updatedAt: null })), papers: await tx.select().from(papers).where(isNull(papers.goneAt)).orderBy(asc(papers.id)), // what is deleted goes for real in a week
      items: (await tx.select().from(items).orderBy(asc(items.id))).map((i) => ({ ...i, updatedAt: null })), letters: await tx.select().from(inboxSources) }));
-  const file = (text: string, form: 'pdf' | 'photo' = 'pdf', letter?: string) => box.add(id, { form, name: 'A file', ...(letter && { letter }) }, Readable.from([Buffer.from(text.slice(0, 2)), Buffer.from(text.slice(2))]), text.length);
+  const file = (text: string, form: 'pdf' | 'photo' = 'pdf', letter?: string, paper = randomUUIDv7(), of = box) => of.add(id, { id: paper, form, name: 'A file', ...(letter && { letter }) }, Readable.from([Buffer.from(text.slice(0, 2)), Buffer.from(text.slice(2))]), text.length);
   return { id, clock, dir, changes, box, asks, send, all, file };
 }
 const page: OwnPage = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Slow in chemistry' }] }] };
@@ -78,14 +79,53 @@ it('a file is what it says, comes back whole, and is thrown away for real only a
   await u.send({ op: 'paper.set', id, folder: f });
   expect(Buffer.concat(await (await u.box.open(u.id, id)).body.toArray()).toString()).toBe('%PDF-1.7 all of it');
   u.clock.add({ days: 2 }); await u.box.clean();
-  expect(readdirSync(join(u.dir, u.id))).toEqual([id]); // the lost one is gone, this one stays
+  expect(readdirSync(join(u.dir, u.id))).toHaveLength(1); // the lost one is gone, this one stays
   expect((await u.all()).papers.map((p) => p.id)).not.toContain(lost);
   await u.send({ op: 'paper.drop', id });
   await u.box.clean();
-  expect(readdirSync(join(u.dir, u.id))).toEqual([id]);
+  expect(readdirSync(join(u.dir, u.id))).toHaveLength(1);
   u.clock.add({ days: 8 }); await u.box.clean();
   expect(readdirSync(join(u.dir, u.id))).toEqual([]);
   expect((await u.box.list(u.id)).used).toBe(0);
+});
+
+it('when it breaks off, nothing is left lying around, and the same photo sent again is one paper', async () => {
+  const u = await person(), id = randomUUIDv7(), there = () => (existsSync(join(u.dir, u.id)) ? readdirSync(join(u.dir, u.id)).length : 0), rows = () => t.db.asUser(u.id, (tx) => tx.select().from(papers));
+  const disk = folderStore(u.dir), other = (store: Partial<Store>, db: Partial<Db> = {}) => createPapers({ db: { ...t.db, ...db }, now: u.clock.now, store: { ...disk, ...store } }), read = createInbox({ db: t.db, llm: { on: false, complete: async () => ({ ok: false, why: 'off' }) } as unknown as Llm, now: u.clock.now, onError: (e) => { throw e; } });
+  const letter = { kind: 'photo' as const, name: 'A file', pages: [{ text: 'Exam on 12 February' }] };
+  // the place for the files does not answer: no paper, no file, and a letter cannot be made for it
+  await expect(u.file('\xff\xd8\xff', 'pdf', undefined, id, other({ put: () => Promise.reject(new Error('down')) }))).rejects.toThrow('down');
+  await expect(read.submit(u.id, { ...letter, paper: id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  expect([await rows(), there(), await read.list(u.id, false)]).toEqual([[], 0, []]);
+  // the phone goes away in the middle
+  const cut = Readable.from((async function* () { yield Buffer.from('%PDF-1.7 ha'); throw new Error('gone'); })());
+  await expect(u.box.add(u.id, { id, form: 'pdf', name: 'A file' }, cut, 100)).rejects.toThrow();
+  const dead = Readable.from([Buffer.from('%PDF-1.7')]); dead.destroy(); // it was gone before anybody listened
+  await expect(u.box.add(u.id, { id, form: 'pdf', name: 'A file' }, dead, 100)).rejects.toThrow();
+  expect([await rows(), there()]).toEqual([[], 0]);
+  // the file is stored, then the database fails. Taking it back works, or it fails as well and the cleaning does it.
+  for (const lasting of [false, true]) {
+    let n = 0; const db = { asUser: ((...a: Parameters<Db['asUser']>) => (++n === 2 || (lasting && n > 2) ? Promise.reject(new Error('no database')) : t.db.asUser(...a))) as Db['asUser'] };
+    await expect(u.file('%PDF-1.7 b', 'pdf', undefined, id, other({}, db))).rejects.toThrow('no database');
+    expect([(await rows()).length, there(), (await u.box.list(u.id)).papers]).toEqual(lasting ? [1, 1, []] : [0, 0, []]);
+  }
+  // now it works: sent again, sent twice, and sent once more after the answer got lost
+  await u.file('%PDF-1.7 b', 'pdf', undefined, id); await u.file('%PDF-1.7 b', 'pdf', undefined, id);
+  expect([(await rows()).map((p) => [p.id, p.size, p.goneAt]), there()]).toEqual([[[id, 10, null]], 1]);
+  const twin = randomUUIDv7(), both = await Promise.allSettled([1, 2].map(() => u.file('%PDF-1.7 c', 'pdf', undefined, twin)));
+  expect(both.some((r) => r.status === 'fulfilled')).toBe(true); expect([(await u.box.list(u.id)).papers.length, there()]).toEqual([2, 2]);
+  // the letter and its paper know each other, also when it is sent twice
+  const a = await read.submit(u.id, { ...letter, paper: id }), b = await read.submit(u.id, { ...letter, paper: id });
+  expect([b, (await rows()).find((p) => p.id === id)!.letterId, (await read.list(u.id, false)).length]).toEqual([a, a.id, 1]);
+});
+
+it('what is left of a try that nobody finished is thrown away after a week', async () => {
+  const u = await person(), id = randomUUIDv7(); let n = 0;
+  const half = createPapers({ db: { ...t.db, asUser: ((...a: Parameters<Db['asUser']>) => (++n > 1 ? Promise.reject(new Error('no database')) : t.db.asUser(...a))) as Db['asUser'] }, now: u.clock.now, store: folderStore(u.dir) });
+  await expect(u.file('%PDF-1.7 b', 'pdf', undefined, id, half)).rejects.toThrow('no database');
+  expect(readdirSync(join(u.dir, u.id))).toHaveLength(1);
+  u.clock.add({ days: 8 }); await u.box.clean();
+  expect(readdirSync(join(u.dir, u.id))).toEqual([]);
 });
 
 it('what is written down is found again, and goes along when the AI guesses how long something takes', async () => {

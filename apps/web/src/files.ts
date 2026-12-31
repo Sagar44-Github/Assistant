@@ -43,7 +43,7 @@ async function photo(file: File, name: string, tell: Tell): Promise<Part> {
   tell(`I read ${name}…`);
   const seen = await look(file, 0), good = seen?.sheet && !poor(seen.sheet) ? documentOf([seen.sheet]).pages[0] : undefined, own = seen ? null : await drawn(file);
   const guess = seen?.sheet && !good ? say(seen.sheet.words).slice(0, 20_000) : '', help = good?.text ? await helpFor([good], [0], [{ page: 0, blob: seen!.picture, on: [0, 0, 1000, 1000] }]) : undefined;
-  return { kind: 'photo', name, pages: [good?.text ? good : own ?? { ...await pictureOf(seen!.picture), ...(guess && { guess }) } as NewPage], ...(help && { help }), ...(good?.text && { flat: seen!.picture }), file: { form: 'photo', name, blob: seen?.own ?? new Blob([Uint8Array.from(atob((own as { picture: string }).picture.split(',')[1]!), (c) => c.charCodeAt(0))], { type: 'image/jpeg' }) }, ...(seen?.bad && { bad: seen.bad }), ...(!seen?.sheet && { unread: file }) };
+  return { kind: 'photo', name, pages: [good?.text ? good : own ?? { ...await pictureOf(seen!.picture), ...(guess && { guess }) } as NewPage], ...(help && { help }), ...(good?.text && { flat: seen!.picture }), file: { id: crypto.randomUUID(), form: 'photo', name, blob: seen?.own ?? new Blob([Uint8Array.from(atob((own as { picture: string }).picture.split(',')[1]!), (c) => c.charCodeAt(0))], { type: 'image/jpeg' }) }, ...(seen?.bad && { bad: seen.bad }), ...(!seen?.sheet && { unread: file }) };
 }
 
 /** A PDF gives its words in the order one reads them (`packages/reader`). What is a picture in it, or has broken letters, is read like a photo. */
@@ -66,7 +66,7 @@ async function pdf(file: File, name: string, tell: Tell): Promise<Part> {
     }
     const { pages: read, hidden } = await doc.write(extra), where: number[] = [], pages = doc.pages.reduce<NewPage[]>((l, s, k) => { where.push(l.length); return [...l, ...(read[k]!.text ? [read[k]!] : []), ...(pictures.get(s.page) ?? [])]; }, []), help = shots.length ? await helpFor(read, where, shots) : undefined;
     const note = [doc.total > MOST.pages && `I take the first ${MOST.pages} of ${doc.total} pages.`, left && `${left} ${left === 1 ? 'picture' : 'pictures'} in it ${left === 1 ? 'is' : 'are'} left out, that is more than I can read at once.`, doc.broken.length && `I cannot open page ${doc.broken.join(', ')}.`, hidden.length > 3 && 'It has words that one cannot see. I did not use them.'].filter(Boolean).join(' ');
-    return { kind: 'pdf', name, pages, ...(help && { help }), file: { form: 'pdf', name, blob: file }, ...(note && { note }), ...(unread && { unread: file }) };
+    return { kind: 'pdf', name, pages, ...(help && { help }), file: { id: crypto.randomUUID(), form: 'pdf', name, blob: file }, ...(note && { note }), ...(unread && { unread: file }) };
   } finally { await doc.close(); }
 }
 

@@ -17,7 +17,7 @@ export type LetterPage = NewPage | { text: string; hard: true; from?: number[][]
 
 export const LETTERS = { text: 'A text', photo: 'A photo', pdf: 'A PDF', file: 'A file' } as const;
 const kind = z.enum(Object.keys(LETTERS) as [keyof typeof LETTERS, ...(keyof typeof LETTERS)[]]);
-export const NewLetter = z.strictObject({ kind, name: z.string().trim().min(1).max(120), pages: z.array(NewPage).min(1).max(MOST.pages + 1) })
+export const NewLetter = z.strictObject({ kind, name: z.string().trim().min(1).max(120), pages: z.array(NewPage).min(1).max(MOST.pages + 1), /** The paper it is made from. It has to be there already. */ paper: z.uuid().optional() })
   .refine((l) => l.pages.filter((p) => 'picture' in p).length <= MOST.pictures && l.pages.reduce((n, p) => n + ('text' in p ? p.text.length : 0), 0) <= MOST.letters, { path: ['pages'] });
 export type NewLetter = z.infer<typeof NewLetter>;
 

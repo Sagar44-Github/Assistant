@@ -78,3 +78,6 @@ export type TestReminder = z.infer<typeof TestReminder>;
 
 export const Health = z.object({ lastTick: when.nullable(), lastBackup: when.nullable(), startedAt: when, /** Bytes, 500 MB are free */ size: z.number(), /** Questions to the AI today */ asked: z.int() });
 export type Health = z.infer<typeof Health>;
+/** The place for photos and files. `here`: a folder on this computer. `missing`: these settings are empty. `down`: it does not answer, that is mostly over soon. The others are mistakes in the settings. */
+export const FileRoom = z.object({ state: z.enum(['ready', 'here', 'missing', 'key', 'bucket', 'address', 'down']), missing: z.array(z.string()) });
+export type FileRoom = z.infer<typeof FileRoom>;

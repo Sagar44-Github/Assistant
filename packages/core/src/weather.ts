@@ -28,7 +28,7 @@ export function createWeather({ db, now, load = fetchWeather, onError }: { db: D
     },
     /** Asked once an hour at most for each place, and only when somebody looks. Empty: no city, or nothing is known, then it looks as always. */
     async sky(userId: string): Promise<Sky | null> {
-      const [u] = await db.asUser(userId, (tx) => tx.select({ city: users.city }).from(users).where(eq(users.id, userId))), c = u?.city; if (!c) return null;
+      const [u] = await db.look(userId, (tx) => tx.select({ city: users.city }).from(users).where(eq(users.id, userId))), c = u?.city; if (!c) return null;
       const at = now().getTime(), key = `${coarse(c.lat)} ${coarse(c.lon)}`, old = kept.get(key); if (old && old.until > at) return old.sky;
       try {
         const { current: w } = Current.parse(await load(`https://api.open-meteo.com/v1/forecast?latitude=${coarse(c.lat)}&longitude=${coarse(c.lon)}&current=weather_code,cloud_cover,temperature_2m,snow_depth&timezone=auto`));

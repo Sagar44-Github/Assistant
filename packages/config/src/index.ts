@@ -17,7 +17,7 @@ const about = {
   VAPID_PRIVATE_KEY: 'Private key for push messages',
   OIDC_ISSUER: 'Who confirms the sign-in. Only different from Google in local tests.',
   FILES_URL: 'Where the files of the folders lie: the address of the Supabase project, for example https://abc.supabase.co. Empty on this computer.',
-  FILES_KEY: 'The secret key of the Supabase project, only for the files',
+  FILES_KEY: 'The secret key of the Supabase project, only for the files. Online both are needed: without them the app runs, but keeps no photos and files, and says so in Settings',
   FILES_DIR: 'Only on this computer: the folder for the files',
   AI_KEY: 'The key from Groq: photos, and the second one for texts. Without any AI key the app works, but nothing is read by itself.',
   AI_KEY_OPENROUTER: 'The key from OpenRouter: GLM 5.3, the first one for texts and the chat',
@@ -55,7 +55,7 @@ const schema = z.object({
   WHATSAPP_NUMBER: z.string().transform((v) => v.replace(/[\s()+-]/g, '')).pipe(z.string().regex(/^\d{8,15}$/, 'must be a telephone number with the country')).optional(),
   WHATSAPP_SECRET: z.string().regex(/^[0-9a-f]{32}$/, 'must be 32 letters and digits').optional(),
   WHATSAPP_WORD: z.string().min(12, 'needs at least 12 characters').optional(),
-}).refine((c) => c.PUBLIC_URL.startsWith('http:') || (!!c.FILES_URL && !!c.FILES_KEY), { path: ['FILES_KEY'], message: 'FILES_URL and FILES_KEY are both needed outside of this computer, and one of them is empty. Files would be lost without them.' });
+});
 
 export type Config = z.output<typeof schema>;
 

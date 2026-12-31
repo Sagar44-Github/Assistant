@@ -57,6 +57,8 @@ A key sent with every change makes sure that sending it twice does nothing twice
 4. The user sees every found thing beside the piece of the page it came from, and says yes or no.
 5. The yes is one change set, so one undo takes all of it back.
 
+**A file for a folder** goes the other way round: first the file, then the letter. The phone gives each file its `id`, so sending it again never makes a second one. The storage and the database cannot change in one step, so `papers.ts` first writes a row that is marked as deleted, then stores the file, and only then takes the mark away. Wherever that breaks off, nothing is shown and nothing is in the inbox, and the daily cleaning removes what is left. A letter made from a paper is refused if the paper is not there.
+
 Texts and photos wait in the inbox if no AI answers. Several free providers stand behind each other (`freeModels` in `packages/llm/src/index.ts`), only such that neither keep nor train on what they get. Without any key everything can still be typed in by hand.
 
 ## 5. Every minute
@@ -83,6 +85,18 @@ PostgreSQL with Drizzle. The schema is in `packages/db/src/schema.ts`, the migra
 | `notifications` | Reminders: waiting, sent, or dropped |
 | `mistakes` | "This was wrong" notes: numbers and codes only, no names |
 | `llm_calls`, `audit_log`, `heartbeats` | Counts of AI calls, sign-ins, and when the timer last ran |
+
+**Every trip counts.** The database may stand far away, so the number of trips decides how fast a page is, not the questions themselves. `packages/db/src/client.ts` sends questions that do not need each other together (pipelining):
+
+| Use | For |
+| --- | --- |
+| `look` | Only reading, one picture of one moment. Put all questions into one `Promise.all`, that is one trip. |
+| `asUser` | Reading and writing |
+| `alone` | The same, one at a time for each user |
+| `lookBySession` | Who is signed in, and what they ask for, in one trip |
+| `send` | Sends one question now. Needed where the order matters, because Drizzle sends a question only when somebody waits for it. |
+
+The five connections are opened at the start and stay open. When one breaks, `look` asks again on another one. A change is not repeated by itself, because nobody knows if it arrived. An `await` inside a loop over rows is a mistake here.
 
 **Row-level security.** The app connects as the role `app`, which cannot go around the policies. Without `app.user_id` it sees no row at all. The server refuses to start with a role that sees everything. `packages/db/src/security.db.test.ts` tries to read and write the rows of somebody else in every table.
 

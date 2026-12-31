@@ -1,8 +1,8 @@
 import { above, belongs, dayWords, daysBetween, type Folder, inside, type Item, kindOf, KINDS_OF_PAPER, longDay, megabytes, openIn, projectOf, misplaced, type Op, type Paper, type PaperKind, type Plan, ROOM, rows, tree } from '@app/domain';
-import { Button, Fact, Field, Page, Picks, Sheet } from '@app/ui';
+import { Button, Fact, Field, Page, Picks, Row, Sheet } from '@app/ui';
 import type { Visit } from '@app/ui/stage';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, lazy, type RefObject, Suspense, useEffect, useRef, useState } from 'react';
+import { type FormEvent, lazy, type RefObject, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api.ts';
 import type { Send } from './changes.ts';
 import { go } from './device.ts';
@@ -68,7 +68,7 @@ export function Folders({ plan, at, tz, send, say, onHole, onOpen, onNew, onRead
         {tab === 'folders' && <ul className="list">{list(kids)}</ul>}
         {tab === 'papers' && (mine.length ? <ul className="list">{mine.map((p) => <li key={p.id}><button type="button" className="name" onClick={() => { sound('slide'); look(p.id); }}><b>{p.name}</b><span>{p.used ?? (p.form === 'link' ? new URL(p.url!).host : KINDS_OF_PAPER[p.kind])}</span></button></li>)}</ul> : <p className="small">No papers yet. A syllabus, a photo of the board, a link: put in what belongs to it.</p>)}
         {tab === 'todo' && <>{project && <p className={project.state ? 'lamp' : 'small'}>{project.words.join(' ')}</p>}{todo.length ? <ul className="list">{todo.map((i) => <li key={i.id}><button type="button" className="name" onClick={() => onOpen(i.id)}><b>{i.title}</b><span>{lineOf(i, plan, tz)}{i.folder !== f.id && `, in ${all.find((x) => x.id === i.folder)?.name}`}</span></button></li>)}</ul> : <p className="small">Nothing to do in here.</p>}
-          {!!inner.data?.done.length && <><h2>Done</h2><ul className="list">{inner.data.done.map((d) => <li key={d.id} className="is-done"><span className="line"><b>{d.title}</b></span></li>)}</ul></>}</>}
+          {!!inner.data?.done.length && <><h2>Done</h2><ul className="list">{inner.data.done.map((d) => <Row key={d.id} name={d.title} done />)}</ul></>}</>}
         {tab === 'page' && (inner.data ? <Suspense fallback={<p className="small">One moment</p>}><Own key={f.id} folder={f} page={own} plan={plan} send={send} say={say} onOpen={onOpen} /></Suspense> : <p className="small">{inner.isError ? said(inner.error) : 'One moment'}</p>)}
         <div className="actions">{tab === 'todo' ? <Button onClick={onNew}>New task in here</Button> : tab !== 'page' && <Button onClick={() => ask('put')}>Put something in</Button>}<Button onClick={() => ask('more')}>Change folder</Button></div>
       </Page>
@@ -106,16 +106,15 @@ function OnePaper({ paper: p, plan, send, say, onRead, onClose }: Pick<Props, 'p
 }
 /** A kept paper goes to the Inbox once more, to be looked through for dates. */
 async function readPaper(p: Paper) {
-  const name = p.name, letter = p.form === 'text' ? letterOf((await api.paperWords(p.id)).text, []) : letterOf('', [await partOf(new File([await api.paperFile(p.id)], name))]), { id } = await api.throwIn({ ...letter, name });
-  await api.paperLetter(p.id, id);
-  return id;
+  const name = p.name, letter = p.form === 'text' ? letterOf((await api.paperWords(p.id)).text, []) : letterOf('', [await partOf(new File([await api.paperFile(p.id)], name))]);
+  return (await api.throwIn({ ...letter, name, paper: p.id })).id;
 }
 
 /** What only lies there costs no reading: its words are kept, and it can be looked through later. */
 const LOOKS: Record<PaperKind, boolean> = { syllabus: true, timetable: true, other: true, material: false, notes: false };
 /** A photo, a file or a link goes into a folder. The app says where it thinks it belongs, you decide. */
 function PutIn({ plan, into, send, say, onRead, onWrite, onClose }: Pick<Props, 'plan' | 'send' | 'say' | 'onRead'> & { into: Folder | null; onWrite?(): void; onClose(): void }) {
-  const [part, take] = useState<Part | 'link' | null>(null), [busy, wait] = useState(false), [wrong, tell] = useState(''), [kind, call] = useState<PaperKind>('other'), [to, choose] = useState(into?.id ?? ''), [picking, pick] = useState(false), camera = useRef<HTMLInputElement>(null), files = useRef<HTMLInputElement>(null), folder = plan.folders.find((f) => f.id === to);
+  const [part, take] = useState<Part | 'link' | null>(null), [busy, wait] = useState(false), [wrong, tell] = useState(''), [kind, call] = useState<PaperKind>('other'), [to, choose] = useState(into?.id ?? ''), [picking, pick] = useState(false), camera = useRef<HTMLInputElement>(null), files = useRef<HTMLInputElement>(null), folder = plan.folders.find((f) => f.id === to), paper = useMemo(() => (part && part !== 'link' && part.file?.id) || crypto.randomUUID(), [part]);
   const open = async (input: HTMLInputElement) => {
     const file = input.files?.[0]; input.value = ''; if (!file) return;
     wait(true); tell('');
@@ -128,10 +127,14 @@ function PutIn({ plan, into, send, say, onRead, onWrite, onClose }: Pick<Props, 
     wait(true); tell('');
     try {
       if (part === 'link') { const typed = String(f.get('url')).trim(), url = /^https?:/i.test(typed) ? typed : `https://${typed}`; if (await send({ op: 'paper.link', id: crypto.randomUUID(), folder: folder.id, name: name || new URL(url).host, url })) return onClose(); return wait(false); }
-      const text = part.pages.map((p) => ('text' in p ? p.text : '')).join('\n\n').trim(), whole = part.pages.every((p) => 'text' in p), letter = LOOKS[kind] ? (await api.throwIn({ ...letterOf('', [part]), name })).id : undefined;
-      const { id } = await api.addPaper({ form: part.file?.form ?? 'text', name, ...(letter && { letter }) }, part.file?.blob ?? new Blob([text]));
-      if (text && (whole || !letter)) await api.setWords(id, text); // a page without words is read with the letter, if there is one
-      if (await send({ op: 'paper.set', id, folder: folder.id, kind })) { sound('case'); if (letter) onRead(letter); return onClose(); }
+      const text = part.pages.map((p) => ('text' in p ? p.text : '')).join('\n\n').trim(), whole = part.pages.every((p) => 'text' in p), letter = LOOKS[kind] ? { ...letterOf('', [part]), name, paper } : null;
+      // First the file is safe in its folder, only then I look for dates. If it breaks off in between, "Put it in" goes on with the same paper.
+      await api.addPaper({ id: paper, form: part.file?.form ?? 'text', name }, part.file?.blob ?? new Blob([text]));
+      if (text && (whole || !letter)) await api.setWords(paper, text); // a page without words is read with the letter, if there is one
+      if (!(await send({ op: 'paper.set', id: paper, folder: folder.id, kind, name }))) return wait(false);
+      sound('case');
+      if (letter) try { onRead((await api.throwIn(letter)).id); } catch (x) { say(`${name} lies safely in ${folder.name}, but I could not look for dates in it: ${said(x)} Open it there and choose "Look for dates in it".`); }
+      return onClose();
     } catch (x) { tell(x instanceof TypeError ? 'This is not a link. It looks like example.com/page.' : said(x)); }
     wait(false);
   };

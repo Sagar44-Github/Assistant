@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
-import { ConfigError, loadConfig } from '@app/config';
-import { createCalendar, createChanges, createHistory, createChat, createGoogle, createIdentity, createInbox, createNotifications, createPapers, createWeather, createWhatsapp, folderStore, supabaseStore } from '@app/core';
+import { ConfigError, isLocal, loadConfig } from '@app/config';
+import { createCalendar, createChanges, createHistory, createChat, createGoogle, createIdentity, createInbox, createNotifications, createPapers, createWeather, createWhatsapp, chooseStore } from '@app/core';
 import { createDb } from '@app/db';
 import { createLlm, freeModels } from '@app/llm';
 import { createPusher } from '@app/notify';
@@ -16,6 +16,7 @@ try { config = loadConfig(process.env); } catch (e) {
 
 const now = () => new Date();
 const db = createDb(config.DATABASE_URL, { onError: (e) => app.log.error({ kind: e.name }, 'database connection lost') });
+void db.warm().catch(() => undefined); // if the database does not answer, the next line says so
 if (await db.system.seesEverything()) {
   console.error('The app cannot start. DATABASE_URL must use the role "app", not the owner of the database.');
   process.exit(1);
@@ -26,7 +27,7 @@ const changes = createChanges({ db, now });
 const failed = (job: string, e: unknown) => app.log.error({ job, kind: e instanceof Error ? e.name : 'unknown', code: (e as { cause?: { code?: string } }).cause?.code }, 'job failed');
 const llm = createLlm({ models: freeModels({ groq: config.AI_KEY, openrouter: config.AI_KEY_OPENROUTER, cloudflare: config.AI_KEY_CLOUDFLARE, account: config.AI_ACCOUNT_CLOUDFLARE }) });
 const inbox = createInbox({ db, now, onError: (e) => failed('letter', e), llm }), chat = createChat({ db, changes, inbox, llm, now });
-const papers = createPapers({ db, now, store: config.FILES_URL && config.FILES_KEY ? supabaseStore({ url: config.FILES_URL, key: config.FILES_KEY }) : folderStore(config.FILES_DIR ?? fileURLToPath(new URL('../../../.cache/files', import.meta.url))) });
+const papers = createPapers({ db, now, store: chooseStore({ url: config.FILES_URL, key: config.FILES_KEY, dir: isLocal(config) ? (config.FILES_DIR ?? fileURLToPath(new URL('../../../.cache/files', import.meta.url))) : undefined }) });
 const { WHATSAPP_NUMBER: number, WHATSAPP_SECRET: secret, WHATSAPP_WORD: word } = config;
 const whatsapp = createWhatsapp({ db, inbox, dataKey: config.DATA_KEY, allowed: config.ALLOWED_EMAILS, now, settings: number && secret && word ? { number, secret, word } : undefined });
 const calendar = createCalendar({ db, changes, dataKey: config.DATA_KEY, now, onError: (e) => failed('calendar', e) });

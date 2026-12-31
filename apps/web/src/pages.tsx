@@ -7,6 +7,7 @@ import { ApiError, api } from './api.ts';
 import { fuse, useBoard } from './board.ts';
 import { type Effects, go, remember, useOnline, useStored } from './device.ts';
 import { sound } from './sound.ts';
+import { broken, FileRoomSheet, roomNote, useFileRoom } from './store.tsx';
 import type { Send } from './changes.ts';
 import { type Calls, callMe, calls, stayQuiet } from './push.ts';
 import { useCallList, useCallRows } from './rhythm.tsx';
@@ -75,8 +76,8 @@ function test(t: TestReminder | null | undefined): [string, 'alarm'?] {
 }
 
 export function Settings({ me, plan, send: save, effects, onEffects, onSignedOut, say, onHole, onVisit }: Common & { onVisit(v: Visit | null): void; me: Me; plan: Plan | undefined; send: Send; effects: Effects; onEffects(v: Effects): void; onSignedOut(): void }) {
-  const [open, ask] = useState<'effects' | 'out' | 'clock' | 'copy' | 'limit' | 'fresh' | 'size' | 'all' | 'gone' | 'wrong' | 'whatsapp' | 'gcal' | 'pace' | 'city' | null>(null), board = useRef<HTMLDivElement>(null), loud = useStored('sound') === 'on', shake = useStored('vibration') === 'on', { devices, state } = useCalls(), turn = useSwitchCalls(me, devices, state, say), q = useQueryClient();
-  const health = useQuery({ queryKey: ['health'], queryFn: api.health }), h: Health | undefined = health.data;
+  const [open, ask] = useState<'effects' | 'out' | 'clock' | 'copy' | 'limit' | 'fresh' | 'size' | 'files' | 'all' | 'gone' | 'wrong' | 'whatsapp' | 'gcal' | 'pace' | 'city' | null>(null), board = useRef<HTMLDivElement>(null), loud = useStored('sound') === 'on', shake = useStored('vibration') === 'on', { devices, state } = useCalls(), turn = useSwitchCalls(me, devices, state, say), q = useQueryClient();
+  const health = useQuery({ queryKey: ['health'], queryFn: api.health }), h: Health | undefined = health.data, files = useFileRoom(), homeless = broken(files.data);
   // asks again only while a test is on its way: every question costs a little of the free traffic
   const last = useQuery({ queryKey: ['test'], queryFn: api.lastTest, refetchInterval: (r) => (['pending', 'sending'].includes(r.state.data?.status ?? '') ? 10_000 : false) });
   const send = useMutation({ mutationFn: () => api.test(60), onSuccess: (t) => { q.setQueryData(['test'], t); say('It comes in one minute. Close the app and switch the screen off.'); }, onError: (e) => say(said(e)) });
@@ -86,7 +87,7 @@ export function Settings({ me, plan, send: save, effects, onEffects, onSignedOut
   const [words, tone] = test(last.data), late = !!h && old(h.lastTick, 3), stale = !!h?.lastBackup && old(h.lastBackup, 2 * 1440), full = !!h && h.size > 400e6, close = () => ask(null), part = (s: string): ReactNode => <li className="part"><h2>{s}</h2></li>, turnOn = (what: 'sound' | 'vibration', on: boolean) => { remember(what, on ? 'on' : null); sound('bell'); };
   useBoard(board, String(!!plan), onVisit, (rows, rest) => ({ at: 'settings', ...rest, rows: rows.map(({ data: d, ...r }) => ({ ...r, fix: d['fix'] as 'dial', on: Number(d['on']), ...(d['n'] && { n: Number(d['n']) }), bad: 'bad' in d, red: 'red' in d })) }), (r) => [r.left + 58, r.top + r.height / 2]);
   return (
-    <Page look="board" onHole={onHole} head={<><h1>Settings</h1><p className="small">{late || stale || full ? <span className="alarm">Something needs a look.</span> : h ? 'All lamps are fine.' : health.isError ? said(health.error) : 'One moment'}</p><Offline /></>}>
+    <Page look="board" onHole={onHole} head={<><h1>Settings</h1><p className="small">{late || stale || full || homeless ? <span className="alarm">Something needs a look.</span> : h ? 'All lamps are fine.' : health.isError ? said(health.error) : 'One moment'}</p><Offline /></>}>
       <div ref={board} className="keys fuses"><ul className="list">
         {part('The building')}
         <Row mark={fuse('effects', 'dial', EFFECTS.findIndex((e) => e[0] === effects), { n: 3 })} name="Effects" note={EFFECTS.find((e) => e[0] === effects)![1]} onOpen={() => ask('effects')} />
@@ -114,6 +115,7 @@ export function Settings({ me, plan, send: save, effects, onEffects, onSignedOut
         <Row mark={fuse('clock', 'lamp', !!h, { bad: late })} name="Clock of the building" note={h ? `Ran ${ago(h.lastTick, 'never')}` : 'I do not know'} {...(late && { tone: 'alarm' as const })} onOpen={() => ask('clock')} />
         <Row mark={fuse('copy', 'lamp', !!h?.lastBackup, { bad: stale })} name="Last copy of everything" note={h ? ago(h.lastBackup, 'None yet') : 'I do not know'} {...(stale && { tone: 'alarm' as const })} onOpen={() => ask('copy')} />
         <Row mark={fuse('size', 'lamp', !!h, { bad: full })} name="Room in the building" note={h ? `${Math.round(h.size / 1e6)} of 500 MB used, ${h.asked} questions to the AI today` : 'I do not know'} {...(full && { tone: 'alarm' as const })} onOpen={() => ask('size')} />
+        <Row mark={fuse('files', 'lamp', !!files.data, { bad: homeless })} name="Place for photos and files" note={files.isPending ? 'One moment' : roomNote(files.data)} {...(homeless && { tone: 'alarm' as const })} onOpen={() => ask('files')} />
         <Row mark={fuse('wrong', 'push')} name="What was wrong" note={wrong ? (wrong.length ? `${wrong.length} noted, to give to Claude` : 'Nothing noted') : 'I do not know'} onOpen={() => ask('wrong')} />
         {part('You')}
         <Row mark={fuse('all', 'push')} name="Take everything with you" note="Your plan, your talk, your papers, as one file" onOpen={() => ask('all')} />
@@ -129,6 +131,7 @@ export function Settings({ me, plan, send: save, effects, onEffects, onSignedOut
       <Sheet title="How long things take you" open={open === 'pace'} onClose={close}><p>I compare my first guess with what you made of it. Only my guesses follow your pace, never a number you gave me.</p>{plan?.pace.map((p) => <p key={p.area ?? ''}><b>{p.area ?? 'Everything together'}</b><br />{paceWords(p.times)}, from {p.n} {p.n === 1 ? 'thing' : 'things'}.</p>)}<p className="small">After something is done you can open it and say how long it really took.</p><Button data-first="" onClick={close}>Good</Button></Sheet>
       <Sheet title="The clock" open={open === 'clock'} onClose={close}><p>Once a minute something looks at your day and rings the bell in time. {late ? 'It has not run for a while, so reminders can come late.' : `It ran ${ago(h?.lastTick, 'never')}.`}</p><Button data-first="" onClick={close}>Good</Button></Sheet>
       <Sheet title="The copy" open={open === 'copy'} onClose={close}><p>Every night a full copy is made, locked with your password, and kept for 14 days. {h?.lastBackup ? `The last one was made ${ago(h.lastBackup, '')}.${stale ? ' That is too long ago. Look at “Backup” on GitHub.' : ''}` : 'There is none yet.'}</p><Button data-first="" onClick={close}>Good</Button></Sheet>
+      <Sheet title="Place for photos and files" open={open === 'files'} onClose={close}><FileRoomSheet room={files.data} busy={files.isFetching} onAgain={() => void files.refetch()} onClose={close} /></Sheet>
       <Sheet title="Room in the building" open={open === 'size'} onClose={close}><p>{full ? 'The database is nearly full. Take everything with you as a file, and tell the person who runs the building.' : 'There is enough room. What nobody needs any more goes by itself: old messages after two weeks, old changes after a month.'}</p><p className="small">Your papers have their own room, 1 GB. You see it under Folders.</p><Button data-first="" onClick={close}>Good</Button></Sheet>
       <Whatsapp open={open === 'whatsapp'} onClose={close} say={say} />
       {plan && <Weather open={open === 'city'} onClose={close} plan={plan} save={save} say={say} />}

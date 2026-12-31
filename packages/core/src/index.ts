@@ -7,7 +7,7 @@ export * from './read.ts';
 export { createInbox, type Inbox } from './inbox.ts';
 export { createAccount } from './account.ts';
 export { createPapers, NewPaper, type PaperBox } from './papers.ts';
-export { folderStore, type Store, supabaseStore } from './store.ts';
+export { chooseStore, folderStore, type Store, supabaseStore } from './store.ts';
 export { type Chat, createChat } from './chat.ts';
 export * from './meaning.ts';
 export { search } from './memory.ts';

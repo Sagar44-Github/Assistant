@@ -102,9 +102,10 @@ export async function buildApp({ config, db, identity, google, changes, notifica
     v1.get('/export', { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (req, reply) => reply.headers({ 'content-type': 'application/zip', 'cache-control': 'no-store', 'content-disposition': 'attachment; filename="latewindow.zip"' }).send(await account.everything(me(req).userId)));
     v1.delete('/me', few, async (req, reply) => { read(z.strictObject({ word: z.literal('delete') }), req.body); await account.leave(me(req).userId); return reply.code(204).send(); });
     v1.get('/health', async (_req): Promise<Health> => {
-      const beats = new Map((await db.system.heartbeats()).map((b) => [b.name, b.at.toISOString()]));
-      return { lastTick: beats.get('tick') ?? null, lastBackup: beats.get('backup') ?? null, startedAt: startedAt.toISOString(), size: await db.system.size(), asked: await account.asked(me(_req).userId) };
+      const [rows, size, asked] = await Promise.all([db.system.heartbeats(), db.system.size(), account.asked(me(_req).userId)]), beats = new Map(rows.map((b) => [b.name, b.at.toISOString()]));
+      return { lastTick: beats.get('tick') ?? null, lastBackup: beats.get('backup') ?? null, startedAt: startedAt.toISOString(), size, asked };
     });
+    v1.get('/files', () => papers.room());
     // ---------- the plan, and the only two ways to change it ----------
     v1.get('/plan', (req) => changes.plan(me(req).userId));
     v1.post('/changesets', async (req) => { const { ops, yes, dry } = read(NewChange, req.body); return changes.apply(me(req).userId, read(z.uuid(), req.headers['idempotency-key']), ops, yes, dry); });
@@ -153,7 +154,6 @@ export async function buildApp({ config, db, identity, google, changes, notifica
       const p = await papers.open(me(req).userId, read(id, req.params).id);
       return reply.headers({ 'content-type': p.type, 'content-length': p.size, 'cache-control': 'private, max-age=31536000, immutable', 'content-disposition': `inline; filename*=UTF-8''${encodeURIComponent(p.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}` }).send(p.body);
     });
-    v1.post('/papers/:id/letter', async (req, reply) => { await papers.letter(me(req).userId, read(id, req.params).id, read(id, req.body).id); return reply.code(204).send(); });
     v1.get('/folders/:id', (req) => papers.inside(me(req).userId, read(id, req.params).id));
     v1.get('/devices', (req) => notifications.devices(me(req).userId));
     v1.post('/devices', few, async (req, reply) => reply.code(201).send(await notifications.addDevice(me(req).userId, read(NewDevice, req.body))));

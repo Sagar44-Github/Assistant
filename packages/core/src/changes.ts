@@ -1,10 +1,10 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { Appointment } from '@app/reader';
-import { and, auditLog, changeSets, dayChanges, type Db, desc, eq, folders, inArray, inboxSources, isNotNull, items, ne, type PlanBefore, papers, planEntries, sql, type Tx, users } from '@app/db';
+import { and, auditLog, changeSets, dayChanges, type Db, desc, eq, folders, inArray, inboxSources, isNotNull, items, ne, type PlanBefore, papers, planEntries, send, sql, type Tx, users } from '@app/db';
 import { addDays, againWords, AppError, type Chain, nextOne, areaWords, callWords, type Changed, changeWords, clock, coarse, comesAfter, daysBetween, comesOn, dayWords, ends, freshWords, type InverseOp, type Item, kindProblem, kindWhen, limitWords, mins, minuteOf, moment, names, type NewItem, nextDay, type Op, type Plan, type Proposal, rhythm, SCENES, type Scene, USUAL, usualProblem, wall } from '@app/domain';
 import { allFolders, folderOf, isMine, runFolder } from './folders.ts';
-import { dayOf, followTheDay, nowOf, here, laterEnds, lock, meets, type Now, picture, putBack, replan, runtime, view } from './planning.ts';
+import { dayOf, followTheDay, isFromToday, nowOf, here, laterEnds, meets, type Now, picture, putBack, replan, runtime, view } from './planning.ts';
 import { sceneOf } from './finds.ts';
 import { paced } from './pace.ts';
 import { remind } from './reminders.ts';
@@ -87,13 +87,16 @@ const intoFolder = async (tx: Tx, n: Now, id: string | null | undefined, was?: s
 /** Something that comes again is done: its next one is made. It is open again: the next one goes, if nobody worked on it. */
 async function follow(tx: Tx, n: Now): Promise<Did[]> {
   const f = sql`from items f where f.again->>'last' = ${items.id}::text`, out: Did[] = [];
-  for (const i of await tx.select().from(items).where(and(eq(items.status, 'done'), eq(items.type, 'work'), eq(items.completedAt, n.at), isNotNull(items.again), sql`not exists (select 1 ${f} and f.status <> 'archived')`))) {
+  const [over, next] = await Promise.all([
+    tx.select().from(items).where(and(eq(items.status, 'done'), eq(items.type, 'work'), eq(items.completedAt, n.at), isNotNull(items.again), sql`not exists (select 1 ${f} and f.status <> 'archived')`)),
+    tx.select({ id: items.id }).from(items).where(and(eq(items.status, 'open'), eq(items.leftMin, items.effortMin), sql`exists (select 1 from items p where p.id::text = ${items.again}->>'last' and p.status = 'open')`)),
+  ]);
+  for (const i of over) {
     const was = dayOf(i, n), day = nextOne(i.again!, was, n.today), id = randomUUIDv7();
     if (!day) { out.push({ back: [], words: `That was the last ${i.title}.` }); continue; }
     await tx.insert(items).values({ ...i, id, status: 'open', completedAt: null, leftMin: i.effortMin, spentMin: 0, waiting: null, after: [] /* the order was for this time only */, createdAt: n.at, updatedAt: n.at, again: { ...i.again!, last: i.id }, ...(i.dueAt ? { dueAt: moment(day, wall(i.dueAt, n.tz).minute, n.tz) } : { day }) });
     out.push({ back: { op: 'item.archive', id }, words: `The next time is ${dayWords(day, n.today)}.` });
   }
-  const next = await tx.select({ id: items.id }).from(items).where(and(eq(items.status, 'open'), eq(items.leftMin, items.effortMin), sql`exists (select 1 from items p where p.id::text = ${items.again}->>'last' and p.status = 'open')`));
   for (const { id } of next) { await tx.update(items).set({ status: 'archived' }).where(eq(items.id, id)); out.push({ back: { op: 'item.restore', id, status: 'open' }, words: '' }); }
   return out;
 }
@@ -173,15 +176,14 @@ async function run(tx: Tx, n: Now, op: Op | InverseOp): Promise<Did> {
       await tx.update(items).set({ status: op.status }).where(eq(items.id, op.id));
       return { back: { op: 'item.archive', id: op.id } };
     case 'entry.done': {
-      const [e] = await tx.select().from(planEntries).where(eq(planEntries.id, op.id)), i = e && (await itemOf(tx, e.itemId));
+      const [{ e, i } = {}] = await tx.select({ e: planEntries, i: items }).from(planEntries).innerJoin(items, eq(items.id, planEntries.itemId)).where(eq(planEntries.id, op.id));
       if (!e || !i || i.status === 'archived' || e.status !== (op.done ? 'planned' : 'done')) throw meanwhile(); // the plan was made new, or it is done already
       if (i.type === 'goal') {
         await tx.update(planEntries).set({ status: op.done ? 'done' : 'planned' }).where(eq(planEntries.id, e.id));
         return { back: { op: 'entry.done', id: e.id, done: !op.done }, words: op.done ? `${i.title} is done for today.` : `${i.title} is open again.` };
       }
       const leftMin = op.done ? Math.max(0, i.leftMin! - e.plannedMin) : Math.min(i.effortMin!, i.leftMin! + e.plannedMin), over = leftMin === 0;
-      await tx.update(planEntries).set({ status: op.done ? 'done' : 'planned' }).where(eq(planEntries.id, e.id));
-      await tx.update(items).set({ leftMin, status: over ? 'done' : 'open', completedAt: over ? n.at : null }).where(eq(items.id, i.id));
+      await Promise.all([tx.update(planEntries).set({ status: op.done ? 'done' : 'planned' }).where(eq(planEntries.id, e.id)), tx.update(items).set({ leftMin, status: over ? 'done' : 'open', completedAt: over ? n.at : null }).where(eq(items.id, i.id))]);
       return { back: { op: 'entry.done', id: e.id, done: !op.done }, words: !op.done ? `${i.title} is open again.` : over ? `${i.title} is done.` : `This part of ${i.title} is done. ${cap(mins(leftMin))} to go.` };
     }
     case 'entry.move': {
@@ -367,40 +369,37 @@ const ALWAYS = new Set<Op['op']>(['item.archive', 'folder.drop', 'paper.drop', '
 const STILL = new Set<Op['op']>(['entry.done', 'hint.seen', 'item.took', 'item.spent', 'times.set', 'city.set', 'calls.set', 'areas.set', 'letter.sort', 'letters.keep', 'letter.keep', ...FOLDERS]);
 
 export function createChanges({ db, now }: { db: Db; now: () => Date }) {
-  const locked = <T>(userId: string, work: (tx: Tx, n: Now) => Promise<T>) => db.asUser(userId, async (tx) => {
-    await lock(tx, userId);
-    const n = await here(tx, userId, now());
-    await followTheDay(tx, n);
-    return work(tx, n);
+  const begin = (tx: Tx, userId: string) => Promise.all([here(tx, userId, now()), runtime(tx)]);
+  const locked = <T>(userId: string, work: (tx: Tx, n: Now, r: Awaited<ReturnType<typeof runtime>>) => Promise<T>) => db.alone(userId, async (tx) => {
+    const [n, r] = await begin(tx, userId);
+    return work(tx, n, await followTheDay(tx, n, r));
   });
 
   return {
-    plan: (userId: string) => locked(userId, view),
+    /** Nearly always it is only read. The first time on a new day it is made new, and that needs the lock. */
+    plan: async (userId: string) => (await db.look(userId, async (tx) => { const [n, r] = await begin(tx, userId); return isFromToday(n, r) ? view(tx, n) : null; })) ?? locked(userId, view),
 
     /** All of it or nothing. The same key a second time gives the first answer and changes nothing. Something big only says what it would do, until `yes` names the plan it was asked for. */
-    apply: (userId: string, key: string, ops: Op[], yes?: number, dry?: boolean): Promise<Changed | Proposal> => locked<Changed | Proposal>(userId, async (tx, n) => {
-      const [known] = await tx.select().from(changeSets).where(eq(changeSets.idempotencyKey, key));
+    apply: (userId: string, key: string, ops: Op[], yes?: number, dry?: boolean): Promise<Changed | Proposal> => locked<Changed | Proposal>(userId, async (tx, n, was) => {
+      const [[known], planBefore] = await Promise.all([tx.select().from(changeSets).where(eq(changeSets.idempotencyKey, key)), picture(tx, n.today, was)]);
       if (known && !isDeepStrictEqual(known.ops, ops)) throw new AppError('VALIDATION_FAILED', 'This key was already used for another change.');
       if (known) return { id: known.id, summary: known.summary, plan: await view(tx, n) };
 
-      const planBefore = await picture(tx, n.today), seq = (await runtime(tx))?.planSeq ?? 0, did: Did[] = [];
+      const seq = was?.planSeq ?? 0, did: Did[] = [];
       for (const op of ops) did.push(await run(tx, n, op));
-      const next = await follow(tx, n); did.push(...next);
+      const [next, then, old] = await Promise.all([follow(tx, n), here(tx, userId, n.at), runtime(tx)]); did.push(...next); // `then`: the wishes of the user may have changed just now
       // A tick moves nothing else: what is left keeps its time. Everything else makes the plan new.
-      const plans = next.some((d) => d.back instanceof Array ? d.back.length : true) || ops.some((o) => !STILL.has(o.op)), then = await here(tx, userId, n.at), r = (!plans && (await runtime(tx))) || (await replan(tx, then));
+      const plans = next.some((d) => d.back instanceof Array ? d.back.length : true) || ops.some((o) => !STILL.has(o.op)), r = (!plans && old) || (await replan(tx, then));
       if (!dry && did.some((d) => d.words === NOTHING)) throw new AppError('VALIDATION_FAILED', NOTHING);
       const p = await view(tx, then);
-      await remind(tx, then, p);
       const also = effects(planBefore, p, r.report.full, new Set(did.flatMap((d) => d.id ?? [])), new Set(did.flatMap((d) => d.part ?? []))), clash = did.flatMap((d) => d.clash ?? []);
       // many new things at once: how many, and which of them found too little room
       const made = ops.flatMap((o, k) => (o.op === 'item.create' ? [did[k]!.id!] : [])), many = made.length > 3, short = names(p.overflow.filter((o) => made.includes(o.itemId)).map((o) => p.items.find((i) => i.id === o.itemId)!.title));
       const summary = [...(many ? [`${made.length} things are in your plan now.${short && ` Too little room for ${short}.`}`] : []), ...did.filter((d) => !many || !made.includes(d.id ?? '')).map((d) => d.words ?? placed(p, d.id!, then)).filter(Boolean), ...(clash.length ? [`That is at the same time as ${names(clash)}.`] : []), ...also.say, ...(!also.say.length && p.entries.length && ops.some((o) => o.op.startsWith('routine.')) ? ['Everything stays on its day.'] : []), ...(ops.some((o) => o.op === 'day.change' && o.change.kind === 'over') ? [nextDay(p, then.tz)] : [])].join(' ');
       if (dry || (yes !== seq && (ops.some((o) => ALWAYS.has(o.op) && (!o.op.startsWith('routine.') || p.items.length > 0)) || /* a first routine moves nothing */ clash.length || did.some((d) => d.late) || (also.big && !ops.every((o) => SMALL.has(o.op)))))) throw new Ask({ ask: summary, seq, left: p.overflow.reduce((s, o) => s + o.minutes, 0), ...(dry && { plan: p }) });
 
-      await tx.update(changeSets).set({ planBefore: null }).where(sql`${changeSets.planBefore} is not null`);
-      const id = randomUUIDv7();
-      await tx.insert(changeSets).values({ id, userId, proposedBy: 'ui', idempotencyKey: key, ops, inverseOps: did.flatMap((d) => d.back).reverse(), summary, planBefore: plans ? planBefore : null, planSeqAfter: r.planSeq, createdAt: n.at });
-      await tx.insert(auditLog).values({ id: randomUUIDv7(), userId, action: 'changed', meta: { changeSet: id, what: [...new Set(ops.map((o) => o.op))].join(' ') } });
+      const id = randomUUIDv7(), forgotten = send(tx.update(changeSets).set({ planBefore: null }).where(sql`${changeSets.planBefore} is not null`)); // only the newest one keeps it, so this goes out first
+      await Promise.all([forgotten, remind(tx, then, p), tx.insert(changeSets).values({ id, userId, proposedBy: 'ui', idempotencyKey: key, ops, inverseOps: did.flatMap((d) => d.back).reverse(), summary, planBefore: plans ? planBefore : null, planSeqAfter: r.planSeq, createdAt: n.at }), tx.insert(auditLog).values({ id: randomUUIDv7(), userId, action: 'changed', meta: { changeSet: id, what: [...new Set(ops.map((o) => o.op))].join(' ') } })]);
       return { id, summary, plan: p };
     }).catch((e: unknown) => { if (e instanceof Ask) return e.proposal; throw e; }),
 
@@ -409,13 +408,12 @@ export function createChanges({ db, now }: { db: Db; now: () => Date }) {
       const [c] = await tx.select().from(changeSets).where(and(eq(changeSets.status, 'applied'), eq(changeSets.proposedBy, 'ui'))).orderBy(desc(changeSets.id)).limit(1);
       if (!c || c.id !== id) throw new AppError('CHANGED_MEANWHILE', 'Something newer was changed. Only the last change can be taken back.');
       for (const op of c.inverseOps) await run(tx, n, op);
-      const then = await here(tx, userId, n.at), same = (await runtime(tx))!.planSeq === c.planSeqAfter;
+      const [then, r] = await Promise.all([here(tx, userId, n.at), runtime(tx)]), same = r!.planSeq === c.planSeqAfter;
       if (same && c.planBefore?.planDay === then.today) await putBack(tx, then, c.planBefore);
       else if (!same || c.ops.some((o) => !STILL.has(o.op))) await replan(tx, then);
       const p = await view(tx, then);
-      await remind(tx, then, p);
-      await tx.update(changeSets).set({ status: 'undone', undoneAt: n.at, planBefore: null }).where(eq(changeSets.id, c.id));
-      await tx.insert(auditLog).values({ id: randomUUIDv7(), userId, action: 'undone', meta: { changeSet: c.id } });
+      await Promise.all([remind(tx, then, p), tx.update(changeSets).set({ status: 'undone', undoneAt: n.at, planBefore: null }).where(eq(changeSets.id, c.id)),
+        tx.insert(auditLog).values({ id: randomUUIDv7(), userId, action: 'undone', meta: { changeSet: c.id } })]);
       return { id: c.id, summary: `Taken back: “${c.summary}”`, plan: p };
     }),
 

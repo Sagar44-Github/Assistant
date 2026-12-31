@@ -40,6 +40,6 @@ export function createAccount({ db, papers: box, now }: { db: Db; papers: Pick<P
     /** For good. The files first: if the storage does not answer, the account is still there and it can be tried again. */
     async leave(userId: string) { await box.burn(userId); await db.asUser(userId, (tx) => tx.delete(users).where(eq(users.id, userId))); },
     /** Questions to the AI since midnight in UTC, when the free day begins */
-    asked: (userId: string) => db.asUser(userId, async (tx) => (await tx.select({ n: count() }).from(llmCalls).where(gte(llmCalls.createdAt, new Date(new Date(now()).setUTCHours(0, 0, 0, 0)))))[0]!.n),
+    asked: (userId: string) => db.look(userId, async (tx) => (await tx.select({ n: count() }).from(llmCalls).where(gte(llmCalls.createdAt, new Date(new Date(now()).setUTCHours(0, 0, 0, 0)))))[0]!.n),
   };
 }

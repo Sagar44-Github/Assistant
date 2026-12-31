@@ -57,7 +57,7 @@ export function createWhatsapp({ db, inbox, settings, dataKey, allowed, now }: {
       return count;
     },
     async state(userId: string) {
-      const [i] = settings ? await db.asUser(userId, (tx) => tx.select({ id: authIdentities.id }).from(authIdentities).where(mine(userId))) : [];
+      const [i] = settings ? await db.look(userId, (tx) => tx.select({ id: authIdentities.id }).from(authIdentities).where(mine(userId))) : [];
       return { on: !!settings, connected: !!i };
     },
     /** A link that opens WhatsApp with a sentence only this app can have written. It counts for 15 minutes. */

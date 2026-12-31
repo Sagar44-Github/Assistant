@@ -19,7 +19,7 @@ export function createWrong({ db, changes, now }: { db: Db; changes: Pick<Change
         await tx.insert(mistakes).values({ id: w.id, userId, at: w.at, why: w.why, data, createdAt: now() }).onConflictDoNothing();
       });
     },
-    list: (userId: string): Promise<Wrong[]> => db.asUser(userId, async (tx) => {
+    list: (userId: string): Promise<Wrong[]> => db.look(userId, async (tx) => {
       const all = await tx.select().from(mistakes).orderBy(desc(mistakes.createdAt)).limit(100), ids = all.flatMap((m) => (typeof m.data['line'] === 'string' ? [m.data['line']] : []));
       const answers = ids.length ? await tx.select({ id: messages.id, data: messages.data }).from(messages).where(inArray(messages.id, ids)) : [], asked = answers.flatMap((a) => (a.data.to ? [a.data.to] : []));
       const said = new Map((asked.length ? await tx.select({ id: messages.id, text: messages.text }).from(messages).where(inArray(messages.id, asked)) : []).map((m) => [m.id, m.text])), to = new Map(answers.map((a) => [a.id, a.data.to]));

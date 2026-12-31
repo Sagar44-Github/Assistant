@@ -18,26 +18,68 @@ export function connection(url: string): pg.ClientConfig {
 
 export type Db = ReturnType<typeof createDb>;
 
+/** Sends it now, not when somebody waits for the answer. Needed where the order counts: what is sent first is done first. */
+export const send = <T>(question: PromiseLike<T>): Promise<T> => Promise.resolve(question.then((answer) => answer));
+
 /**
  * The only way to the database. There is no way to run a query without saying for whom:
- * `asUser` is for everything that belongs to a user, `system` holds the few questions that cannot know the user yet.
+ * `asUser`, `alone` and `look` are for everything that belongs to a user, `system` holds the few questions that cannot know the user yet.
+ *
+ * The database can stand far away, and then every trip there costs more than the work. So questions that do not need each other's
+ * answers go out together (`Promise.all`). It still answers them one after the other, in the order in which they were sent.
  */
 export function createDb(url: string, { max = 5, onError = () => {} }: { max?: number; onError?: (e: Error) => void } = {}) {
-  const pool = new pg.Pool({ ...connection(url), max, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 10_000, query_timeout: 20_000 });
+  // A new connection costs about six trips, so they stay open, and keepAlive tells everybody on the way that they are still in use.
+  const pool = new pg.Pool({ ...connection(url), max, pipeline: true, idleTimeoutMillis: 0, keepAlive: true, keepAliveInitialDelayMillis: 30_000, connectionTimeoutMillis: 10_000, query_timeout: 20_000 });
   pool.on('error', onError);
   const db = drizzle(pool, { schema });
   const one = async <T>(q: ReturnType<typeof sql>) => (await db.execute<{ v: T | null }>(q)).rows[0]?.v ?? null;
+
+  const READ = 'begin isolation level repeatable read read only', ME = "select set_config('app.user_id', $1, true)";
+  /** One transaction for one user. `first` goes out together with the first question of the work, so the beginning costs no trip of its own. If it fails, no wall opens: without a user no row is visible. */
+  async function within<T>(first: [string, unknown[]?][], work: (tx: Tx) => Promise<T>): Promise<T> {
+    const line = await pool.connect(), reads = first[0]![0] === READ;
+    let over = false, broken: Error | undefined;
+    const lost = (e: Error) => { broken = e; }; // without a listener a connection that breaks here would stop the whole server
+    line.on('error', lost);
+    // What comes after the end must not reach this connection any more, because the next one on it is somebody else.
+    const mine = { query: (...q: Parameters<typeof line.query>) => (over ? Promise.reject(new Error('This transaction is over.')) : line.query(...q)) };
+    const begun = Promise.all(first.map(([text, values]) => line.query(text, values)));
+    begun.catch(() => undefined); // it is looked at below, after the work
+    try {
+      const result = await work(drizzle({ client: mine as unknown as pg.PoolClient }) as unknown as Tx);
+      await begun;
+      over = true;
+      const end = line.query('commit');
+      if (reads) end.catch(() => undefined); else await end; // nothing was written, so nobody has to wait for the end
+      return result;
+    } catch (e) {
+      over = true;
+      if (!broken) await line.query('rollback').catch(lost);
+      throw broken ? Object.assign(new Error('The connection to the database broke.', { cause: broken }), { lost: true }) : e;
+    } finally { line.release(broken); line.off('error', lost); }
+  }
+  /** Reading can simply be done again, on another connection. Writing cannot: nobody knows if it arrived. */
+  const read = <T>(first: [string, unknown[]?], work: (tx: Tx) => Promise<T>): Promise<T> => {
+    const once = () => within([[READ], first], work);
+    return once().catch((e: { lost?: true }) => { if (e.lost) return once(); throw e; });
+  };
+
   return {
-    asUser: <T>(userId: string, work: (tx: Tx) => Promise<T>): Promise<T> => db.transaction(async (tx) => {
-      await tx.execute(sql`select set_config('app.user_id', ${userId}, true)`);
-      return work(tx);
-    }),
+    /** To read and to write */
+    asUser: <T>(userId: string, work: (tx: Tx) => Promise<T>) => within([['begin'], [ME, [userId]]], work),
+    /** The same, but one after the other for each user. The lock ends with the transaction. */
+    alone: <T>(userId: string, work: (tx: Tx) => Promise<T>) => within([['begin'], [ME, [userId]], ['select pg_advisory_xact_lock(hashtextextended($1, 0))', [userId]]], work),
+    /** Only to read. All questions see the same moment, and the database refuses to write. */
+    look: <T>(userId: string, work: (tx: Tx) => Promise<T>) => read([ME, [userId]], work),
+    /** Only to read, as the user behind a session that is still valid. For every other key nobody is there, so no row is visible. */
+    lookBySession: <T>(tokenHash: Buffer, at: Date, work: (tx: Tx) => Promise<T>) => read(["select set_config('app.user_id', coalesce(system.session_user($1, $2)::text, ''), true)", [tokenHash, at.toISOString()]], work),
+    /** Opens all connections, so the first visitors do not have to wait for that. */
+    warm: () => Promise.all(Array.from({ length: max }, () => pool.connect().then((c) => c.release()))).then(() => undefined),
     system: {
       ping: () => db.execute(sql`select 1`).then(() => undefined),
       /** True for the owner of the database. The app must never run as the owner, because then the walls between users are gone. */
       seesEverything: () => one<boolean>(sql`select rolsuper or rolbypassrls as v from pg_roles where rolname = current_user`),
-      /** Whose session is this? Only for a session that is still valid. */
-      sessionUser: (tokenHash: Buffer, at: Date) => one<string>(sql`select system.session_user(${tokenHash}, ${at.toISOString()}) as v`),
       identityUser: (provider: string, subject: string) => one<string>(sql`select system.identity_user(${provider}, ${subject}) as v`),
       /** Who has a reminder waiting? Only the ids. The reminders are then read as that user. */
       dueUsers: async (at: Date) => (await db.execute<{ v: string }>(sql`select v from system.due_users(${at.toISOString()}) as v`)).rows.map((r) => r.v),

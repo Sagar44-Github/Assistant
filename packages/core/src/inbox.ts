@@ -7,7 +7,7 @@ import { doubtsIn, type Leaf, settled, weighty } from '@app/reader';
 import { z } from 'zod';
 import { notesFor } from './memory.ts';
 import { paceNow } from './pace.ts';
-import { here, lock } from './planning.ts';
+import { here } from './planning.ts';
 import { createBook, read } from './read.ts';
 
 /** What the AI may answer about a picture: only the words in it. What they mean is asked afterwards, the same way as for every text. */
@@ -22,7 +22,7 @@ const clean = (s: string) => s.replaceAll('\0', ' '); // the database cannot kee
 /** The letters: kept first, then read, and put into the plan only by the user (through a change set, `letter.sort`). */
 export function createInbox({ db, llm, now, onError }: { db: Db; llm: Llm; now: () => Date; onError: (e: unknown) => void }) {
   const busy = new Map<string, Promise<void>>(), open = (id: string) => and(eq(inboxSources.id, id), isNull(inboxSources.doneAt));
-  const letters = (userId: string): Promise<Letter[]> => db.asUser(userId, async (tx) => (await tx.select({ id: inboxSources.id, kind: inboxSources.kind, name: inboxSources.name, status: inboxSources.status, why: inboxSources.why, finds: inboxSources.found, skipped: inboxSources.skipped, createdAt: inboxSources.createdAt })
+  const letters = (userId: string): Promise<Letter[]> => db.look(userId, async (tx) => (await tx.select({ id: inboxSources.id, kind: inboxSources.kind, name: inboxSources.name, status: inboxSources.status, why: inboxSources.why, finds: inboxSources.found, skipped: inboxSources.skipped, createdAt: inboxSources.createdAt })
     .from(inboxSources).where(isNull(inboxSources.doneAt)).orderBy(desc(inboxSources.createdAt))).map((l) => ({ ...l, createdAt: l.createdAt.toISOString() })));
 
   async function look(userId: string, id: string) {
@@ -79,8 +79,7 @@ export function createInbox({ db, llm, now, onError }: { db: Db; llm: Llm; now: 
 
   return {
     /** Forwarded in WhatsApp. What comes within a few seconds is one letter, so the timer starts the reading a little later. */
-    pass: (userId: string, words: string) => db.asUser(userId, async (tx) => {
-      await lock(tx, userId);
+    pass: (userId: string, words: string) => db.alone(userId, async (tx) => {
       const text = clean(words), at = now(), again = new Date(at.getTime() + TOGETHER), all = await tx.select({ id: inboxSources.id, pages: inboxSources.pages }).from(inboxSources).where(and(isNull(inboxSources.doneAt), eq(inboxSources.status, 'waiting'), isNull(inboxSources.why), isNotNull(inboxSources.again)));
       const last = all.find((l) => !busy.has(l.id) && l.pages.length < MOST.pages), pages = [...(last?.pages ?? []), { text }];
       if (last) return void (await tx.update(inboxSources).set({ pages, hash: hashOf(pages), again, part: null }).where(open(last.id)));
@@ -88,22 +87,27 @@ export function createInbox({ db, llm, now, onError }: { db: Db; llm: Llm; now: 
       await tx.insert(inboxSources).values({ id: randomUUIDv7(), userId, kind: 'text', name: `WhatsApp: ${text.split('\n')[0]!.slice(0, 60)}`, hash: hashOf(pages), pages, again, createdAt: at });
     }),
     /** A photo or a file was forwarded there. It cannot come that way, and that is said, once. */
-    lost: (userId: string) => db.asUser(userId, async (tx) => {
-      await lock(tx, userId);
+    lost: (userId: string) => db.alone(userId, async (tx) => {
       const hash = hashOf('lost');
       if ((await tx.select({ id: inboxSources.id }).from(inboxSources).where(and(isNull(inboxSources.doneAt), eq(inboxSources.hash, hash)))).length) return;
       await full(tx);
       await tx.insert(inboxSources).values({ id: randomUUIDv7(), userId, kind: 'file', name: 'A photo or file from WhatsApp did not come. Use Share there and choose this app', hash, pages: [{ text: '' }], status: 'failed', why: 'unclear', createdAt: now() });
     }),
     /** Kept first, so it is safe whatever happens next. The same thing twice is the same letter. */
-    async submit(userId: string, { kind, name, pages }: NewLetter): Promise<{ id: string }> {
+    async submit(userId: string, { kind, name, pages, paper }: NewLetter): Promise<{ id: string }> {
       const kept = pages.map((p) => ('text' in p ? { ...p, text: clean(p.text) } : p)), hash = hashOf(kept);
-      const id = await db.asUser(userId, async (tx) => {
-        await lock(tx, userId);
+      const id = await db.alone(userId, async (tx) => {
         const there = await tx.select({ id: inboxSources.id, hash: inboxSources.hash }).from(inboxSources).where(isNull(inboxSources.doneAt)), same = there.find((l) => l.hash === hash);
-        if (same) return same.id;
+        const letter = same?.id ?? randomUUIDv7();
+        // Letter and paper know each other from the first moment, or neither of it happens: without the paper there is no letter.
+        if (paper && !(await tx.update(papers).set({ letterId: letter }).where(and(eq(papers.id, paper), isNull(papers.goneAt))).returning({ id: papers.id })).length) throw new AppError('NOT_FOUND', 'This paper is not here any more.');
+        if (same && paper) { // it may have been read already, before this paper was here
+          const [l] = await tx.select({ pages: inboxSources.pages }).from(inboxSources).where(eq(inboxSources.id, same.id)), words = l?.pages.every((p) => 'text' in p) ? wordsOf(l.pages) : '';
+          if (words) await tx.update(papers).set({ words }).where(and(eq(papers.id, paper), isNull(papers.words)));
+        }
+        if (same) return letter;
         if (there.length >= FULL) throw new AppError('VALIDATION_FAILED', `${FULL} letters wait in your Inbox. Look through some of them first.`);
-        const row = { id: randomUUIDv7(), userId, kind, name: clean(name), hash, pages: kept, createdAt: now() };
+        const row = { id: letter, userId, kind, name: clean(name), hash, pages: kept, createdAt: now() };
         await tx.insert(inboxSources).values(row);
         return row.id;
       });
@@ -118,10 +122,10 @@ export function createInbox({ db, llm, now, onError }: { db: Db; llm: Llm; now: 
       return letters(userId);
     },
     /** Sorted long ago, and their words are still there because the user wants it */
-    kept: (userId: string): Promise<KeptLetter[]> => db.asUser(userId, async (tx) => (await tx.select({ id: inboxSources.id, name: inboxSources.name, createdAt: inboxSources.createdAt }).from(inboxSources).where(and(isNotNull(inboxSources.doneAt), inboxSources.keep)).orderBy(desc(inboxSources.createdAt)).limit(200)).map((l) => ({ ...l, createdAt: l.createdAt.toISOString() }))),
+    kept: (userId: string): Promise<KeptLetter[]> => db.look(userId, async (tx) => (await tx.select({ id: inboxSources.id, name: inboxSources.name, createdAt: inboxSources.createdAt }).from(inboxSources).where(and(isNotNull(inboxSources.doneAt), inboxSources.keep)).orderBy(desc(inboxSources.createdAt)).limit(200)).map((l) => ({ ...l, createdAt: l.createdAt.toISOString() }))),
     /** The words of one letter, as they were read */
     async text(userId: string, id: string) {
-      const [l] = await db.asUser(userId, (tx) => tx.select({ pages: inboxSources.pages, found: inboxSources.found }).from(inboxSources).where(and(eq(inboxSources.id, id), or(isNull(inboxSources.doneAt), inboxSources.keep))));
+      const [l] = await db.look(userId, (tx) => tx.select({ pages: inboxSources.pages, found: inboxSources.found }).from(inboxSources).where(and(eq(inboxSources.id, id), or(isNull(inboxSources.doneAt), inboxSources.keep))));
       if (!l) throw new AppError('NOT_FOUND');
       return { text: wordsOf(l.pages), spots: spotsOf(l.pages, l.found) };
     },

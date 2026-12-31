@@ -40,7 +40,7 @@ On your computer none are needed. On a server they are environment settings. `.e
 | `TICK_SECRET` | The timer that calls every minute | yes |
 | `DATA_KEY` | Encrypts push keys and addresses in the database | yes |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Push messages | yes |
-| `FILES_URL`, `FILES_KEY` | Private storage for papers | online yes |
+| `FILES_URL`, `FILES_KEY` | Private storage for [photos and files](#photos-and-files) | for files |
 | `WELCOME_URL` | The landing page, where visitors without an account go first | no |
 | `AI_KEY`, `AI_KEY_OPENROUTER`, `AI_KEY_CLOUDFLARE`, `AI_ACCOUNT_CLOUDFLARE` | AI providers, the best one first | no |
 | `WHATSAPP_NUMBER`, `WHATSAPP_SECRET`, `WHATSAPP_WORD` | Forwarding from WhatsApp, all three or none | no |
@@ -60,7 +60,7 @@ Everything fits into free plans. Never add a payment card, then nothing can ever
 
 ## 4. Putting it online
 
-1. **Supabase:** make a project. Turn the Data API off. Make a **private** storage bucket called `papers`. Download the database certificate to `infra/database-ca.crt`.
+1. **Supabase:** make a project **in the same region as the server** (`region` in `render.yaml`). It cannot be moved later, and from another continent every page is slow. Turn the Data API off. Make a **private** storage bucket called `papers`. Download the database certificate to `infra/database-ca.crt`.
 2. **Keys:** run `node tools/secrets.ts` in your own terminal.
 3. **A private repository** for backup and deploy, because everybody can download what a public workflow stores. Copy `infra/private` into it and add the secrets `MAINTENANCE_DATABASE_URL`, `DATABASE_URL`, `BACKUP_PASSWORD` and later `RENDER_DEPLOY_HOOK`. Run *Deploy* once with "The very first time": it makes the tables and the role `app`.
 4. **Google Cloud:** an OAuth client of type *Web application* with the redirect address `PUBLIC_URL` + `/v1/auth/google/callback`.
@@ -72,6 +72,15 @@ After that, *Deploy* in the private repository does everything in the right orde
 
 **WhatsApp (optional):** a free test number of a Meta app can receive forwarded messages. The callback address is `PUBLIC_URL` + `/internal/whatsapp`, the verify token is your `WHATSAPP_WORD`, the field is `messages`. The WhatsApp Business account must also be subscribed to your app once (`POST /{account id}/subscribed_apps` at the Graph API), otherwise the dashboard shows messages that never arrive here. We never send anything. Without it, copying a message and "Paste what I copied" work just as well.
 
+### Photos and files
+
+Without this the app runs, but it cannot keep photos and PDFs, and Settings says so.
+
+1. Supabase, Storage: a **private** bucket with exactly the name `papers`.
+2. `FILES_URL` is the address of the project, like `https://abc.supabase.co`.
+3. `FILES_KEY` is the **secret** key of the same project (Project Settings, API Keys). Never the publishable one.
+4. Put both into the settings of the server and start it again. Then open Settings in the app, *Place for photos and files*, and press "Look again". The app really asks the storage, so a green lamp means that it works.
+
 ## 5. When something breaks
 
 Start with **Settings, "Is everything all right?"** in the app. A red lamp says where to look.
@@ -80,7 +89,8 @@ Start with **Settings, "Is everything all right?"** in the app. A red lamp says 
 | --- | --- |
 | No messages on the phone | Settings: are messages on? Press "Send me a test" and close the app. Then switch them off and on again. Then look at the battery and notification settings of Chrome in Android. |
 | "Clock of the building" is red | The timer does not run. Is the Supabase project paused? `select * from cron.job_run_details order by start_time desc limit 5;` shows the last runs. |
-| The app opens slowly or not at all | The free server was asleep, wait a minute. Longer: look at its logs, and whether the free hours or the traffic are used up. |
+| "Place for photos and files" is red | Tap it, it names the setting. "Does not answer right now" is no mistake of yours, wait some minutes. |
+| The app opens slowly or not at all | The free server was asleep, wait a minute. Slow all the time: does the database stand in the same region as the server? Longer: look at its logs, and whether the free hours or the traffic are used up. |
 | "Last copy" is red | Open the red run of *Backup* in the private repository. |
 | The AI does not read or answer | The text is safe and waits in the inbox. Mostly the free day is used up, and it goes on tomorrow. |
 | A new version is broken | Render, Events, the last good one, Rollback |

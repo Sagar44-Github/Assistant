@@ -81,10 +81,10 @@ export function createNotifications({ db, now, push, dataKey }: { db: Db; now: (
       const gone = await tx.delete(devices).where(eq(devices.id, id)).returning({ id: devices.id });
       if (!gone.length) throw new AppError('NOT_FOUND');
     }),
-    devices: (userId: string) => db.asUser(userId, async (tx): Promise<Device[]> => (await activeDevices(tx)).map(asDevice)),
+    devices: (userId: string) => db.look(userId, async (tx): Promise<Device[]> => (await activeDevices(tx)).map(asDevice)),
 
     /** The call board: what was said in the last week, also what no phone could show. */
-    list: (userId: string) => db.asUser(userId, async (tx): Promise<CallList> => {
+    list: (userId: string) => db.look(userId, async (tx): Promise<CallList> => {
       const rows = await tx.select().from(notifications).where(and(ne(notifications.kind, 'test'), gte(notifications.scheduledFor, new Date(now().getTime() - WEEK)), or(inArray(notifications.status, ['sent', 'failed']), eq(notifications.error, 'TOO_OLD')))).orderBy(desc(notifications.scheduledFor), desc(notifications.id));
       const sent = rows.filter((n) => n.sentAt);
       return { sent: sent.length, onTime: sent.filter((n) => n.sentAt!.getTime() - n.scheduledFor.getTime() <= 90_000).length, list: rows.slice(0, 60).map((n) => ({ id: n.id, kind: n.kind, title: n.payload.title, body: n.payload.body, url: n.payload.url, at: (n.sentAt ?? n.scheduledFor).toISOString(), isNew: !n.readAt, missed: !n.sentAt, entryId: n.payload.entryId ?? null })) };
@@ -101,7 +101,7 @@ export function createNotifications({ db, now, push, dataKey }: { db: Db; now: (
         .returning();
       return asTest(r!);
     }),
-    lastTest: (userId: string) => db.asUser(userId, async (tx): Promise<TestReminder | null> => {
+    lastTest: (userId: string) => db.look(userId, async (tx): Promise<TestReminder | null> => {
       const [n] = await tx.select().from(notifications).where(eq(notifications.kind, 'test')).orderBy(desc(notifications.createdAt)).limit(1);
       return n ? asTest(n) : null;
     }),

@@ -1,4 +1,4 @@
-import { and, changeSets, type Db, desc, eq, messages } from '@app/db';
+import { and, changeSets, type Db, desc, eq, messages, type Tx } from '@app/db';
 import { type Act, answers, AppError, bare, type Changed, fits, goneWords, type Line, mins, names, type NewLine, type Op, type Choice, type Plan, projectOf, tellDay, tellDays, tellWhen, tellWhy, understand } from '@app/domain';
 import { type Llm, promptOf } from '@app/llm';
 import type { Changes } from './changes.ts';
@@ -24,16 +24,16 @@ const leave: Choice = { label: 'Leave it', is: 'no', act: { do: 'say', words: 'F
 
 export function createChat({ db, changes, inbox, llm, now }: { db: Db; changes: Changes; inbox: Pick<Inbox, 'submit'>; llm: Llm; now: () => Date }) {
   const busy = new Map<string, Promise<unknown>>(); // one sentence after the other. shortcut: only inside this server, there is one (D5)
-  const rows = (userId: string) => db.asUser(userId, async (tx) => (await tx.select().from(messages).orderBy(desc(messages.createdAt)).limit(SHOWN)).reverse()); // shortcut: the last 60 lines, older ones when somebody misses them
+  const spoken = async (tx: Tx) => (await tx.select().from(messages).orderBy(desc(messages.createdAt)).limit(SHOWN)).reverse(), rows = (userId: string) => db.look(userId, spoken); // shortcut: the last 60 lines, older ones when somebody misses them
   const keep = (userId: string, row: Pick<Row, 'id' | 'who' | 'text' | 'data'>) => db.asUser(userId, async (tx) => {
     const [last] = await tx.select({ at: messages.createdAt }).from(messages).orderBy(desc(messages.createdAt)).limit(1);
     await tx.insert(messages).values({ ...row, userId, createdAt: new Date(Math.max(now().getTime(), (last?.at.getTime() ?? 0) + 1)) });
   });
-  const latest = (userId: string) => db.asUser(userId, async (tx) => (await tx.select({ id: changeSets.id }).from(changeSets).where(and(eq(changeSets.status, 'applied'), eq(changeSets.proposedBy, 'ui'))).orderBy(desc(changeSets.id)).limit(1))[0]?.id);
+  const latest = async (tx: Tx) => (await tx.select({ id: changeSets.id }).from(changeSets).where(and(eq(changeSets.status, 'applied'), eq(changeSets.proposedBy, 'ui'))).orderBy(desc(changeSets.id)).limit(1))[0]?.id;
   /** The question that still waits: the newest one, and only as long as the talk is near it. */
   const asked = (l: Row[]) => l.findLast((r) => r.data.picks?.length);
   async function lines(userId: string): Promise<Line[]> {
-    const l = await rows(userId), last = await latest(userId), q = asked(l);
+    const [l, last] = await db.look(userId, (tx) => Promise.all([spoken(tx), latest(tx)])), q = asked(l);
     return l.map((r) => ({ id: r.id, who: r.who, text: r.text, rows: r.data.rows ?? [], picks: r === q && r.data.picked === undefined ? r.data.picks!.map((p) => ({ label: p.label, ...(p.go && { go: p.go }) })) : [], change: r.data.change && r.data.change === last ? r.data.change : null, items: r.data.items ?? [], at: r.createdAt.toISOString() }));
   }
 
@@ -97,7 +97,7 @@ export function createChat({ db, changes, inbox, llm, now }: { db: Db; changes: 
       }
     }
     for (const a of acts) switch (a.do) {
-      case 'undo': { const id = await latest(userId); if (!id) said.push('There is nothing to take back.'); else { const r = await changes.undo(userId, id).catch((e: unknown) => { if (e instanceof AppError) return null; throw e; }); said.push(r?.summary ?? 'That cannot be taken back any more.'); plan = r?.plan ?? plan; } break; }
+      case 'undo': { const id = await db.look(userId, latest); if (!id) said.push('There is nothing to take back.'); else { const r = await changes.undo(userId, id).catch((e: unknown) => { if (e instanceof AppError) return null; throw e; }); said.push(r?.summary ?? 'That cannot be taken back any more.'); plan = r?.plan ?? plan; } break; }
       case 'day': { const t = a.days === 1 ? tellDay(plan, tz, a.day) : tellDays(plan, a.day, a.days); said.push(t.text); out.rows.push(...t.rows); break; }
       case 'why': case 'when': { const i = plan.items.find((x) => x.id === a.id); if (i) { out.items.push(i.id); said.push(a.do === 'why' ? tellWhy(plan, tz, i) : tellWhen(plan, tz, i)); } break; }
       case 'fits': { const f = await full(userId, plan); said.push(f.text); out.rows.push(...f.rows); offer(f.picks); break; }
@@ -107,7 +107,7 @@ export function createChat({ db, changes, inbox, llm, now }: { db: Db; changes: 
         else { out.items.push(i.id); said.push(`Today is done. ${i.title} comes next, ${mins(e.minutes)}. Do you want to take it now?`); offer([{ label: 'Yes, take it', is: 'yes', act: { do: 'ops', ops: [{ op: 'entry.move', id: e.id, day: plan.day }] } }, { label: 'No, enough', is: 'no', act: { do: 'say', words: 'Good. The time is yours.' } }]); }
         break;
       }
-      case 'gone': { const g = await db.asUser(userId, async (tx) => goneOf(tx, await here(tx, userId, now()))); said.push(...goneWords(g, plan.day)); out.items.push(...g.things.filter((t) => !t.done).map((t) => t.id)); if (g.things.length) offer([{ label: 'Go through it', act: { do: 'say', words: '' }, go: '/missed' }]); break; }
+      case 'gone': { const g = await db.look(userId, async (tx) => goneOf(tx, await here(tx, userId, now()))); said.push(...goneWords(g, plan.day)); out.items.push(...g.things.filter((t) => !t.done).map((t) => t.id)); if (g.things.length) offer([{ label: 'Go through it', act: { do: 'say', words: '' }, go: '/missed' }]); break; }
       case 'gap': {
         const l = fits(plan, a.minutes), HOW = { whole: 'all of it', bit: 'a piece of it', early: 'from another day', goal: 'a little of it' };
         said.push(l.length ? `This fits into ${mins(a.minutes)}.` : `Nothing in your plan fits into ${mins(a.minutes)}. The time is yours.`); out.items.push(...l.map((f) => f.item.id));
@@ -115,7 +115,7 @@ export function createChat({ db, changes, inbox, llm, now }: { db: Db; changes: 
         break;
       }
       case 'folder': {
-        const f = plan.folders.find((x) => x.id === a.id), s = f && projectOf(plan, f.id, await db.asUser(userId, (tx) => doneBelow(tx, f.id)));
+        const f = plan.folders.find((x) => x.id === a.id), s = f && projectOf(plan, f.id, await db.look(userId, (tx) => doneBelow(tx, f.id)));
         if (f) { said.push(s ? `${f.name}: ${s.words.join(' ')}` : `Nothing is to do in ${f.name}.`); out.items.push(...(s?.items ?? []).slice(0, 5).map((i) => i.id)); offer([{ label: 'Open it', act: { do: 'say', words: '' }, go: `/folders/${f.id}` }]); }
         break;
       }
@@ -135,7 +135,7 @@ export function createChat({ db, changes, inbox, llm, now }: { db: Db; changes: 
   }
 
   async function reply(userId: string, m: NewLine, l: Row[]): Promise<Reply> {
-    const tz = await db.asUser(userId, async (tx) => (await here(tx, userId, now())).tz), p = await changes.plan(userId), q = asked(l), near = l.slice(-NEAR);
+    const [tz, p] = await Promise.all([db.look(userId, async (tx) => (await here(tx, userId, now())).tz), changes.plan(userId)]), q = asked(l), near = l.slice(-NEAR);
     const take = async (n: number): Promise<Act> => { await db.asUser(userId, (tx) => tx.update(messages).set({ data: { ...q!.data, picked: n } }).where(and(eq(messages.id, q!.id)))); return q!.data.picks![n]!.act; };
     const first: Act[] = [];
     let text = m.text.trim();

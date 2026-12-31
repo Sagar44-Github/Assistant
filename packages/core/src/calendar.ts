@@ -22,7 +22,7 @@ export async function fetchCalendar(url: string): Promise<{ status: number; text
 }
 
 export function createCalendar({ db, changes, dataKey, now, load = fetchCalendar, onError }: { db: Db; changes: Pick<Changes, 'fromCalendar'>; dataKey: Buffer; now: () => Date; load?: typeof fetchCalendar; onError(e: unknown): void }) {
-  const of = async (userId: string) => (await db.asUser(userId, (tx) => tx.select({ c: users.calendar }).from(users).where(eq(users.id, userId))))[0]?.c ?? null;
+  const of = async (userId: string) => (await db.look(userId, (tx) => tx.select({ c: users.calendar }).from(users).where(eq(users.id, userId))))[0]?.c ?? null;
   const keep = (userId: string, c: typeof users.$inferSelect['calendar']) => db.asUser(userId, (tx) => tx.update(users).set({ calendar: c }).where(eq(users.id, userId)));
 
   /** Says if the address still works. When nothing in it changed, only the time is noted. */
@@ -30,7 +30,7 @@ export function createCalendar({ db, changes, dataKey, now, load = fetchCalendar
     const base = { address: was?.address ?? seal(dataKey, url, `${USE} ${userId}`).toString('base64'), at: now().toISOString(), count: was?.count ?? 0 }, { status, text } = await load(url);
     if (status === 404 || status === 403 || status === 410) { await keep(userId, { ...base, state: 'gone', mark: '' }); return false; }
     if (!/^\s*BEGIN:VCALENDAR/i.test(text)) throw new Error(`calendar answered ${status}`);
-    const n = await db.asUser(userId, (tx) => here(tx, userId, now())), mark = createHash('sha256').update(text.replace(/^DTSTAMP.*$/gm, '')).update(n.today).digest('base64'); // Google writes the time of the question into every entry
+    const n = await db.look(userId, (tx) => here(tx, userId, now())), mark = createHash('sha256').update(text.replace(/^DTSTAMP.*$/gm, '')).update(n.today).digest('base64'); // Google writes the time of the question into every entry
     if (mark === was?.mark) { await keep(userId, { ...base, state: 'ok', mark }); return true; }
     const list = appointmentsOf(text, n.tz, n.today, decodeURIComponent(FORM.exec(url)![1]!));
     await changes.fromCalendar(userId, list);

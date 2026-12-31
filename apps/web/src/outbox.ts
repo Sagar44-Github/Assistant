@@ -1,7 +1,7 @@
 import type { NewLetter } from '@app/domain';
 
 /** A file as it is kept. It stands here because the service worker reads this file, and it knows no page. */
-export type Original = { form: 'pdf' | 'photo'; name: string; blob: Blob };
+export type Original = { /** Stays the same for every try, so it never becomes two papers. Older ones on a phone have none. */ id?: string; form: 'pdf' | 'photo'; name: string; blob: Blob };
 
 /** What a letter was read from, so the place can be shown beside each found thing. `first`: the page of the letter it begins with. */
 export type View = { first: number; count: number; form: 'pdf' | 'picture'; blob: Blob };

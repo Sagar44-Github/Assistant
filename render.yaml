@@ -5,7 +5,7 @@ services:
     name: assistant
     runtime: node
     plan: free
-    region: singapore # next to the database
+    region: singapore # the database should stand in the same region: from another continent every question takes about 170 ms
     branch: main
     autoDeployTrigger: 'off' # the workflow "Deploy" copies and updates the database first, then it calls Render
     buildCommand: corepack pnpm install --frozen-lockfile --prod=false && corepack pnpm build

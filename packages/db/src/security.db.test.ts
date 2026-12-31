@@ -1,7 +1,7 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { testDatabase } from '@app/testkit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { auditLog, authIdentities, changeSets, dayChanges, llmCalls, devices, mistakes, folders, inboxSources, items, messages, notifications, papers, planEntries, sessions, sql, userRuntime, users } from './index.ts';
+import { auditLog, authIdentities, changeSets, dayChanges, llmCalls, devices, mistakes, folders, inboxSources, items, messages, notifications, papers, planEntries, send, sessions, sql, type Tx, userRuntime, users } from './index.ts';
 
 let t: Awaited<ReturnType<typeof testDatabase>>;
 beforeAll(async () => { t = await testDatabase(); });
@@ -113,6 +113,40 @@ describe('one user cannot reach another', () => {
     const one = (await import('./index.ts')).createDb(t.appUrl, { max: 1 });
     expect(await one.asUser(a, (tx) => tx.select().from(users))).toHaveLength(1);
     expect(await one.asUser(randomUUIDv7(), (tx) => tx.select().from(users))).toHaveLength(0);
+    // the same when the end of a reading is not waited for, and after something went wrong
+    for (const who of [a, b, a]) expect(await one.look(who, (tx) => tx.select({ id: users.id }).from(users))).toEqual([{ id: who }]);
+    await expect(one.asUser(a, (tx) => Promise.all([tx.execute(sql`select 1/0`), tx.select().from(users)]))).rejects.toThrow();
+    expect(await one.look(b, (tx) => tx.select({ id: users.id }).from(users))).toEqual([{ id: b }]);
     await one.close();
+  });
+  it('who only looks cannot write, and a question that comes too late reaches nobody', async () => {
+    await expect(t.db.look(a, (tx) => tx.update(users).set({ displayName: 'x' }))).rejects.toMatchObject({ cause: { message: expect.stringContaining('read-only transaction') } });
+    const late = await t.db.asUser(a, async (tx) => ({ tx }));
+    await expect(late.tx.select().from(users)).rejects.toMatchObject({ cause: { message: 'This transaction is over.' } });
+  });
+  it('behind a session stands its own user, behind every other key nobody', async () => {
+    const at = new Date(), key = (n: number) => Buffer.alloc(32, n), later = new Date(at.getTime() + 60_000);
+    const row = (userId: string, n: number, more = {}) => t.db.asUser(userId, (tx) => tx.insert(sessions).values({ id: randomUUIDv7(), userId, tokenHash: key(n), userAgent: '', createdAt: at, lastSeenAt: at, expiresAt: later, ...more }));
+    await row(a, 201); await row(b, 202); await row(a, 203, { revokedAt: at });
+    const who = (n: number, when = at) => t.db.lookBySession(key(n), when, async (tx) => (await tx.select({ id: users.id }).from(users)).map((u) => u.id));
+    expect(await Promise.all([who(201), who(202), who(203), who(204), who(201, new Date(later.getTime() + 1))])).toEqual([[a], [b], [], [], []]);
+  });
+  it('what is sent first is done first, and one user waits for itself only', async () => {
+    const name = (tx: Tx) => tx.select({ n: users.displayName }).from(users), order: string[] = [];
+    expect(await t.db.asUser(a, async (tx) => { const set = send(tx.update(users).set({ displayName: 'first' })); return (await Promise.all([name(tx), set]))[0]; })).toEqual([{ n: 'first' }]);
+    let go = () => {}, inside = () => {}; const gate = new Promise<void>((r) => { go = r; }), begun = new Promise<void>((r) => { inside = r; });
+    const one = t.db.alone(a, async (tx) => { await tx.execute(sql`select 1`); inside(); await gate; order.push('one'); });
+    await begun;
+    const two = t.db.alone(a, async (tx) => { await name(tx); order.push('two'); });
+    await t.db.alone(b, async (tx) => { await name(tx); order.push('other'); });
+    go(); await Promise.all([one, two]);
+    expect(order).toEqual(['other', 'one', 'two']);
+  });
+  it('when a connection breaks, reading is done again, writing is not, and the server lives on', async () => {
+    const pid = async (tx: Tx) => (await tx.execute<{ v: number }>(sql`select pg_backend_pid() as v`)).rows[0]!.v, cut = (v: number) => t.db.asUser(b, (tx) => tx.execute(sql`select pg_terminate_backend(${v})`));
+    let tries = 0; const work = async (tx: Tx) => { if (!tries++) await cut(await pid(tx)); return tx.select({ n: users.displayName }).from(users); };
+    expect(await t.db.look(a, work)).toHaveLength(1); expect(tries).toBe(2);
+    tries = 0; await expect(t.db.asUser(a, work)).rejects.toThrow('broke'); expect(tries).toBe(1);
+    expect(await t.db.asUser(a, work)).toHaveLength(1);
   });
 });
